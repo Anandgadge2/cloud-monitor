@@ -56,7 +56,7 @@ export async function uploadToCloudinary(
   buffer: Buffer,
   fileName: string,
   mimeType: string,
-  folder = 'mahait-cloud-portal'
+  folder = process.env.CLOUDINARY_FOLDER || 'cloude_monitor'
 ): Promise<UploadResult> {
   const sanitizedName = fileName
     .replace(/[^a-zA-Z0-9._-]/g, '_')

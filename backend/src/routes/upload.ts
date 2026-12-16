@@ -26,7 +26,7 @@ router.post('/', requireAuth, upload.single('file'), async (req, res) => {
     const rawFolder = typeof req.body?.folder === 'string' ? req.body.folder : '';
     const folder = rawFolder.trim()
       ? rawFolder.trim().replace(/[^a-zA-Z0-9/_-]/g, '_')
-      : 'mahait-cloud-portal';
+      : process.env.CLOUDINARY_FOLDER || 'cloude_monitor';
 
     if (!file) {
       apiError(res, 'A valid file field is required in multipart/form-data', 400);
