@@ -10,8 +10,9 @@
 
 | Layer | Technology | Purpose & Notes |
 |---|---|---|
-| **Framework** | Next.js 15 (App Router) | Full-stack React framework with Server Components, Route Handlers (`/api/*`), and Middleware. |
-| **Language** | TypeScript (strict mode) | End-to-end type safety across UI, API, Zod schemas, and Prisma types. |
+| **Backend API** | Express.js + TypeScript | Standalone REST API server (`backend/`, port 5000) with `helmet`, `cors`, `cookie-parser`, `express-rate-limit`, and `multer`. |
+| **Frontend Web App** | Next.js 15 (App Router) + TypeScript | Standalone React web application (`frontend/`, port 3000) connecting to Express via `NEXT_PUBLIC_API_URL` / `/api` proxy. |
+| **Language** | TypeScript (strict mode) | End-to-end type safety across `backend/` and `frontend/`, Zod schemas, and Prisma types. |
 | **Styling & UI** | Tailwind CSS + Shadcn-style components | Utility-first styling with `clsx` + `tailwind-merge`, `lucide-react` icons, and GIGW-accessible color contrast. |
 | **3D & Motion** | Three.js (`three`), Framer Motion, Lenis | Interactive 3D cloud topology canvas on the landing hero, smooth scroll (`lenis`), and fluid UI transitions (`framer-motion`). |
 | **Internationalization** | `next-intl` | Bilingual English (`en`) and Marathi (`mr`) UI dictionaries and locale persistence. |
@@ -32,31 +33,29 @@ c:\Pugarch\cloud\
 ├── context.md               # Architecture & environment context (this file)
 ├── phases.md                # 5-Sprint execution plan & Phase 2 roadmap
 ├── memory.md                # Engineering decisions, state machines, & demo accounts
-├── package.json             # Dependencies & prisma.seed config
-├── .env.example             # Environment variable template
-├── prisma/
-│   ├── schema.prisma        # PostgreSQL schema (9 models, 4 enums)
-│   └── seed.ts              # Idempotent seed for 7 roles + sample data
-├── messages/
-│   ├── en.json              # English localization dictionary
-│   └── mr.json              # Marathi localization dictionary
-└── src/
-    ├── app/
-    │   ├── (public)/        # Landing page (Three.js + Lenis + Framer Motion), Login
-    │   ├── (portal)/        # Authenticated role-scoped dashboards & modules
-    │   └── api/             # RESTful Next.js Route Handlers
-    ├── components/
-    │   ├── ui/              # Shadcn-style primitives (Button, Card, Table, Badge, Dialog)
-    │   ├── three/           # Three.js cloud visualization components
-    │   └── layout/          # Sidebar, Header, LanguageSwitcher, GIGW Footer
-    └── lib/
-        ├── prisma.ts        # Singleton PrismaClient
-        ├── auth.ts          # jose JWT sign/verify, cookie helpers, RBAC guards
-        ├── money.ts         # decimal.js financial & TDS calculation helpers
-        ├── audit.ts         # Immutable AuditLog writer
-        ├── cloudinary.ts    # Cloudinary upload/signing helper
-        ├── pdf/             # pdf-lib Work Order generator
-        └── validations/     # Zod schemas per module
+├── README.md                # Monorepo setup, scripts, and developer guide
+├── package.json             # Root monorepo script runner (dev/build/prisma)
+├── backend/                 # Standalone Express + TypeScript + Prisma REST API (port 5000)
+│   ├── package.json         # Backend dependencies (express, helmet, cors, multer, prisma, etc.)
+│   ├── tsconfig.json
+│   ├── .env.example         # PORT, FRONTEND_URL, DATABASE_URL, DIRECT_URL, JWT_SECRET, CLOUDINARY_*
+│   ├── prisma/
+│   │   ├── schema.prisma    # PostgreSQL schema (9 models, 4 enums)
+│   │   └── seed.ts          # Idempotent seed for 7 roles + sample data
+│   └── src/
+│       ├── index.ts         # Express app entry point (Helmet, CORS, rate-limit, routes)
+│       ├── routes/          # Modular Express routers (/api/auth, /api/departments, etc.)
+│       ├── middleware/      # JWT auth, RBAC guards, Multer upload, error handler
+│       └── lib/             # prisma, auth, rbac, audit, finance, cloudinary, pdf, validations, csv
+└── frontend/                # Standalone Next.js 15 + Tailwind + Three.js Web App (port 3000)
+    ├── package.json         # Frontend dependencies (next, react, next-intl, three, lenis, framer-motion)
+    ├── next.config.ts       # Next.js config & /api proxy rewrite to Express backend
+    ├── .env.example         # NEXT_PUBLIC_API_URL
+    └── src/
+        ├── app/             # App Router pages (landing, login, role-scoped dashboards)
+        ├── components/      # Shadcn-style UI, Three.js cloud canvas, layout & language switcher
+        ├── i18n/ & messages/# next-intl EN (en.json) & Marathi (mr.json) dictionaries
+        └── lib/             # API client & UI utilities (utils.ts)
 ```
 
 ---
@@ -79,22 +78,24 @@ c:\Pugarch\cloud\
 
 ## 4. Security & Request Lifecycle
 
-1. **Middleware (`src/middleware.ts`):**
-   - Extracts `mahait_auth_token` HTTP-only cookie.
+1. **Frontend Proxy / CORS (`frontend/` → `backend/`):**
+   - `frontend/` (port 3000) communicates with `backend/` (port 5000) via `NEXT_PUBLIC_API_URL` or Next.js `/api/*` rewrites, forwarding credentials (`credentials: 'include'`) so `HTTP-only` cookies are preserved.
+   - `backend/` configures `cors({ origin: process.env.FRONTEND_URL, credentials: true })`, `helmet()`, `cookie-parser`, and `express-rate-limit`.
+2. **Backend Auth & RBAC Middleware (`backend/src/middleware/`):**
+   - Extracts `mahait_session` HTTP-only cookie.
    - Verifies JWT signature via `jose` (`HS256`).
-   - Enforces route-level role access before rendering `(portal)` pages or executing `/api/*` handlers.
-   - Injects security headers (`X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`).
-2. **API Handler Pattern:**
-   - Authenticate & check `Role` → Parse & validate input with `zod` → Execute Prisma transaction (`$transaction`) with `decimal.js` math → Write immutable `AuditLog` → Return typed JSON response.
+   - Enforces strict `Role` checks on every Express router.
+3. **Express Route Handler Pattern:**
+   - Authenticate & check `Role` → Parse & validate input with `zod` (or `multer` for multipart uploads) → Execute Prisma transaction (`$transaction`) with `decimal.js` math → Write immutable `AuditLog` → Return typed JSON response.
 
 ---
 
 ## 5. Source Control & Deployment Architecture
 
 - **GitHub Repository Target:** `anandgadge2` (e.g., `github.com/anandgadge2/mahait-cloud-portal` or configured remote).
-- **Deployment Target:** Vercel (Next.js 15 native hosting) or containerized Node.js deployment on Maharashtra State Data Centre (MSDC) / MeitY-empaneled cloud.
-- **Required Environment Variables (`.env.example`):**
-  - `DATABASE_URL` (Neon pooled Postgres URI)
-  - `DIRECT_URL` (Neon direct Postgres URI)
-  - `JWT_SECRET` (256-bit secret for `jose`)
-  - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`
+- **Deployment Target:**
+  - `frontend/`: Vercel (Next.js 15 native hosting) or MSDC / MeitY-empaneled cloud.
+  - `backend/`: Standalone Node.js/Express container or service (Render / Railway / AWS ECS / MSDC VM) with `PORT=5000`.
+- **Required Environment Variables:**
+  - `backend/.env.example`: `PORT=5000`, `FRONTEND_URL=http://localhost:3000`, `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`.
+  - `frontend/.env.example`: `NEXT_PUBLIC_API_URL=http://localhost:5000`.

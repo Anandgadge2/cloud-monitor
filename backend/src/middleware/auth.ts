@@ -1,0 +1,47 @@
+import { NextFunction, Request, RequestHandler, Response } from 'express';
+import { Role } from '@prisma/client';
+import { getSessionUser, SessionPayload } from '../lib/auth';
+import { apiError } from '../lib/rbac';
+
+declare global {
+  namespace Express {
+    interface Request {
+      user?: SessionPayload;
+    }
+  }
+}
+
+export async function requireAuth(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  const user = await getSessionUser(req);
+  if (!user) {
+    apiError(res, 'Authentication required', 401);
+    return;
+  }
+  req.user = user;
+  next();
+}
+
+export function requireRole(allowedRoles: Role[]): RequestHandler {
+  return async (req: Request, res: Response, next: NextFunction) => {
+    const user = req.user ?? (await getSessionUser(req));
+    if (!user) {
+      apiError(res, 'Authentication required', 401);
+      return;
+    }
+    req.user = user;
+
+    if (allowedRoles.length > 0 && !allowedRoles.includes(user.role)) {
+      apiError(
+        res,
+        `Forbidden: role ${user.role} is not permitted for this operation`,
+        403
+      );
+      return;
+    }
+    next();
+  };
+}

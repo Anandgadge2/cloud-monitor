@@ -1,0 +1,250 @@
+import { Router } from 'express';
+import { OnboardingStatus, Role } from '@prisma/client';
+import { prisma } from '../lib/prisma';
+import { apiError, apiSuccess } from '../lib/rbac';
+import {
+  createProjectSchema,
+  formatZodError,
+  verifyOnboardingSchema,
+} from '../lib/validations';
+import { calcAvailableBudget, round2 } from '../lib/finance';
+import { getRequestMetadata, recordAuditLog } from '../lib/audit';
+import { requireAuth, requireRole } from '../middleware/auth';
+
+const router = Router();
+
+router.get(
+  '/',
+  requireAuth,
+  requireRole([
+    Role.DEPT_NODAL_OFFICER,
+    Role.DEPT_APPROVING_AUTH,
+    Role.MAHAIT_REVIEWER,
+    Role.MAHAIT_FINANCE,
+    Role.MAHAIT_ADMIN,
+    Role.AUDITOR,
+  ]),
+  async (req, res) => {
+    try {
+      const user = req.user!;
+      const departmentIdParam =
+        typeof req.query.departmentId === 'string' && req.query.departmentId
+          ? req.query.departmentId
+          : undefined;
+
+      const isDeptScoped =
+        (user.role === Role.DEPT_NODAL_OFFICER ||
+          user.role === Role.DEPT_APPROVING_AUTH) &&
+        user.departmentId;
+
+      const where = isDeptScoped
+        ? { departmentId: user.departmentId! }
+        : departmentIdParam
+          ? { departmentId: departmentIdParam }
+          : {};
+
+      const projects = await prisma.project.findMany({
+        where,
+        include: {
+          department: {
+            select: { id: true, code: true, name: true, nameMr: true },
+          },
+          _count: {
+            select: { requisitions: true },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+
+      const enriched = projects.map((p) => ({
+        ...p,
+        availableBudget: calcAvailableBudget(
+          p.sanctionedBudget.toString(),
+          p.utilizedBudget.toString()
+        ).toFixed(2),
+      }));
+
+      apiSuccess(res, { projects: enriched });
+    } catch {
+      apiError(res, 'Failed to fetch projects', 500);
+    }
+  }
+);
+
+router.post(
+  '/',
+  requireAuth,
+  requireRole([
+    Role.DEPT_NODAL_OFFICER,
+    Role.DEPT_APPROVING_AUTH,
+    Role.MAHAIT_ADMIN,
+  ]),
+  async (req, res) => {
+    try {
+      const user = req.user!;
+      const parsed = createProjectSchema.safeParse(req.body);
+      if (!parsed.success) {
+        apiError(res, 'Invalid project payload', 400, formatZodError(parsed.error));
+        return;
+      }
+
+      const data = parsed.data;
+
+      if (
+        (user.role === Role.DEPT_NODAL_OFFICER ||
+          user.role === Role.DEPT_APPROVING_AUTH) &&
+        user.departmentId &&
+        user.departmentId !== data.departmentId
+      ) {
+        apiError(res, 'Forbidden: cannot create project for another department', 403);
+        return;
+      }
+
+      const department = await prisma.department.findUnique({
+        where: { id: data.departmentId },
+      });
+      if (!department) {
+        apiError(res, 'Department not found', 404);
+        return;
+      }
+
+      const meta = getRequestMetadata(req);
+
+      const project = await prisma.$transaction(async (tx) => {
+        const created = await tx.project.create({
+          data: {
+            code: data.code,
+            name: data.name,
+            nameMr: data.nameMr,
+            description: data.description,
+            departmentId: data.departmentId,
+            sanctionedBudget: round2(data.sanctionedBudget).toFixed(2),
+            utilizedBudget: '0.00',
+            status:
+              user.role === Role.DEPT_APPROVING_AUTH ||
+              user.role === Role.MAHAIT_ADMIN
+                ? OnboardingStatus.APPROVED
+                : OnboardingStatus.PENDING,
+          },
+        });
+
+        await recordAuditLog(tx, {
+          actorId: user.sub,
+          actorEmail: user.email,
+          actorRole: user.role,
+          action: 'PROJECT_CREATED',
+          entityType: 'Project',
+          entityId: created.id,
+          newState: {
+            code: created.code,
+            name: created.name,
+            departmentId: created.departmentId,
+            sanctionedBudget: created.sanctionedBudget.toString(),
+            status: created.status,
+          },
+          ...meta,
+        });
+
+        return created;
+      });
+
+      apiSuccess(
+        res,
+        {
+          project: {
+            ...project,
+            availableBudget: calcAvailableBudget(
+              project.sanctionedBudget.toString(),
+              project.utilizedBudget.toString()
+            ).toFixed(2),
+          },
+        },
+        201
+      );
+    } catch (err: unknown) {
+      if (
+        typeof err === 'object' &&
+        err !== null &&
+        'code' in err &&
+        (err as { code?: string }).code === 'P2002'
+      ) {
+        apiError(res, 'Project code already exists', 409);
+        return;
+      }
+      apiError(res, 'Failed to create project', 500);
+    }
+  }
+);
+
+router.patch(
+  '/:id/verify',
+  requireAuth,
+  requireRole([Role.DEPT_APPROVING_AUTH, Role.MAHAIT_ADMIN]),
+  async (req, res) => {
+    try {
+      const user = req.user!;
+      const id = String(req.params.id);
+      const parsed = verifyOnboardingSchema.safeParse(req.body);
+      if (!parsed.success) {
+        apiError(
+          res,
+          'Invalid project verification payload',
+          400,
+          formatZodError(parsed.error)
+        );
+        return;
+      }
+
+      const existing = await prisma.project.findUnique({ where: { id } });
+      if (!existing) {
+        apiError(res, 'Project not found', 404);
+        return;
+      }
+
+      if (
+        user.role === Role.DEPT_APPROVING_AUTH &&
+        user.departmentId &&
+        existing.departmentId !== user.departmentId
+      ) {
+        apiError(
+          res,
+          'Forbidden: cannot approve budget for another department project',
+          403
+        );
+        return;
+      }
+
+      const meta = getRequestMetadata(req);
+
+      const updated = await prisma.$transaction(async (tx) => {
+        const project = await tx.project.update({
+          where: { id },
+          data: { status: parsed.data.status },
+        });
+
+        await recordAuditLog(tx, {
+          actorId: user.sub,
+          actorEmail: user.email,
+          actorRole: user.role,
+          action: `PROJECT_BUDGET_${parsed.data.status}`,
+          entityType: 'Project',
+          entityId: id,
+          previousState: { status: existing.status },
+          newState: {
+            status: project.status,
+            remarks: parsed.data.remarks ?? null,
+          },
+          ...meta,
+        });
+
+        return project;
+      });
+
+      apiSuccess(res, { project: updated });
+    } catch {
+      apiError(res, 'Failed to verify project budget', 500);
+    }
+  }
+);
+
+export default router;

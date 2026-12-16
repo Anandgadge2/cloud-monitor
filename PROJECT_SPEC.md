@@ -16,9 +16,12 @@ The **Unified Cloud Services Management & Payment Portal** is a centralized, CER
 ## 2. Core Architectural & Engineering Principles
 
 ### 2.1 Strict Type Safety (TypeScript + Zod)
-- **End-to-End TypeScript:** Strict mode (`strict: true`) across all Next.js 15 App Router pages, Server Actions, API Route Handlers, and Prisma ORM queries.
-- **Runtime Boundary Validation:** Every API request body, query parameter, and multipart/form-data payload is validated at the boundary using **Zod** schemas before any database mutation or business logic executes.
-- **Zero Untyped Payloads:** Shared Zod schemas in `src/lib/validations/` serve as the single source of truth for both client-side form validation and server-side API enforcement.
+- **Separated Monorepo Architecture:**
+  - `backend/`: Standalone **Express.js + TypeScript + Prisma** REST API server (port `5000`) with `helmet`, `cors`, `cookie-parser`, `express-rate-limit`, and `multer`.
+  - `frontend/`: Standalone **Next.js 15 (App Router) + TypeScript + Tailwind CSS** web application (port `3000`) connecting to Express via `NEXT_PUBLIC_API_URL` / `/api` proxy.
+- **End-to-End TypeScript:** Strict mode (`strict: true`) across `backend/` and `frontend/`.
+- **Runtime Boundary Validation:** Every Express API request body, query parameter, and `multer` multipart upload is validated at the boundary using **Zod** schemas before any database mutation or business logic executes.
+- **Zero Untyped Payloads:** Shared/mirrored Zod schemas in `backend/src/lib/validations.ts` enforce strict server-side API contracts.
 
 ### 2.2 Financial Precision (`Decimal(14, 2)` & `decimal.js`)
 - **No Native JS Floating-Point Math:** JavaScript `number` (IEEE-754) is strictly prohibited for currency, tax, TDS, GST, or budget calculations.
@@ -38,9 +41,9 @@ The **Unified Cloud Services Management & Payment Portal** is a centralized, CER
 - All navigation, form labels, status badges, error messages, and dashboard KPIs have `en.json` and `mr.json` message dictionaries.
 
 ### 2.5 Security & RBAC (CERT-In Aligned)
-- **Authentication:** `bcryptjs` password hashing (cost factor >= 12) and stateless/signed JWT tokens via **`jose`** stored exclusively in **`HTTP-only`, `Secure`, `SameSite=Lax`** cookies.
-- **Role-Based Access Control (RBAC):** Server-side middleware and per-route guards enforce strict role checks across all **7 User Roles**.
-- **Security Headers:** CSP, X-Frame-Options (`DENY`), X-Content-Type-Options (`nosniff`), Referrer-Policy, and Strict-Transport-Security configured in `next.config.*` / middleware.
+- **Authentication:** `bcryptjs` password hashing (cost factor >= 12) and stateless/signed JWT tokens via **`jose`** stored exclusively in **`HTTP-only`, `Secure`, `SameSite=Lax`** cookies (`mahait_session`).
+- **Role-Based Access Control (RBAC):** Express middleware (`backend/src/middleware/`) enforces strict role checks across all **7 User Roles**.
+- **Security Headers & Rate Limiting:** `helmet`, strict `cors` (`credentials: true`, `FRONTEND_URL`), and `express-rate-limit` on `backend/`, plus security headers in `frontend/`.
 
 ---
 
@@ -81,9 +84,9 @@ The **Unified Cloud Services Management & Payment Portal** is a centralized, CER
 
 ---
 
-## 5. API Endpoints Blueprint
+## 5. API Endpoints Blueprint (`backend/`, Port 5000)
 
-All endpoints reside under `/api/` and return consistent JSON envelopes (`{ success: boolean, data?: T, error?: string, details?: unknown }`).
+All endpoints are served by the standalone Express server under `/api/` (proxied by `frontend/` or called via `NEXT_PUBLIC_API_URL`) and return consistent JSON envelopes (`{ success: boolean, data?: T, error?: string, details?: unknown }`).
 
 ### 5.1 Authentication & Profile
 - `POST /api/auth/login` — Email/password login, sets HTTP-only JWT cookie, logs `LOGIN_SUCCESS` / `LOGIN_FAILED`.

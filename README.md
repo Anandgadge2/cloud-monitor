@@ -1,36 +1,81 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Unified Cloud Services Management & Payment Portal (Phase 1 MVP)
+
+**Client:** Maharashtra Information Technology Corporation (MahaIT), Government of Maharashtra  
+**Vendor:** PugArch Technology Private Limited  
+
+A centralized, CERT-In & GIGW-aligned cloud governance, requisition, Work Order, and Two-Leg Payment Traceability portal built as a separated **Express + Prisma** backend and **Next.js 15** frontend monorepo.
+
+---
+
+## Architecture Overview
+
+```text
+c:\Pugarch\cloud\
+├── backend/                 # Standalone Express + TypeScript + Prisma REST API (port 5000)
+├── frontend/                # Standalone Next.js 15 + Tailwind + Three.js Web App (port 3000)
+├── package.json             # Root monorepo script runner
+├── PROJECT_SPEC.md          # Phase 1 technical & functional specification
+├── prd.md                   # Product Requirements Document
+├── context.md               # Architecture & environment context
+├── phases.md                # 5-Sprint execution plan & Phase 2 roadmap
+└── memory.md                # Engineering decisions, state machines, & demo accounts
+```
+
+### Backend (`backend/`, Port 5000)
+- **Runtime:** Express.js + TypeScript
+- **Database:** Neon PostgreSQL + Prisma ORM (`@db.Decimal(14, 2)` financial precision)
+- **Security:** `helmet`, `cors` (`credentials: true`), `cookie-parser`, `express-rate-limit`, `jose` HTTP-only JWT cookies, `bcryptjs`, and strict 7-role RBAC
+- **Financial & Docs:** `decimal.js` (2% IT TDS + 2% GST TDS), `pdf-lib` Work Order PDF generator, `papaparse` CSV rate-card parser, `multer` + `cloudinary` document uploads, and immutable `AuditLog`
+
+### Frontend (`frontend/`, Port 3000)
+- **Framework:** Next.js 15 (App Router) + TypeScript + Tailwind CSS
+- **UI & Motion:** Shadcn-style components, `lucide-react`, **Three.js** interactive cloud topology visualization, **Lenis** smooth scrolling, and **Framer Motion**
+- **Bilingual (EN/MR):** `next-intl` English and Marathi (`मराठी`) localization
+- **API Integration:** Connects to Express backend via `NEXT_PUBLIC_API_URL` / `/api` proxy
+
+---
 
 ## Getting Started
 
-First, run the development server:
-
+### 1. Configure Environment Variables
+Copy the example environment files and populate your Neon PostgreSQL, JWT, and Cloudinary credentials:
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp backend/.env.example backend/.env
+cp frontend/.env.example frontend/.env.local
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### 2. Install Dependencies
+```bash
+cd backend && npm install
+cd ../frontend && npm install
+```
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### 3. Database Setup & Seed
+```bash
+npm run prisma:generate
+# Push schema to Neon PostgreSQL (from backend/)
+cd backend && npx prisma db push
+# Seed 7 demo role accounts + sample department, project, CSP, Work Order & invoice
+npm run prisma:seed
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### 4. Run Development Servers
+Start both the Express API (`http://localhost:5000`) and Next.js frontend (`http://localhost:3000`):
+```bash
+npm run dev:backend
+npm run dev:frontend
+```
 
-## Learn More
+---
 
-To learn more about Next.js, take a look at the following resources:
+## Demo Accounts (Seeded Password: `Password@123`)
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+| Role | Email |
+|---|---|
+| `DEPT_NODAL_OFFICER` | `nodal@mahait.gov.in` |
+| `DEPT_APPROVING_AUTH` | `approving@mahait.gov.in` |
+| `CSP_PROVIDER` | `csp@cloudpartner.in` |
+| `MAHAIT_REVIEWER` | `reviewer@mahait.gov.in` |
+| `MAHAIT_FINANCE` | `finance@mahait.gov.in` |
+| `MAHAIT_ADMIN` | `admin@mahait.gov.in` |
+| `AUDITOR` | `auditor@mahait.gov.in` |

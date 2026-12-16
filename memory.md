@@ -113,11 +113,14 @@ DRAFT ──(DEPT_NODAL_OFFICER)──▶ SUBMITTED
 
 ---
 
-## 7. Integration & Demo Account Notes
+## 7. Architecture, Integration & Demo Account Notes
 
-- **Cloudinary:** Uses server-side signed/authenticated upload via `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`.
+- **Separated Monorepo Layout:**
+  - `backend/`: Standalone Express + TypeScript + Prisma REST API on port `5000` (`helmet`, `cors` with `credentials: true`, `cookie-parser`, `express-rate-limit`, `multer`, `decimal.js`, `pdf-lib`, `papaparse`, `cloudinary`).
+  - `frontend/`: Standalone Next.js 15 + Tailwind CSS + Three.js + Lenis + Framer Motion + `next-intl` web app on port `3000`, connecting to Express via `NEXT_PUBLIC_API_URL` / `/api` proxy.
+- **Cloudinary:** Uses server-side signed/authenticated upload via `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` (with `multer` memory/file handling in `backend/`).
 - **GitHub Target:** `anandgadge2`
-- **Seeded Demo Accounts (`prisma/seed.ts` — Password: `Password@123`):**
+- **Seeded Demo Accounts (`backend/prisma/seed.ts` — Password: `Password@123`):**
   - `nodal@mahait.gov.in` (`DEPT_NODAL_OFFICER`)
   - `approving@mahait.gov.in` (`DEPT_APPROVING_AUTH`)
   - `csp@cloudpartner.in` (`CSP_PROVIDER`)

@@ -1,0 +1,664 @@
+import { Router } from 'express';
+import { Prisma, RequisitionStatus, Role } from '@prisma/client';
+import { z } from 'zod';
+import { prisma } from '../lib/prisma';
+import { ALL_ROLES, apiError, apiSuccess } from '../lib/rbac';
+import {
+  createRequisitionSchema,
+  formatZodError,
+  mahaitReviewSchema,
+  sanctionRequisitionSchema,
+} from '../lib/validations';
+import {
+  calcAvailableBudget,
+  calcRequisitionFinancials,
+  round2,
+  toDecimal,
+} from '../lib/finance';
+import { getRequestMetadata, recordAuditLog } from '../lib/audit';
+import { requireAuth, requireRole } from '../middleware/auth';
+
+const router = Router();
+
+const transitionDeptSchema = z.object({
+  action: z.enum(['SUBMIT', 'DEPT_APPROVE', 'REJECT']),
+  remarks: z.string().trim().max(1000).optional(),
+});
+
+router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
+  try {
+    const user = req.user!;
+    const statusParam = req.query.status as RequisitionStatus | undefined;
+
+    const where: Record<string, unknown> = {};
+    if (
+      (user.role === Role.DEPT_NODAL_OFFICER ||
+        user.role === Role.DEPT_APPROVING_AUTH) &&
+      user.departmentId
+    ) {
+      where.departmentId = user.departmentId;
+    } else if (user.role === Role.CSP_PROVIDER && user.cloudProviderId) {
+      where.cloudProviderId = user.cloudProviderId;
+    }
+
+    if (statusParam && Object.values(RequisitionStatus).includes(statusParam)) {
+      where.status = statusParam;
+    }
+
+    const requisitions = await prisma.requisition.findMany({
+      where,
+      include: {
+        department: { select: { id: true, code: true, name: true, nameMr: true } },
+        project: {
+          select: {
+            id: true,
+            code: true,
+            name: true,
+            sanctionedBudget: true,
+            utilizedBudget: true,
+          },
+        },
+        cloudProvider: {
+          select: { id: true, code: true, name: true, meityEmpanelmentNo: true },
+        },
+        requestedBy: { select: { id: true, name: true, email: true } },
+        workOrder: {
+          select: {
+            id: true,
+            workOrderNo: true,
+            issuedAt: true,
+            totalContractValue: true,
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    apiSuccess(res, { requisitions });
+  } catch {
+    apiError(res, 'Failed to fetch requisitions', 500);
+  }
+});
+
+router.post(
+  '/',
+  requireAuth,
+  requireRole([Role.DEPT_NODAL_OFFICER, Role.MAHAIT_ADMIN]),
+  async (req, res) => {
+    try {
+      const user = req.user!;
+      const parsed = createRequisitionSchema.safeParse(req.body);
+      if (!parsed.success) {
+        apiError(res, 'Invalid requisition payload', 400, formatZodError(parsed.error));
+        return;
+      }
+
+      const data = parsed.data;
+      const project = await prisma.project.findUnique({
+        where: { id: data.projectId },
+      });
+      if (!project) {
+        apiError(res, 'Project not found', 404);
+        return;
+      }
+
+      const targetDepartmentId = data.departmentId || project.departmentId;
+      if (targetDepartmentId !== project.departmentId) {
+        apiError(res, 'Project does not belong to the specified department', 400);
+        return;
+      }
+
+      if (
+        user.role === Role.DEPT_NODAL_OFFICER &&
+        user.departmentId &&
+        user.departmentId !== project.departmentId
+      ) {
+        apiError(
+          res,
+          'Forbidden: cannot create requisition for another department',
+          403
+        );
+        return;
+      }
+
+      const provider = await prisma.cloudProvider.findUnique({
+        where: { id: data.cloudProviderId },
+      });
+      if (!provider) {
+        apiError(res, 'Cloud provider not found', 404);
+        return;
+      }
+
+      const financials = calcRequisitionFinancials(
+        data.lineItems,
+        data.durationMonths
+      );
+      const availableBudget = calcAvailableBudget(
+        project.sanctionedBudget.toString(),
+        project.utilizedBudget.toString()
+      );
+
+      if (availableBudget.lt(toDecimal(financials.grandTotal))) {
+        apiError(
+          res,
+          `Insufficient project budget: available INR ${availableBudget.toFixed(2)}, required INR ${financials.grandTotal}`,
+          400
+        );
+        return;
+      }
+
+      const initialStatus = data.submitImmediately
+        ? RequisitionStatus.SUBMITTED_TO_APPROVING_AUTH
+        : RequisitionStatus.DRAFT;
+
+      const meta = getRequestMetadata(req);
+
+      const requisition = await prisma.$transaction(async (tx) => {
+        const count = await tx.requisition.count();
+        const requisitionNo = `REQ-2026-${String(count + 1).padStart(4, '0')}-${Date.now().toString().slice(-3)}`;
+
+        const created = await tx.requisition.create({
+          data: {
+            requisitionNo,
+            departmentId: project.departmentId,
+            projectId: project.id,
+            cloudProviderId: provider.id,
+            requestedById: user.sub,
+            title: data.title,
+            justification: data.justification,
+            lineItems: financials.lineItems as unknown as Prisma.InputJsonValue,
+            estimatedMonthlyCost: financials.estimatedMonthlyCost,
+            durationMonths: financials.durationMonths,
+            totalEstimatedCost: financials.totalEstimatedCost,
+            gstAmount: financials.gstAmount,
+            grandTotal: financials.grandTotal,
+            status: initialStatus,
+          },
+          include: {
+            department: { select: { id: true, code: true, name: true } },
+            project: { select: { id: true, code: true, name: true } },
+            cloudProvider: { select: { id: true, code: true, name: true } },
+          },
+        });
+
+        await recordAuditLog(tx, {
+          actorId: user.sub,
+          actorEmail: user.email,
+          actorRole: user.role,
+          action: data.submitImmediately
+            ? 'REQUISITION_CREATED_AND_SUBMITTED'
+            : 'REQUISITION_DRAFT_CREATED',
+          entityType: 'Requisition',
+          entityId: created.id,
+          newState: {
+            requisitionNo: created.requisitionNo,
+            status: created.status,
+            grandTotal: created.grandTotal.toString(),
+          },
+          ...meta,
+        });
+
+        return created;
+      });
+
+      apiSuccess(res, { requisition }, 201);
+    } catch {
+      apiError(res, 'Failed to create requisition', 500);
+    }
+  }
+);
+
+router.get('/:id', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
+  try {
+    const user = req.user!;
+    const id = String(req.params.id);
+    const requisition = await prisma.requisition.findUnique({
+      where: { id },
+      include: {
+        department: true,
+        project: true,
+        cloudProvider: true,
+        requestedBy: { select: { id: true, name: true, email: true, role: true } },
+        workOrder: true,
+      },
+    });
+
+    if (!requisition) {
+      apiError(res, 'Requisition not found', 404);
+      return;
+    }
+
+    if (
+      (user.role === Role.DEPT_NODAL_OFFICER ||
+        user.role === Role.DEPT_APPROVING_AUTH) &&
+      user.departmentId &&
+      requisition.departmentId !== user.departmentId
+    ) {
+      apiError(res, 'Forbidden', 403);
+      return;
+    }
+
+    if (
+      user.role === Role.CSP_PROVIDER &&
+      user.cloudProviderId &&
+      requisition.cloudProviderId !== user.cloudProviderId
+    ) {
+      apiError(res, 'Forbidden', 403);
+      return;
+    }
+
+    const auditLogs = await prisma.auditLog.findMany({
+      where: { entityType: 'Requisition', entityId: id },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    apiSuccess(res, { requisition, auditLogs });
+  } catch {
+    apiError(res, 'Failed to fetch requisition', 500);
+  }
+});
+
+router.patch(
+  '/:id',
+  requireAuth,
+  requireRole([
+    Role.DEPT_NODAL_OFFICER,
+    Role.DEPT_APPROVING_AUTH,
+    Role.MAHAIT_ADMIN,
+  ]),
+  async (req, res) => {
+    try {
+      const user = req.user!;
+      const id = String(req.params.id);
+      const parsed = transitionDeptSchema.safeParse(req.body);
+      if (!parsed.success) {
+        apiError(res, 'Invalid transition payload', 400, formatZodError(parsed.error));
+        return;
+      }
+
+      const existing = await prisma.requisition.findUnique({ where: { id } });
+      if (!existing) {
+        apiError(res, 'Requisition not found', 404);
+        return;
+      }
+
+      if (
+        (user.role === Role.DEPT_NODAL_OFFICER ||
+          user.role === Role.DEPT_APPROVING_AUTH) &&
+        user.departmentId &&
+        existing.departmentId !== user.departmentId
+      ) {
+        apiError(
+          res,
+          'Forbidden: cannot modify another department requisition',
+          403
+        );
+        return;
+      }
+
+      const { action, remarks } = parsed.data;
+      let nextStatus: RequisitionStatus;
+
+      if (action === 'SUBMIT') {
+        if (
+          user.role !== Role.DEPT_NODAL_OFFICER &&
+          user.role !== Role.MAHAIT_ADMIN
+        ) {
+          apiError(
+            res,
+            'Only Department Nodal Officer can submit requisitions',
+            403
+          );
+          return;
+        }
+        if (
+          existing.status !== RequisitionStatus.DRAFT &&
+          existing.status !== RequisitionStatus.MAHAIT_SCRUTINY
+        ) {
+          apiError(
+            res,
+            `Cannot submit requisition in status ${existing.status}`,
+            400
+          );
+          return;
+        }
+        nextStatus = RequisitionStatus.SUBMITTED_TO_APPROVING_AUTH;
+      } else if (action === 'DEPT_APPROVE') {
+        if (
+          user.role !== Role.DEPT_APPROVING_AUTH &&
+          user.role !== Role.MAHAIT_ADMIN
+        ) {
+          apiError(
+            res,
+            'Only Department Approving Authority can approve requisitions',
+            403
+          );
+          return;
+        }
+        if (existing.status !== RequisitionStatus.SUBMITTED_TO_APPROVING_AUTH) {
+          apiError(
+            res,
+            `Requisition must be SUBMITTED_TO_APPROVING_AUTH (current: ${existing.status})`,
+            400
+          );
+          return;
+        }
+        nextStatus = RequisitionStatus.DEPT_APPROVED;
+      } else {
+        if (
+          user.role !== Role.DEPT_APPROVING_AUTH &&
+          user.role !== Role.MAHAIT_ADMIN
+        ) {
+          apiError(res, 'Only Approving Authority or Admin can reject', 403);
+          return;
+        }
+        nextStatus = RequisitionStatus.REJECTED;
+      }
+
+      const meta = getRequestMetadata(req);
+
+      const updated = await prisma.$transaction(async (tx) => {
+        const reqRecord = await tx.requisition.update({
+          where: { id },
+          data: {
+            status: nextStatus,
+            ...(action === 'DEPT_APPROVE'
+              ? {
+                  deptApprovedBy: user.sub,
+                  deptApprovedAt: new Date(),
+                }
+              : {}),
+            ...(remarks ? { scrutinyRemarks: remarks } : {}),
+          },
+        });
+
+        await recordAuditLog(tx, {
+          actorId: user.sub,
+          actorEmail: user.email,
+          actorRole: user.role,
+          action: `REQUISITION_${action}`,
+          entityType: 'Requisition',
+          entityId: id,
+          previousState: { status: existing.status },
+          newState: { status: reqRecord.status, remarks: remarks ?? null },
+          ...meta,
+        });
+
+        return reqRecord;
+      });
+
+      apiSuccess(res, { requisition: updated });
+    } catch {
+      apiError(res, 'Failed to transition requisition', 500);
+    }
+  }
+);
+
+router.patch(
+  '/:id/mahait-review',
+  requireAuth,
+  requireRole([Role.MAHAIT_REVIEWER, Role.MAHAIT_ADMIN]),
+  async (req, res) => {
+    try {
+      const user = req.user!;
+      const id = String(req.params.id);
+      const parsed = mahaitReviewSchema.safeParse(req.body);
+      if (!parsed.success) {
+        apiError(res, 'Invalid review payload', 400, formatZodError(parsed.error));
+        return;
+      }
+
+      const existing = await prisma.requisition.findUnique({ where: { id } });
+      if (!existing) {
+        apiError(res, 'Requisition not found', 404);
+        return;
+      }
+
+      const allowedSourceStatuses: RequisitionStatus[] = [
+        RequisitionStatus.DEPT_APPROVED,
+        RequisitionStatus.MAHAIT_SCRUTINY,
+        RequisitionStatus.SUBMITTED_TO_APPROVING_AUTH,
+      ];
+      if (!allowedSourceStatuses.includes(existing.status)) {
+        apiError(
+          res,
+          `Requisition in status ${existing.status} is not eligible for MahaIT technical review`,
+          400
+        );
+        return;
+      }
+
+      const { decision, scrutinyRemarks } = parsed.data;
+      const nextStatus =
+        decision === 'TECH_APPROVED'
+          ? RequisitionStatus.FINANCE_SANCTIONED
+          : decision === 'TECH_CLARIFICATION'
+            ? RequisitionStatus.MAHAIT_SCRUTINY
+            : RequisitionStatus.REJECTED;
+
+      const meta = getRequestMetadata(req);
+
+      const updated = await prisma.$transaction(async (tx) => {
+        const requisition = await tx.requisition.update({
+          where: { id },
+          data: {
+            status: nextStatus,
+            scrutinyRemarks,
+            scrutinizedAt: new Date(),
+          },
+        });
+
+        await recordAuditLog(tx, {
+          actorId: user.sub,
+          actorEmail: user.email,
+          actorRole: user.role,
+          action: `REQUISITION_${decision}`,
+          entityType: 'Requisition',
+          entityId: id,
+          previousState: { status: existing.status },
+          newState: {
+            status: requisition.status,
+            decision,
+            scrutinyRemarks,
+          },
+          ...meta,
+        });
+
+        return requisition;
+      });
+
+      apiSuccess(res, { requisition: updated, decision });
+    } catch {
+      apiError(res, 'Failed to record MahaIT technical review', 500);
+    }
+  }
+);
+
+router.patch(
+  '/:id/sanction',
+  requireAuth,
+  requireRole([
+    Role.DEPT_APPROVING_AUTH,
+    Role.MAHAIT_FINANCE,
+    Role.MAHAIT_ADMIN,
+  ]),
+  async (req, res) => {
+    try {
+      const user = req.user!;
+      const id = String(req.params.id);
+      const parsed = sanctionRequisitionSchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        apiError(res, 'Invalid sanction payload', 400, formatZodError(parsed.error));
+        return;
+      }
+
+      const meta = getRequestMetadata(req);
+
+      const result = await prisma.$transaction(async (tx) => {
+        const requisition = await tx.requisition.findUnique({
+          where: { id },
+          include: { project: true, workOrder: true },
+        });
+
+        if (!requisition) {
+          return { error: 'Requisition not found', status: 404 as const };
+        }
+
+        if (
+          user.role === Role.DEPT_APPROVING_AUTH &&
+          user.departmentId &&
+          requisition.departmentId !== user.departmentId
+        ) {
+          return {
+            error: 'Forbidden: cannot sanction another department requisition',
+            status: 403 as const,
+          };
+        }
+
+        if (
+          requisition.workOrder ||
+          requisition.status === RequisitionStatus.WORK_ORDER_ISSUED
+        ) {
+          return {
+            error: 'Work Order has already been issued for this requisition',
+            status: 409 as const,
+          };
+        }
+
+        const eligibleStatuses: RequisitionStatus[] = [
+          RequisitionStatus.FINANCE_SANCTIONED,
+          RequisitionStatus.DEPT_APPROVED,
+          RequisitionStatus.MAHAIT_SCRUTINY,
+        ];
+        if (!eligibleStatuses.includes(requisition.status)) {
+          return {
+            error: `Requisition in status ${requisition.status} cannot be sanctioned`,
+            status: 400 as const,
+          };
+        }
+
+        const grandTotal = round2(requisition.grandTotal.toString());
+        const availableBudget = calcAvailableBudget(
+          requisition.project.sanctionedBudget.toString(),
+          requisition.project.utilizedBudget.toString()
+        );
+
+        if (availableBudget.lt(grandTotal)) {
+          return {
+            error: `Insufficient project budget: available INR ${availableBudget.toFixed(2)}, required INR ${grandTotal.toFixed(2)}`,
+            status: 400 as const,
+          };
+        }
+
+        const newUtilizedBudget = round2(
+          toDecimal(requisition.project.utilizedBudget.toString()).add(grandTotal)
+        );
+
+        await tx.project.update({
+          where: { id: requisition.projectId },
+          data: { utilizedBudget: newUtilizedBudget.toFixed(2) },
+        });
+
+        const now = new Date();
+        const validFrom = parsed.data.validFrom
+          ? new Date(parsed.data.validFrom)
+          : now;
+        const validTo = parsed.data.validTo
+          ? new Date(parsed.data.validTo)
+          : new Date(
+              new Date(validFrom).setMonth(
+                validFrom.getMonth() + requisition.durationMonths
+              )
+            );
+
+        const woCount = await tx.workOrder.count();
+        const workOrderNo = `WO-MH-2026-${String(woCount + 1).padStart(4, '0')}`;
+
+        const updatedRequisition = await tx.requisition.update({
+          where: { id },
+          data: {
+            status: RequisitionStatus.WORK_ORDER_ISSUED,
+            sanctionedAmount: grandTotal.toFixed(2),
+            sanctionedAt: now,
+          },
+        });
+
+        const workOrder = await tx.workOrder.create({
+          data: {
+            workOrderNo,
+            requisitionId: requisition.id,
+            cloudProviderId: requisition.cloudProviderId,
+            sanctionedAmount: round2(
+              requisition.totalEstimatedCost.toString()
+            ).toFixed(2),
+            gstAmount: round2(requisition.gstAmount.toString()).toFixed(2),
+            totalContractValue: grandTotal.toFixed(2),
+            validFrom,
+            validTo,
+            workOrderPdfUrl: `/api/work-orders/${requisition.id}/pdf`,
+            issuedById: user.sub,
+            issuedAt: now,
+          },
+        });
+
+        const finalWorkOrder = await tx.workOrder.update({
+          where: { id: workOrder.id },
+          data: { workOrderPdfUrl: `/api/work-orders/${workOrder.id}/pdf` },
+        });
+
+        await recordAuditLog(tx, {
+          actorId: user.sub,
+          actorEmail: user.email,
+          actorRole: user.role,
+          action: 'REQUISITION_SANCTIONED_AND_WO_ISSUED',
+          entityType: 'Requisition',
+          entityId: requisition.id,
+          previousState: {
+            status: requisition.status,
+            projectUtilizedBudget: requisition.project.utilizedBudget.toString(),
+          },
+          newState: {
+            status: updatedRequisition.status,
+            sanctionedAmount: grandTotal.toFixed(2),
+            projectUtilizedBudget: newUtilizedBudget.toFixed(2),
+            workOrderId: finalWorkOrder.id,
+            workOrderNo: finalWorkOrder.workOrderNo,
+            remarks: parsed.data.remarks ?? null,
+          },
+          ...meta,
+        });
+
+        await recordAuditLog(tx, {
+          actorId: user.sub,
+          actorEmail: user.email,
+          actorRole: user.role,
+          action: 'WORK_ORDER_CREATED',
+          entityType: 'WorkOrder',
+          entityId: finalWorkOrder.id,
+          newState: {
+            workOrderNo: finalWorkOrder.workOrderNo,
+            requisitionId: requisition.id,
+            totalContractValue: finalWorkOrder.totalContractValue.toString(),
+          },
+          ...meta,
+        });
+
+        return {
+          requisition: updatedRequisition,
+          workOrder: finalWorkOrder,
+        };
+      });
+
+      if ('error' in result) {
+        apiError(res, result.error ?? 'Sanction failed', result.status);
+        return;
+      }
+
+      apiSuccess(res, result);
+    } catch {
+      apiError(res, 'Failed to sanction requisition and issue Work Order', 500);
+    }
+  }
+);
+
+export default router;
