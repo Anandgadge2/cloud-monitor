@@ -1,0 +1,334 @@
+"use client";
+
+import React, { useEffect, useMemo, useState } from "react";
+import { useTranslations } from "next-intl";
+import * as XLSX from "xlsx";
+import {
+  Clock,
+  Download,
+  FileSpreadsheet,
+  Loader2,
+  ShieldAlert,
+  ShieldCheck,
+} from "lucide-react";
+import { useDashboardUser } from "@/components/dashboard/DashboardShell";
+import { StatusBadge } from "@/components/ui/StatusBadge";
+import { daysSince, formatDateTime, formatINR } from "@/lib/utils";
+import { useAppLocale } from "@/i18n/LocaleProvider";
+import type { AuditLogRecord, InvoiceRecord } from "@/types/portal";
+
+type AuditTab = "aging" | "logs";
+
+export default function AuditPage() {
+  const t = useTranslations();
+  const { locale } = useAppLocale();
+  const { user } = useDashboardUser();
+
+  const [activeTab, setActiveTab] = useState<AuditTab>("aging");
+  const [loading, setLoading] = useState(true);
+  const [pendingInvoices, setPendingInvoices] = useState<InvoiceRecord[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLogRecord[]>([]);
+  const [actionFilter, setActionFilter] = useState("");
+  const [entityFilter, setEntityFilter] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      setLoading(true);
+      try {
+        const [repRes, logRes] = await Promise.all([
+          fetch("/api/reports/pending-payments").catch(() => null),
+          fetch("/api/audit-logs?limit=100").catch(() => null),
+        ]);
+        if (!active) return;
+
+        if (repRes && repRes.ok) {
+          const j = await repRes.json();
+          setPendingInvoices(j.data?.pendingInvoices ?? []);
+        } else {
+          // Fallback to /api/invoices if pending-payments report not available
+          const invRes = await fetch("/api/invoices").catch(() => null);
+          if (invRes && invRes.ok) {
+            const j = await invRes.json();
+            const list: InvoiceRecord[] = j.data?.invoices ?? [];
+            setPendingInvoices(
+              list.filter((i) => i.status !== "MAHAIT_DISBURSED_TO_CSP")
+            );
+          }
+        }
+
+        if (logRes && logRes.ok) {
+          const j = await logRes.json();
+          setAuditLogs(j.data?.auditLogs ?? []);
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    load();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const agingBuckets = useMemo(() => {
+    const b = { d0_15: 0, d16_30: 0, d31_60: 0, d60Plus: 0 };
+    for (const inv of pendingInvoices) {
+      const days = daysSince(inv.createdAt);
+      if (days <= 15) b.d0_15 += 1;
+      else if (days <= 30) b.d16_30 += 1;
+      else if (days <= 60) b.d31_60 += 1;
+      else b.d60Plus += 1;
+    }
+    return b;
+  }, [pendingInvoices]);
+
+  const filteredLogs = useMemo(() => {
+    return auditLogs.filter((l) => {
+      if (
+        actionFilter &&
+        !l.action.toLowerCase().includes(actionFilter.toLowerCase())
+      ) {
+        return false;
+      }
+      if (
+        entityFilter &&
+        !l.entityType.toLowerCase().includes(entityFilter.toLowerCase())
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [auditLogs, actionFilter, entityFilter]);
+
+  const exportExcel = () => {
+    if (activeTab === "aging") {
+      const rows = pendingInvoices.map((inv) => ({
+        InvoiceNo: inv.invoiceNo,
+        WorkOrderNo: inv.workOrder?.workOrderNo || "",
+        CSP: inv.cloudProvider?.name || "",
+        GrossAmountINR: inv.grossAmount,
+        NetPayableINR: inv.netPayableToCsp,
+        Status: inv.status,
+        AgingDays: daysSince(inv.createdAt),
+        Leg1Ref: inv.deptPaymentRef || "",
+        Leg2Ref: inv.mahaitDisbursementRef || "",
+      }));
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Pending_Payment_Aging");
+      XLSX.writeFile(wb, "mahait-pending-payment-aging.xlsx");
+    } else {
+      const rows = filteredLogs.map((l) => ({
+        Timestamp: l.createdAt,
+        ActorEmail: l.actorEmail || "",
+        ActorRole: l.actorRole || "",
+        Action: l.action,
+        EntityType: l.entityType,
+        EntityId: l.entityId,
+        IPAddress: l.ipAddress || "",
+      }));
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "AuditLogs");
+      XLSX.writeFile(wb, "mahait-immutable-audit-logs.xlsx");
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900">
+            {t("audit.title")}
+          </h1>
+          <p className="text-sm text-slate-500 mt-1">{t("audit.subtitle")}</p>
+        </div>
+
+        <button
+          type="button"
+          onClick={exportExcel}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer shadow-sm"
+        >
+          <Download className="w-4 h-4" />
+          {t("common.exportExcel")}
+        </button>
+      </div>
+
+      {user.role === "AUDITOR" && (
+        <div className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-xs font-semibold text-indigo-800 flex items-center gap-2">
+          <ShieldCheck className="w-4 h-4 shrink-0" />
+          {t("audit.readOnlyBanner")}
+        </div>
+      )}
+
+      {/* Tabs */}
+      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+        <button
+          type="button"
+          onClick={() => setActiveTab("aging")}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer ${
+            activeTab === "aging"
+              ? "bg-[#0a2540] text-white"
+              : "bg-white border border-slate-200 text-slate-600"
+          }`}
+        >
+          <Clock className="w-4 h-4" />
+          {t("audit.tabAging")}
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("logs")}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer ${
+            activeTab === "logs"
+              ? "bg-[#0a2540] text-white"
+              : "bg-white border border-slate-200 text-slate-600"
+          }`}
+        >
+          <ShieldAlert className="w-4 h-4" />
+          {t("audit.tabAuditLogs")}
+        </button>
+      </div>
+
+      {loading ? (
+        <div className="flex items-center justify-center py-12 text-slate-500 gap-2">
+          <Loader2 className="w-5 h-5 animate-spin" />
+          <span className="text-sm">{t("common.loading")}</span>
+        </div>
+      ) : (
+        <>
+          {activeTab === "aging" && (
+            <div className="space-y-6">
+              {/* Aging Buckets */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                {[
+                  { label: t("audit.aging0to15"), count: agingBuckets.d0_15, cls: "border-emerald-200 bg-emerald-50 text-emerald-900" },
+                  { label: t("audit.aging16to30"), count: agingBuckets.d16_30, cls: "border-sky-200 bg-sky-50 text-sky-900" },
+                  { label: t("audit.aging31to60"), count: agingBuckets.d31_60, cls: "border-amber-200 bg-amber-50 text-amber-900" },
+                  { label: t("audit.aging60Plus"), count: agingBuckets.d60Plus, cls: "border-rose-200 bg-rose-50 text-rose-900" },
+                ].map((b) => (
+                  <div key={b.label} className={`rounded-2xl border p-4 ${b.cls}`}>
+                    <div className="text-xs font-semibold opacity-80">{b.label}</div>
+                    <div className="text-2xl font-bold mt-1">{b.count}</div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Pending Invoices Table */}
+              <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-sm overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="text-slate-500 border-b border-slate-200">
+                    <tr>
+                      <th className="py-2 pr-3">{t("payments.invoiceNo")}</th>
+                      <th className="py-2 pr-3">{t("requisitions.workOrderNo")}</th>
+                      <th className="py-2 pr-3">{t("onboarding.cspName")}</th>
+                      <th className="py-2 pr-3">{t("payments.grossAmount")}</th>
+                      <th className="py-2 pr-3">{t("payments.netPayable")}</th>
+                      <th className="py-2 pr-3">{t("dashboard.avgAgingDays")}</th>
+                      <th className="py-2">{t("common.status")}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {pendingInvoices.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="py-8 text-center text-slate-500">
+                          {t("common.noRecords")}
+                        </td>
+                      </tr>
+                    ) : (
+                      pendingInvoices.map((inv) => (
+                        <tr key={inv.id}>
+                          <td className="py-3 pr-3 font-mono font-bold">{inv.invoiceNo}</td>
+                          <td className="py-3 pr-3 font-mono">
+                            {inv.workOrder?.workOrderNo || "—"}
+                          </td>
+                          <td className="py-3 pr-3">{inv.cloudProvider?.name || "—"}</td>
+                          <td className="py-3 pr-3 font-mono">{formatINR(inv.grossAmount)}</td>
+                          <td className="py-3 pr-3 font-mono font-semibold">
+                            {formatINR(inv.netPayableToCsp)}
+                          </td>
+                          <td className="py-3 pr-3 font-mono">
+                            {daysSince(inv.createdAt)} {t("common.days")}
+                          </td>
+                          <td className="py-3">
+                            <StatusBadge status={inv.status} />
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {activeTab === "logs" && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap gap-3">
+                <input
+                  placeholder={t("audit.filterAction")}
+                  value={actionFilter}
+                  onChange={(e) => setActionFilter(e.target.value)}
+                  className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs min-w-[220px]"
+                />
+                <input
+                  placeholder={t("audit.filterEntity")}
+                  value={entityFilter}
+                  onChange={(e) => setEntityFilter(e.target.value)}
+                  className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs min-w-[220px]"
+                />
+              </div>
+
+              <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-sm overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="text-slate-500 border-b border-slate-200">
+                    <tr>
+                      <th className="py-2 pr-3">{t("audit.timestamp")}</th>
+                      <th className="py-2 pr-3">{t("audit.actor")}</th>
+                      <th className="py-2 pr-3">{t("audit.role")}</th>
+                      <th className="py-2 pr-3">{t("audit.action")}</th>
+                      <th className="py-2 pr-3">{t("audit.entity")}</th>
+                      <th className="py-2">{t("audit.ipAddress")}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredLogs.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="py-8 text-center text-slate-500">
+                          {t("common.noRecords")}
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredLogs.map((log) => (
+                        <tr key={log.id}>
+                          <td className="py-2.5 pr-3 whitespace-nowrap text-slate-500">
+                            {formatDateTime(log.createdAt, locale)}
+                          </td>
+                          <td className="py-2.5 pr-3 font-medium">
+                            {log.actorEmail || "—"}
+                          </td>
+                          <td className="py-2.5 pr-3 font-mono text-[11px]">
+                            {log.actorRole || "—"}
+                          </td>
+                          <td className="py-2.5 pr-3 font-mono font-semibold text-sky-700">
+                            {log.action}
+                          </td>
+                          <td className="py-2.5 pr-3 font-mono">
+                            {log.entityType} ({log.entityId.slice(0, 8)}…)
+                          </td>
+                          <td className="py-2.5 font-mono text-slate-500">
+                            {log.ipAddress || "—"}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,214 @@
+export type Role =
+  | "DEPT_NODAL_OFFICER"
+  | "DEPT_APPROVING_AUTH"
+  | "CSP_PROVIDER"
+  | "MAHAIT_REVIEWER"
+  | "MAHAIT_FINANCE"
+  | "MAHAIT_ADMIN"
+  | "AUDITOR";
+
+export type OnboardingStatus =
+  | "PENDING"
+  | "UNDER_REVIEW"
+  | "APPROVED"
+  | "REJECTED"
+  | "SUSPENDED";
+
+export type RequisitionStatus =
+  | "DRAFT"
+  | "SUBMITTED_TO_APPROVING_AUTH"
+  | "DEPT_APPROVED"
+  | "MAHAIT_SCRUTINY"
+  | "FINANCE_SANCTIONED"
+  | "WORK_ORDER_ISSUED"
+  | "REJECTED";
+
+export type PaymentLedgerStatus =
+  | "INVOICE_SUBMITTED"
+  | "MATCHED"
+  | "APPROVED_FOR_PAYMENT"
+  | "DEPT_PAID_TO_MAHAIT"
+  | "MAHAIT_DISBURSED_TO_CSP"
+  | "DISPUTED";
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  name: string;
+  designation?: string | null;
+  phone?: string | null;
+  role: Role;
+  departmentId?: string | null;
+  cloudProviderId?: string | null;
+  department?: { id: string; name: string; code: string; nameMr?: string | null } | null;
+  cloudProvider?: { id: string; name: string; code: string } | null;
+}
+
+export interface DepartmentRecord {
+  id: string;
+  code: string;
+  name: string;
+  nameMr?: string | null;
+  gstin?: string | null;
+  tan?: string | null;
+  address?: string | null;
+  nodalOfficerEmail?: string | null;
+  kycDocUrl?: string | null;
+  status: OnboardingStatus;
+  allocatedBudget: string;
+  createdAt: string;
+}
+
+export interface ProjectRecord {
+  id: string;
+  code: string;
+  name: string;
+  nameMr?: string | null;
+  description?: string | null;
+  departmentId: string;
+  department?: { id: string; name: string; code: string };
+  sanctionedBudget: string;
+  utilizedBudget: string;
+  status: OnboardingStatus;
+  createdAt: string;
+}
+
+export interface CloudProviderRecord {
+  id: string;
+  code: string;
+  name: string;
+  meityEmpanelmentNo: string;
+  gstin?: string | null;
+  pan?: string | null;
+  contactEmail: string;
+  contactPhone?: string | null;
+  meityCertUrl?: string | null;
+  kycDocUrl?: string | null;
+  status: OnboardingStatus;
+  createdAt: string;
+}
+
+export interface RateCardItemRecord {
+  id: string;
+  cloudProviderId: string;
+  skuCode: string;
+  serviceCategory: string;
+  serviceName: string;
+  unit: string;
+  unitRate: string;
+  currency: string;
+  gstPercent: string;
+  isApproved: boolean;
+  effectiveFrom: string;
+  effectiveTo?: string | null;
+}
+
+export interface RequisitionLineItem {
+  rateCardItemId?: string;
+  skuCode: string;
+  serviceName: string;
+  unit: string;
+  quantity: number;
+  unitRate: string;
+  monthlyCost: string;
+}
+
+export interface RequisitionRecord {
+  id: string;
+  requisitionNo: string;
+  departmentId: string;
+  department?: { id: string; name: string; code: string };
+  projectId: string;
+  project?: {
+    id: string;
+    name: string;
+    code: string;
+    sanctionedBudget: string;
+    utilizedBudget: string;
+  };
+  cloudProviderId: string;
+  cloudProvider?: { id: string; name: string; code: string };
+  requestedById: string;
+  requestedBy?: { id: string; name: string; email: string };
+  title: string;
+  justification?: string | null;
+  lineItems: RequisitionLineItem[];
+  estimatedMonthlyCost: string;
+  durationMonths: number;
+  totalEstimatedCost: string;
+  gstAmount: string;
+  grandTotal: string;
+  status: RequisitionStatus;
+  deptApprovedBy?: string | null;
+  deptApprovedAt?: string | null;
+  scrutinyRemarks?: string | null;
+  scrutinizedAt?: string | null;
+  sanctionedAmount?: string | null;
+  sanctionedAt?: string | null;
+  workOrder?: WorkOrderRecord | null;
+  createdAt: string;
+}
+
+export interface WorkOrderRecord {
+  id: string;
+  workOrderNo: string;
+  requisitionId: string;
+  requisition?: {
+    id: string;
+    requisitionNo: string;
+    title: string;
+    department?: { id: string; name: string; code: string };
+    project?: { id: string; name: string; code: string };
+  };
+  cloudProviderId: string;
+  cloudProvider?: { id: string; name: string; code: string };
+  sanctionedAmount: string;
+  gstAmount: string;
+  totalContractValue: string;
+  validFrom: string;
+  validTo: string;
+  workOrderPdfUrl?: string | null;
+  issuedAt: string;
+}
+
+export interface InvoiceRecord {
+  id: string;
+  invoiceNo: string;
+  workOrderId: string;
+  workOrder?: WorkOrderRecord;
+  cloudProviderId: string;
+  cloudProvider?: { id: string; name: string; code: string };
+  billingPeriodStart: string;
+  billingPeriodEnd: string;
+  baseAmount: string;
+  gstAmount: string;
+  grossAmount: string;
+  itTdsAmount: string;
+  gstTdsAmount: string;
+  netPayableToCsp: string;
+  invoiceDocUrl?: string | null;
+  status: PaymentLedgerStatus;
+  deptPaymentRef?: string | null;
+  deptPaidAmount?: string | null;
+  deptPaidAt?: string | null;
+  mahaitDisbursementRef?: string | null;
+  mahaitDisbursedAmount?: string | null;
+  mahaitDisbursedAt?: string | null;
+  disputeReason?: string | null;
+  createdAt: string;
+}
+
+export interface AuditLogRecord {
+  id: string;
+  actorId?: string | null;
+  actorEmail?: string | null;
+  actorRole?: Role | null;
+  action: string;
+  entityType: string;
+  entityId: string;
+  previousState?: unknown;
+  newState?: unknown;
+  ipAddress?: string | null;
+  userAgent?: string | null;
+  createdAt: string;
+}

@@ -1,0 +1,263 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Role {
+  DEPT_NODAL_OFFICER
+  DEPT_APPROVING_AUTH
+  CSP_PROVIDER
+  MAHAIT_REVIEWER
+  MAHAIT_FINANCE
+  MAHAIT_ADMIN
+  AUDITOR
+}
+
+enum OnboardingStatus {
+  PENDING
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+enum RequisitionStatus {
+  DRAFT
+  SUBMITTED_TO_APPROVING_AUTH
+  DEPT_APPROVED
+  MAHAIT_SCRUTINY
+  FINANCE_SANCTIONED
+  WORK_ORDER_ISSUED
+  REJECTED
+}
+
+enum PaymentLedgerStatus {
+  INVOICE_SUBMITTED
+  MATCHED
+  APPROVED_FOR_PAYMENT
+  DEPT_PAID_TO_MAHAIT
+  MAHAIT_DISBURSED_TO_CSP
+  DISPUTED
+}
+
+model User {
+  id              String         @id @default(cuid())
+  email           String         @unique
+  passwordHash    String
+  name            String
+  designation     String?
+  phone           String?
+  role            Role
+  isActive        Boolean        @default(true)
+  departmentId    String?
+  department      Department?    @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  cloudProviderId String?
+  cloudProvider   CloudProvider? @relation(fields: [cloudProviderId], references: [id], onDelete: SetNull)
+  requisitions    Requisition[]  @relation("RequestedBy")
+  auditLogs       AuditLog[]
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@index([role])
+  @@index([departmentId])
+  @@index([cloudProviderId])
+}
+
+model Department {
+  id                String           @id @default(cuid())
+  code              String           @unique
+  name              String
+  nameMr            String?
+  gstin             String?
+  tan               String?
+  address           String?
+  nodalOfficerEmail String?
+  kycDocUrl         String?
+  status            OnboardingStatus @default(PENDING)
+  allocatedBudget   Decimal          @default(0) @db.Decimal(14, 2)
+  users             User[]
+  projects          Project[]
+  requisitions      Requisition[]
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@index([status])
+}
+
+model Project {
+  id               String           @id @default(cuid())
+  code             String           @unique
+  name             String
+  nameMr           String?
+  description      String?
+  departmentId     String
+  department       Department       @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  sanctionedBudget Decimal          @db.Decimal(14, 2)
+  utilizedBudget   Decimal          @default(0) @db.Decimal(14, 2)
+  status           OnboardingStatus @default(PENDING)
+  requisitions     Requisition[]
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  @@index([departmentId])
+  @@index([status])
+}
+
+model CloudProvider {
+  id                 String           @id @default(cuid())
+  code               String           @unique
+  name               String
+  meityEmpanelmentNo String           @unique
+  gstin              String?
+  pan                String?
+  contactEmail       String
+  contactPhone       String?
+  meityCertUrl       String?
+  kycDocUrl          String?
+  status             OnboardingStatus @default(PENDING)
+  users              User[]
+  rateCardItems      RateCardItem[]
+  requisitions       Requisition[]
+  workOrders         WorkOrder[]
+  invoices           Invoice[]
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  @@index([status])
+}
+
+model RateCardItem {
+  id              String        @id @default(cuid())
+  cloudProviderId String
+  cloudProvider   CloudProvider @relation(fields: [cloudProviderId], references: [id], onDelete: Cascade)
+  skuCode         String
+  serviceCategory String
+  serviceName     String
+  unit            String
+  unitRate        Decimal       @db.Decimal(12, 2)
+  currency        String        @default("INR")
+  gstPercent      Decimal       @default(18.00) @db.Decimal(5, 2)
+  isApproved      Boolean       @default(false)
+  effectiveFrom   DateTime      @default(now())
+  effectiveTo     DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@unique([cloudProviderId, skuCode])
+  @@index([cloudProviderId, isApproved])
+}
+
+model Requisition {
+  id                   String            @id @default(cuid())
+  requisitionNo        String            @unique
+  departmentId         String
+  department           Department        @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  projectId            String
+  project              Project           @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  cloudProviderId      String
+  cloudProvider        CloudProvider     @relation(fields: [cloudProviderId], references: [id], onDelete: Restrict)
+  requestedById        String
+  requestedBy          User              @relation("RequestedBy", fields: [requestedById], references: [id], onDelete: Restrict)
+  title                String
+  justification        String?
+  lineItems            Json
+  estimatedMonthlyCost Decimal           @db.Decimal(14, 2)
+  durationMonths       Int
+  totalEstimatedCost   Decimal           @db.Decimal(14, 2)
+  gstAmount            Decimal           @db.Decimal(14, 2)
+  grandTotal           Decimal           @db.Decimal(14, 2)
+  status               RequisitionStatus @default(DRAFT)
+  deptApprovedBy       String?
+  deptApprovedAt       DateTime?
+  scrutinyRemarks      String?
+  scrutinizedAt        DateTime?
+  sanctionedAmount     Decimal?          @db.Decimal(14, 2)
+  sanctionedAt         DateTime?
+  workOrder            WorkOrder?
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+
+  @@index([departmentId])
+  @@index([projectId])
+  @@index([cloudProviderId])
+  @@index([status])
+}
+
+model WorkOrder {
+  id                 String        @id @default(cuid())
+  workOrderNo        String        @unique
+  requisitionId      String        @unique
+  requisition        Requisition   @relation(fields: [requisitionId], references: [id], onDelete: Restrict)
+  cloudProviderId    String
+  cloudProvider      CloudProvider @relation(fields: [cloudProviderId], references: [id], onDelete: Restrict)
+  sanctionedAmount   Decimal       @db.Decimal(14, 2)
+  gstAmount          Decimal       @db.Decimal(14, 2)
+  totalContractValue Decimal       @db.Decimal(14, 2)
+  validFrom          DateTime
+  validTo            DateTime
+  workOrderPdfUrl    String?
+  issuedById         String?
+  issuedAt           DateTime      @default(now())
+  invoices           Invoice[]
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  @@index([cloudProviderId])
+}
+
+model Invoice {
+  id                     String              @id @default(cuid())
+  invoiceNo              String              @unique
+  workOrderId            String
+  workOrder              WorkOrder           @relation(fields: [workOrderId], references: [id], onDelete: Restrict)
+  cloudProviderId        String
+  cloudProvider          CloudProvider       @relation(fields: [cloudProviderId], references: [id], onDelete: Restrict)
+  billingPeriodStart     DateTime
+  billingPeriodEnd       DateTime
+  baseAmount             Decimal             @db.Decimal(14, 2)
+  gstAmount              Decimal             @db.Decimal(14, 2)
+  grossAmount            Decimal             @db.Decimal(14, 2)
+  itTdsAmount            Decimal             @db.Decimal(14, 2)
+  gstTdsAmount           Decimal             @db.Decimal(14, 2)
+  netPayableToCsp        Decimal             @db.Decimal(14, 2)
+  invoiceDocUrl          String?
+  status                 PaymentLedgerStatus @default(INVOICE_SUBMITTED)
+  deptPaymentRef         String?
+  deptPaidAmount         Decimal?            @db.Decimal(14, 2)
+  deptPaidAt             DateTime?
+  mahaitDisbursementRef  String?
+  mahaitDisbursedAmount  Decimal?            @db.Decimal(14, 2)
+  mahaitDisbursedAt      DateTime?
+  disputeReason          String?
+  createdAt              DateTime            @default(now())
+  updatedAt              DateTime            @updatedAt
+
+  @@index([workOrderId])
+  @@index([cloudProviderId])
+  @@index([status])
+}
+
+model AuditLog {
+  id            String   @id @default(cuid())
+  actorId       String?
+  actor         User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  actorEmail    String?
+  actorRole     Role?
+  action        String
+  entityType    String
+  entityId      String
+  previousState Json?
+  newState      Json?
+  ipAddress     String?
+  userAgent     String?
+  createdAt     DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([actorId])
+  @@index([createdAt])
+}
