@@ -1,24 +1,14 @@
+import jwt, { JwtPayload } from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { Request, Response } from 'express';
 import { Role } from '@prisma/client';
-
-let josePromise: Promise<typeof import('jose')> | null = null;
-function loadJose(): Promise<typeof import('jose')> {
-  if (!josePromise) {
-    josePromise = new Function("return import('jose')")() as Promise<
-      typeof import('jose')
-    >;
-  }
-  return josePromise;
-}
 
 export const SESSION_COOKIE_NAME = 'mahait_session';
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24; // 24 hours
 const SESSION_MAX_AGE_MS = SESSION_MAX_AGE_SECONDS * 1000;
 
-function getJwtSecret(): Uint8Array {
-  const secret = process.env.JWT_SECRET || 'dev-mahait-secret-change-in-prod';
-  return new TextEncoder().encode(secret);
+function getJwtSecret(): string {
+  return process.env.JWT_SECRET || 'dev-mahait-secret-change-in-prod';
 }
 
 export interface SessionPayload {
@@ -42,29 +32,36 @@ export async function verifyPassword(
 }
 
 export async function signSessionToken(payload: SessionPayload): Promise<string> {
-  const { SignJWT } = await loadJose();
-  return new SignJWT({
-    email: payload.email,
-    name: payload.name,
-    role: payload.role,
-    departmentId: payload.departmentId,
-    cloudProviderId: payload.cloudProviderId,
-  })
-    .setProtectedHeader({ alg: 'HS256' })
-    .setSubject(payload.sub)
-    .setIssuedAt()
-    .setExpirationTime(`${SESSION_MAX_AGE_SECONDS}s`)
-    .sign(getJwtSecret());
+  return jwt.sign(
+    {
+      email: payload.email,
+      name: payload.name,
+      role: payload.role,
+      departmentId: payload.departmentId,
+      cloudProviderId: payload.cloudProviderId,
+    },
+    getJwtSecret(),
+    {
+      algorithm: 'HS256',
+      subject: payload.sub,
+      expiresIn: SESSION_MAX_AGE_SECONDS,
+    }
+  );
 }
 
 export async function verifySessionToken(
   token: string
 ): Promise<SessionPayload | null> {
   try {
-    const { jwtVerify } = await loadJose();
-    const { payload } = await jwtVerify(token, getJwtSecret(), {
+    const decoded = jwt.verify(token, getJwtSecret(), {
       algorithms: ['HS256'],
     });
+
+    if (typeof decoded === 'string' || !decoded) {
+      return null;
+    }
+
+    const payload = decoded as JwtPayload;
 
     if (
       typeof payload.sub !== 'string' ||
