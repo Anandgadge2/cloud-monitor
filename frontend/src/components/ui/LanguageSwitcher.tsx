@@ -2,6 +2,7 @@
 
 import React from "react";
 import { Globe } from "lucide-react";
+import { motion } from "framer-motion";
 import { useAppLocale } from "@/i18n/LocaleProvider";
 import { cn } from "@/lib/utils";
 
@@ -29,22 +30,24 @@ export function LanguageSwitcher({
       )}
     >
       <Globe className="w-3.5 h-3.5 ml-1.5 opacity-70" />
-      <button
+      <motion.button
         type="button"
+        whileTap={{ scale: 0.95 }}
         onClick={() => setLocale("en")}
         className={cn(
           "px-2.5 py-1 rounded-full transition-all cursor-pointer",
           locale === "en"
-            ? "bg-sky-600 text-white shadow-sm"
+            ? "bg-blue-700 text-white shadow-sm"
             : variant === "dark"
               ? "text-slate-300 hover:text-white"
               : "text-slate-600 hover:text-slate-900"
         )}
       >
         EN
-      </button>
-      <button
+      </motion.button>
+      <motion.button
         type="button"
+        whileTap={{ scale: 0.95 }}
         onClick={() => setLocale("mr")}
         className={cn(
           "px-2.5 py-1 rounded-full transition-all cursor-pointer",
@@ -56,7 +59,7 @@ export function LanguageSwitcher({
         )}
       >
         मराठी
-      </button>
+      </motion.button>
     </div>
   );
 }

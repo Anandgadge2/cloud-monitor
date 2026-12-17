@@ -40,7 +40,7 @@ router.post('/login', loginLimiter, async (req, res) => {
     }
 
     const { email, password } = parsed.data;
-    const normalizedEmail = email.toLowerCase();
+    const normalizedEmail = email.trim().toLowerCase();
     const meta = getRequestMetadata(req);
 
     const user = await prisma.user.findUnique({

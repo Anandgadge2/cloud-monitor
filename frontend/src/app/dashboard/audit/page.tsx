@@ -169,7 +169,7 @@ export default function AuditPage() {
           onClick={() => setActiveTab("aging")}
           className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer ${
             activeTab === "aging"
-              ? "bg-[#0a2540] text-white"
+              ? "bg-blue-700 text-white shadow-sm"
               : "bg-white border border-slate-200 text-slate-600"
           }`}
         >
@@ -181,7 +181,7 @@ export default function AuditPage() {
           onClick={() => setActiveTab("logs")}
           className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer ${
             activeTab === "logs"
-              ? "bg-[#0a2540] text-white"
+              ? "bg-blue-700 text-white shadow-sm"
               : "bg-white border border-slate-200 text-slate-600"
           }`}
         >

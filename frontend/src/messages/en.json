@@ -119,6 +119,9 @@
     "signInBtn": "Sign In to Portal",
     "signingIn": "Authenticating...",
     "invalidCredentials": "Invalid email or password. Please verify and try again.",
+    "backendUnavailable": "Authentication service is temporarily unavailable. Please check that the backend server is running and try again.",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
     "demoTitle": "Demo Role Quick-Fill (Phase 1 Evaluation)",
     "demoSubtitle": "Click any persona below to populate credentials (Password@123) and test role-scoped workflows.",
     "backToHome": "Back to Portal Home"

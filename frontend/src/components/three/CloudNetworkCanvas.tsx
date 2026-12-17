@@ -53,45 +53,48 @@ export function CloudNetworkCanvas({
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(48, width / height, 0.1, 100);
-    camera.position.set(0, 0.6, intensity === "hero" ? 9.5 : 11.5);
+    camera.position.set(0, 0.5, intensity === "hero" ? 9.5 : 11.5);
 
     const rootGroup = new THREE.Group();
     scene.add(rootGroup);
 
-    // Lighting
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
+    // Crisp Daylight Lighting
+    const ambientLight = new THREE.AmbientLight(0xffffff, 1.35);
     scene.add(ambientLight);
-    const hubLight = new THREE.PointLight(0x38bdf8, 2.2, 20);
-    hubLight.position.set(0, 0, 2);
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.1);
+    dirLight.position.set(4, 6, 8);
+    scene.add(dirLight);
+    const hubLight = new THREE.PointLight(0x1d4ed8, 1.8, 18);
+    hubLight.position.set(0, 0, 2.5);
     scene.add(hubLight);
 
     const disposables: Array<{ dispose: () => void }> = [];
 
-    // 1. MahaIT Core Hub (center)
+    // 1. MahaIT Core Hub (Cobalt / Indigo)
     const hubGeo = new THREE.IcosahedronGeometry(0.95, 1);
     const hubMat = new THREE.MeshStandardMaterial({
-      color: 0x0284c7,
-      emissive: 0x0ea5e9,
-      emissiveIntensity: 0.75,
+      color: 0x1d4ed8,
+      emissive: 0x4f46e5,
+      emissiveIntensity: 0.35,
       roughness: 0.25,
-      metalness: 0.6,
+      metalness: 0.45,
     });
     const hubMesh = new THREE.Mesh(hubGeo, hubMat);
     rootGroup.add(hubMesh);
     disposables.push(hubGeo, hubMat);
 
-    const wireGeo = new THREE.IcosahedronGeometry(1.32, 1);
+    const wireGeo = new THREE.IcosahedronGeometry(1.34, 1);
     const wireMat = new THREE.MeshBasicMaterial({
-      color: 0x38bdf8,
+      color: 0x4f46e5,
       wireframe: true,
       transparent: true,
-      opacity: intensity === "hero" ? 0.35 : 0.2,
+      opacity: intensity === "hero" ? 0.34 : 0.2,
     });
     const wireMesh = new THREE.Mesh(wireGeo, wireMat);
     rootGroup.add(wireMesh);
     disposables.push(wireGeo, wireMat);
 
-    // 2. Department Nodes (Left side - Saffron/Amber) & CSP Nodes (Right side - Emerald/Teal)
+    // 2. Department Nodes (Left - Saffron/Amber #d97706) & CSP Nodes (Right - Emerald #059669)
     const deptPositions = [
       new THREE.Vector3(-4.2, 2.0, -0.6),
       new THREE.Vector3(-4.8, 0.4, 0.7),
@@ -109,30 +112,32 @@ export function CloudNetworkCanvas({
     ];
 
     const nodeGeo = new THREE.SphereGeometry(0.24, 20, 20);
-    const ringGeo = new THREE.RingGeometry(0.32, 0.4, 24);
+    const ringGeo = new THREE.RingGeometry(0.32, 0.41, 24);
     disposables.push(nodeGeo, ringGeo);
 
     const deptMat = new THREE.MeshStandardMaterial({
-      color: 0xf59e0b,
-      emissive: 0xd97706,
-      emissiveIntensity: 0.8,
+      color: 0xd97706,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.35,
       roughness: 0.3,
+      metalness: 0.2,
     });
     const deptRingMat = new THREE.MeshBasicMaterial({
-      color: 0xfbbf24,
+      color: 0xd97706,
       side: THREE.DoubleSide,
       transparent: true,
       opacity: 0.45,
     });
 
     const cspMat = new THREE.MeshStandardMaterial({
-      color: 0x10b981,
-      emissive: 0x059669,
-      emissiveIntensity: 0.8,
+      color: 0x059669,
+      emissive: 0x10b981,
+      emissiveIntensity: 0.35,
       roughness: 0.3,
+      metalness: 0.2,
     });
     const cspRingMat = new THREE.MeshBasicMaterial({
-      color: 0x34d399,
+      color: 0x059669,
       side: THREE.DoubleSide,
       transparent: true,
       opacity: 0.45,
@@ -140,18 +145,18 @@ export function CloudNetworkCanvas({
     disposables.push(deptMat, deptRingMat, cspMat, cspRingMat);
 
     const flowParticles: FlowParticle[] = [];
-    const particleGeo = new THREE.SphereGeometry(0.065, 10, 10);
-    const leg1ParticleMat = new THREE.MeshBasicMaterial({ color: 0xfcd34d });
-    const leg2ParticleMat = new THREE.MeshBasicMaterial({ color: 0x6ee7b7 });
+    const particleGeo = new THREE.SphereGeometry(0.07, 10, 10);
+    const leg1ParticleMat = new THREE.MeshBasicMaterial({ color: 0xd97706 });
+    const leg2ParticleMat = new THREE.MeshBasicMaterial({ color: 0x059669 });
     const lineMatLeg1 = new THREE.LineBasicMaterial({
-      color: 0xf59e0b,
+      color: 0xd97706,
       transparent: true,
-      opacity: intensity === "hero" ? 0.32 : 0.18,
+      opacity: intensity === "hero" ? 0.38 : 0.22,
     });
     const lineMatLeg2 = new THREE.LineBasicMaterial({
-      color: 0x10b981,
+      color: 0x059669,
       transparent: true,
-      opacity: intensity === "hero" ? 0.32 : 0.18,
+      opacity: intensity === "hero" ? 0.38 : 0.22,
     });
     disposables.push(
       particleGeo,
@@ -229,8 +234,8 @@ export function CloudNetworkCanvas({
       }
     });
 
-    // 3. Ambient Starfield
-    const starCount = intensity === "hero" ? 220 : 120;
+    // 3. Subtle Ambient Grid Particles (Light Cobalt / Slate)
+    const starCount = intensity === "hero" ? 180 : 100;
     const starPositions = new Float32Array(starCount * 3);
     for (let i = 0; i < starCount; i++) {
       starPositions[i * 3] = (Math.random() - 0.5) * 18;
@@ -240,10 +245,10 @@ export function CloudNetworkCanvas({
     const starGeo = new THREE.BufferGeometry();
     starGeo.setAttribute("position", new THREE.BufferAttribute(starPositions, 3));
     const starMat = new THREE.PointsMaterial({
-      color: 0x94a3b8,
+      color: 0x64748b,
       size: 0.045,
       transparent: true,
-      opacity: intensity === "hero" ? 0.55 : 0.3,
+      opacity: intensity === "hero" ? 0.35 : 0.2,
     });
     const stars = new THREE.Points(starGeo, starMat);
     rootGroup.add(stars);
@@ -317,11 +322,11 @@ export function CloudNetworkCanvas({
     return (
       <div
         className={cn(
-          "relative overflow-hidden bg-gradient-to-br from-slate-950 via-[#0a2540] to-slate-900",
+          "relative overflow-hidden bg-gradient-to-br from-slate-50 via-sky-50 to-indigo-50",
           className
         )}
       >
-        <div className="absolute inset-0 opacity-30 bg-[radial-gradient(circle_at_50%_50%,#38bdf8_0%,transparent_55%)]" />
+        <div className="absolute inset-0 opacity-40 bg-[radial-gradient(circle_at_50%_50%,#3b82f6_0%,transparent_55%)]" />
       </div>
     );
   }

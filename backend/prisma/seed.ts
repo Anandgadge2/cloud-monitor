@@ -195,7 +195,7 @@ async function main() {
   for (const u of demoUsers) {
     const user = await prisma.user.upsert({
       where: { email: u.email },
-      update: {},
+      update: { passwordHash, isActive: true },
       create: {
         email: u.email,
         passwordHash,

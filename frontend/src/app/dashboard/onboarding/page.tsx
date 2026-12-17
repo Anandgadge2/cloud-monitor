@@ -411,7 +411,7 @@ export default function OnboardingPage() {
               onClick={() => setActiveTab(tab.key)}
               className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                 activeTab === tab.key
-                  ? "bg-[#0a2540] text-white shadow-sm"
+                  ? "bg-blue-700 text-white shadow-sm"
                   : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-100"
               }`}
             >
@@ -942,7 +942,7 @@ export default function OnboardingPage() {
                               <button
                                 type="button"
                                 onClick={() => handleToggleRateCardApprove(item)}
-                                className="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-semibold cursor-pointer"
+                                className="px-2.5 py-1 rounded-lg bg-blue-700 hover:bg-blue-600 text-white text-[11px] font-semibold cursor-pointer"
                               >
                                 {t("onboarding.approveSku")}
                               </button>

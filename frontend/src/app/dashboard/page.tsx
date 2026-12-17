@@ -167,16 +167,16 @@ export default function DashboardOverviewPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header Banner */}
-      <div className="rounded-2xl bg-gradient-to-r from-[#0a2540] via-slate-900 to-indigo-950 text-white p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-lg">
+      {/* Header Banner (Light Government Theme) */}
+      <div className="rounded-2xl bg-gradient-to-r from-blue-50 via-white to-indigo-50 border border-slate-200 p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-sm">
         <div>
-          <p className="text-xs uppercase tracking-wider text-sky-300 font-semibold">
+          <p className="text-xs uppercase tracking-wider text-blue-700 font-bold">
             {t(`roles.${user.role}`)}
           </p>
-          <h1 className="text-xl sm:text-2xl font-bold mt-1">
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 mt-1">
             {t("dashboard.welcome")}, {user.name}
           </h1>
-          <p className="text-xs text-slate-300 mt-1">
+          <p className="text-xs text-slate-600 mt-1">
             {user.department
               ? `${user.department.code} — ${user.department.name}`
               : user.cloudProvider
@@ -188,14 +188,14 @@ export default function DashboardOverviewPage() {
         <div className="flex flex-wrap gap-2">
           <Link
             href="/dashboard/requisitions"
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-semibold transition-colors"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-700 hover:bg-blue-600 text-white text-xs font-semibold transition-colors shadow-xs"
           >
             <FileCheck2 className="w-4 h-4" />
             {t("dashboard.goToRequisitions")}
           </Link>
           <Link
             href="/dashboard/payments"
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold transition-colors"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-semibold transition-colors shadow-xs"
           >
             <CreditCard className="w-4 h-4" />
             {t("dashboard.goToPayments")}

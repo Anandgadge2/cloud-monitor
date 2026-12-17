@@ -16,6 +16,7 @@ import {
   ShieldAlert,
   X,
 } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
 import { LanguageSwitcher } from "@/components/ui/LanguageSwitcher";
 import { RoleBadge } from "@/components/ui/StatusBadge";
 import { cn } from "@/lib/utils";
@@ -184,7 +185,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
             <Link href="/dashboard" className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-lg bg-[#0a2540] flex items-center justify-center text-white">
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-700 to-indigo-700 flex items-center justify-center text-white shadow-sm">
                 <Landmark className="w-5 h-5" />
               </div>
               <div className="hidden sm:block">
@@ -219,10 +220,10 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         </header>
 
         <div className="flex-1 flex relative">
-          {/* Sidebar */}
+          {/* Sidebar (Light Government Theme) */}
           <aside
             className={cn(
-              "fixed inset-y-0 left-0 z-20 w-64 bg-[#0a2540] text-slate-200 pt-20 lg:pt-6 pb-6 px-3 flex flex-col justify-between transition-transform lg:static lg:translate-x-0",
+              "fixed inset-y-0 left-0 z-20 w-64 bg-white border-r border-slate-200 text-slate-700 pt-20 lg:pt-6 pb-6 px-3 flex flex-col justify-between transition-transform lg:static lg:translate-x-0 shadow-xs",
               mobileOpen ? "translate-x-0" : "-translate-x-full"
             )}
           >
@@ -239,10 +240,10 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                     href={item.href}
                     onClick={() => setMobileOpen(false)}
                     className={cn(
-                      "flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all",
+                      "flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all",
                       active
-                        ? "bg-sky-500 text-white shadow-md shadow-sky-950/30"
-                        : "text-slate-300 hover:bg-white/10 hover:text-white"
+                        ? "bg-blue-700 text-white shadow-sm shadow-blue-700/20"
+                        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                     )}
                   >
                     <Icon className="w-4 h-4 shrink-0" />
@@ -252,20 +253,20 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               })}
             </nav>
 
-            <div className="mt-6 rounded-xl bg-white/5 border border-white/10 p-3.5 text-xs space-y-1.5">
-              <div className="text-slate-400 uppercase tracking-wider text-[10px] font-semibold">
+            <div className="mt-6 rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-xs space-y-1.5">
+              <div className="text-slate-400 uppercase tracking-wider text-[10px] font-bold">
                 {t("dashboard.roleBadge")}
               </div>
-              <div className="font-semibold text-white">
+              <div className="font-bold text-slate-900">
                 {t(`roles.${user.role}`)}
               </div>
               {user.department && (
-                <div className="text-sky-300 truncate">
+                <div className="text-blue-700 font-medium truncate">
                   {user.department.code} · {user.department.name}
                 </div>
               )}
               {user.cloudProvider && (
-                <div className="text-emerald-300 truncate">
+                <div className="text-emerald-700 font-medium truncate">
                   {user.cloudProvider.code} · {user.cloudProvider.name}
                 </div>
               )}
@@ -274,7 +275,17 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
           {/* Main Content */}
           <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
-            {children}
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={pathname}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              >
+                {children}
+              </motion.div>
+            </AnimatePresence>
           </main>
         </div>
       </div>

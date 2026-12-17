@@ -250,7 +250,7 @@ export default function PaymentsPage() {
               onClick={() => setActiveTab(tab.key)}
               className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                 activeTab === tab.key
-                  ? "bg-[#0a2540] text-white shadow-sm"
+                  ? "bg-blue-700 text-white shadow-sm"
                   : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-100"
               }`}
             >
@@ -378,37 +378,37 @@ export default function PaymentsPage() {
                 </button>
               </form>
 
-              {/* TDS Auto-Preview */}
-              <div className="lg:col-span-5 rounded-2xl bg-slate-900 text-white p-6 shadow-lg space-y-4 h-fit">
-                <div className="flex items-center gap-2 text-sky-400 text-xs font-bold uppercase tracking-wider">
+              {/* TDS Auto-Preview (Light Government Theme) */}
+              <div className="lg:col-span-5 rounded-2xl bg-gradient-to-br from-blue-50 via-white to-indigo-50 border border-blue-200 text-slate-900 p-6 shadow-sm space-y-4 h-fit">
+                <div className="flex items-center gap-2 text-blue-700 text-xs font-bold uppercase tracking-wider">
                   <Calculator className="w-4 h-4" />
                   {t("payments.tdsPreviewTitle")}
                 </div>
 
                 <div className="space-y-2.5 text-xs">
                   <div className="flex justify-between">
-                    <span className="text-slate-400">{t("payments.baseAmount")}</span>
-                    <span className="font-mono font-semibold">{formatINR(preview.baseAmount)}</span>
+                    <span className="text-slate-600">{t("payments.baseAmount")}</span>
+                    <span className="font-mono font-semibold text-slate-900">{formatINR(preview.baseAmount)}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-400">{t("payments.gst18")}</span>
-                    <span className="font-mono font-semibold">{formatINR(preview.gstAmount)}</span>
+                    <span className="text-slate-600">{t("payments.gst18")}</span>
+                    <span className="font-mono font-semibold text-slate-900">{formatINR(preview.gstAmount)}</span>
                   </div>
-                  <div className="flex justify-between border-t border-slate-800 pt-2 text-sm font-bold">
-                    <span>{t("payments.grossAmount")}</span>
-                    <span className="font-mono text-amber-300">
+                  <div className="flex justify-between border-t border-slate-200 pt-2 text-sm font-bold">
+                    <span className="text-slate-900">{t("payments.grossAmount")}</span>
+                    <span className="font-mono text-amber-700">
                       {formatINR(preview.grossAmount)}
                     </span>
                   </div>
-                  <div className="flex justify-between text-rose-300">
+                  <div className="flex justify-between text-rose-700">
                     <span>{t("payments.itTds2")}</span>
                     <span className="font-mono">- {formatINR(preview.itTdsAmount)}</span>
                   </div>
-                  <div className="flex justify-between text-rose-300">
+                  <div className="flex justify-between text-rose-700">
                     <span>{t("payments.gstTds2")}</span>
                     <span className="font-mono">- {formatINR(preview.gstTdsAmount)}</span>
                   </div>
-                  <div className="flex justify-between border-t border-slate-700 pt-3 text-base font-bold text-emerald-400">
+                  <div className="flex justify-between border-t border-blue-200 pt-3 text-base font-bold text-emerald-700">
                     <span>{t("payments.netPayable")}</span>
                     <span className="font-mono">{formatINR(preview.netPayableToCsp)}</span>
                   </div>

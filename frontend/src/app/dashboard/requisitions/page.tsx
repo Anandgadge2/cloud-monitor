@@ -339,7 +339,7 @@ export default function RequisitionsPage() {
               onClick={() => setActiveTab(tab.key)}
               className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                 activeTab === tab.key
-                  ? "bg-[#0a2540] text-white shadow-sm"
+                  ? "bg-blue-700 text-white shadow-sm"
                   : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-100"
               }`}
             >
@@ -458,7 +458,7 @@ export default function RequisitionsPage() {
                       type="button"
                       onClick={handleAddLineItem}
                       disabled={!selectedSku}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold cursor-pointer disabled:opacity-40"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-600 text-white text-xs font-semibold cursor-pointer disabled:opacity-40"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       {t("requisitions.addLineItem")}
@@ -749,7 +749,7 @@ export default function RequisitionsPage() {
                         <button
                           type="button"
                           onClick={() => handleSanction(req.id)}
-                          className="px-3.5 py-1.5 rounded-lg bg-[#0a2540] text-white text-xs font-semibold cursor-pointer"
+                          className="px-3.5 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-600 text-white text-xs font-semibold cursor-pointer"
                         >
                           {t("requisitions.issueWorkOrder")}
                         </button>
@@ -804,7 +804,7 @@ export default function RequisitionsPage() {
                             href={apiUrl(`/api/work-orders/${wo.id}/pdf`)}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 text-white font-semibold hover:bg-slate-800"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-700 text-white font-semibold hover:bg-blue-600"
                           >
                             <Download className="w-3.5 h-3.5" />
                             {t("common.downloadPdf")}
