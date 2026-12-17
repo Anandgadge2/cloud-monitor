@@ -1,5 +1,27 @@
 import type { NextConfig } from "next";
 
+function normalizeBackendUrl(rawInput: string | undefined): string | null {
+  const raw = (rawInput || "http://localhost:5000")
+    .trim()
+    .replace(/^["']|["']$/g, "")
+    .replace(/\/+$/, "");
+
+  if (!raw) return null;
+
+  const withProtocol = /^https?:\/\//i.test(raw)
+    ? raw
+    : /^(localhost|127\.0\.0\.1)(:|\/|$)/i.test(raw)
+      ? `http://${raw}`
+      : `https://${raw}`;
+
+  try {
+    new URL(withProtocol);
+    return withProtocol;
+  } catch {
+    return null;
+  }
+}
+
 const nextConfig: NextConfig = {
   images: {
     remotePatterns: [
@@ -10,7 +32,12 @@ const nextConfig: NextConfig = {
     ],
   },
   async rewrites() {
-    const backendUrl = (process.env.BACKEND_URL || "http://localhost:5000").replace(/\/+$/, "");
+    const backendUrl = normalizeBackendUrl(
+      process.env.BACKEND_URL || process.env.NEXT_PUBLIC_API_URL
+    );
+    if (!backendUrl) {
+      return [];
+    }
     return [
       {
         source: "/api/:path*",
