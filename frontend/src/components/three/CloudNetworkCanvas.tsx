@@ -58,43 +58,43 @@ export function CloudNetworkCanvas({
     const rootGroup = new THREE.Group();
     scene.add(rootGroup);
 
-    // Crisp Daylight Lighting
-    const ambientLight = new THREE.AmbientLight(0xffffff, 1.35);
+    // Lighting
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.95);
     scene.add(ambientLight);
-    const dirLight = new THREE.DirectionalLight(0xffffff, 1.1);
+    const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
     dirLight.position.set(4, 6, 8);
     scene.add(dirLight);
-    const hubLight = new THREE.PointLight(0x1d4ed8, 1.8, 18);
+    const hubLight = new THREE.PointLight(0x38bdf8, 2.2, 20);
     hubLight.position.set(0, 0, 2.5);
     scene.add(hubLight);
 
     const disposables: Array<{ dispose: () => void }> = [];
 
-    // 1. MahaIT Core Hub (Cobalt / Indigo)
+    // 1. MahaIT Core Hub (Sky #38BDF8 + Emerald-Teal #00B388 wireframe)
     const hubGeo = new THREE.IcosahedronGeometry(0.95, 1);
     const hubMat = new THREE.MeshStandardMaterial({
-      color: 0x1d4ed8,
-      emissive: 0x4f46e5,
-      emissiveIntensity: 0.35,
-      roughness: 0.25,
-      metalness: 0.45,
+      color: 0x0284c7,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 0.65,
+      roughness: 0.22,
+      metalness: 0.5,
     });
     const hubMesh = new THREE.Mesh(hubGeo, hubMat);
     rootGroup.add(hubMesh);
     disposables.push(hubGeo, hubMat);
 
-    const wireGeo = new THREE.IcosahedronGeometry(1.34, 1);
+    const wireGeo = new THREE.IcosahedronGeometry(1.36, 1);
     const wireMat = new THREE.MeshBasicMaterial({
-      color: 0x4f46e5,
+      color: 0x00b388,
       wireframe: true,
       transparent: true,
-      opacity: intensity === "hero" ? 0.34 : 0.2,
+      opacity: intensity === "hero" ? 0.45 : 0.22,
     });
     const wireMesh = new THREE.Mesh(wireGeo, wireMat);
     rootGroup.add(wireMesh);
     disposables.push(wireGeo, wireMat);
 
-    // 2. Department Nodes (Left - Saffron/Amber #d97706) & CSP Nodes (Right - Emerald #059669)
+    // 2. Department Nodes (Saffron-Gold #F59E0B) & CSP Nodes (Emerald-Teal #00B388)
     const deptPositions = [
       new THREE.Vector3(-4.2, 2.0, -0.6),
       new THREE.Vector3(-4.8, 0.4, 0.7),
@@ -116,47 +116,47 @@ export function CloudNetworkCanvas({
     disposables.push(nodeGeo, ringGeo);
 
     const deptMat = new THREE.MeshStandardMaterial({
-      color: 0xd97706,
+      color: 0xf59e0b,
       emissive: 0xf59e0b,
-      emissiveIntensity: 0.35,
-      roughness: 0.3,
+      emissiveIntensity: 0.7,
+      roughness: 0.28,
       metalness: 0.2,
     });
     const deptRingMat = new THREE.MeshBasicMaterial({
-      color: 0xd97706,
+      color: 0xfbbf24,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.5,
     });
 
     const cspMat = new THREE.MeshStandardMaterial({
-      color: 0x059669,
-      emissive: 0x10b981,
-      emissiveIntensity: 0.35,
-      roughness: 0.3,
+      color: 0x00b388,
+      emissive: 0x00b388,
+      emissiveIntensity: 0.7,
+      roughness: 0.28,
       metalness: 0.2,
     });
     const cspRingMat = new THREE.MeshBasicMaterial({
-      color: 0x059669,
+      color: 0x34d399,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.5,
     });
     disposables.push(deptMat, deptRingMat, cspMat, cspRingMat);
 
     const flowParticles: FlowParticle[] = [];
-    const particleGeo = new THREE.SphereGeometry(0.07, 10, 10);
-    const leg1ParticleMat = new THREE.MeshBasicMaterial({ color: 0xd97706 });
-    const leg2ParticleMat = new THREE.MeshBasicMaterial({ color: 0x059669 });
+    const particleGeo = new THREE.SphereGeometry(0.072, 10, 10);
+    const leg1ParticleMat = new THREE.MeshBasicMaterial({ color: 0xfcd34d });
+    const leg2ParticleMat = new THREE.MeshBasicMaterial({ color: 0x00b388 });
     const lineMatLeg1 = new THREE.LineBasicMaterial({
-      color: 0xd97706,
+      color: 0xf59e0b,
       transparent: true,
-      opacity: intensity === "hero" ? 0.38 : 0.22,
+      opacity: intensity === "hero" ? 0.42 : 0.2,
     });
     const lineMatLeg2 = new THREE.LineBasicMaterial({
-      color: 0x059669,
+      color: 0x00b388,
       transparent: true,
-      opacity: intensity === "hero" ? 0.38 : 0.22,
+      opacity: intensity === "hero" ? 0.45 : 0.2,
     });
     disposables.push(
       particleGeo,
@@ -234,8 +234,8 @@ export function CloudNetworkCanvas({
       }
     });
 
-    // 3. Subtle Ambient Grid Particles (Light Cobalt / Slate)
-    const starCount = intensity === "hero" ? 180 : 100;
+    // 3. Ambient Sky Starfield
+    const starCount = intensity === "hero" ? 200 : 100;
     const starPositions = new Float32Array(starCount * 3);
     for (let i = 0; i < starCount; i++) {
       starPositions[i * 3] = (Math.random() - 0.5) * 18;
@@ -245,10 +245,10 @@ export function CloudNetworkCanvas({
     const starGeo = new THREE.BufferGeometry();
     starGeo.setAttribute("position", new THREE.BufferAttribute(starPositions, 3));
     const starMat = new THREE.PointsMaterial({
-      color: 0x64748b,
+      color: 0x38bdf8,
       size: 0.045,
       transparent: true,
-      opacity: intensity === "hero" ? 0.35 : 0.2,
+      opacity: intensity === "hero" ? 0.45 : 0.25,
     });
     const stars = new THREE.Points(starGeo, starMat);
     rootGroup.add(stars);
@@ -322,11 +322,11 @@ export function CloudNetworkCanvas({
     return (
       <div
         className={cn(
-          "relative overflow-hidden bg-gradient-to-br from-slate-50 via-sky-50 to-indigo-50",
+          "relative overflow-hidden bg-gradient-to-br from-[#043959] to-[#064E6B]",
           className
         )}
       >
-        <div className="absolute inset-0 opacity-40 bg-[radial-gradient(circle_at_50%_50%,#3b82f6_0%,transparent_55%)]" />
+        <div className="absolute inset-0 opacity-35 bg-[radial-gradient(circle_at_50%_50%,#00B388_0%,transparent_55%)]" />
       </div>
     );
   }

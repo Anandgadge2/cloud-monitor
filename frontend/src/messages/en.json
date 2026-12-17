@@ -111,7 +111,36 @@
     "stage4Desc": "Leg 1 tracks Department challan/UTR remittance to MahaIT. Leg 2 computes 2% IT TDS + 2% GST TDS and records bank UTR disbursement to the CSP.",
     "rolesTitle": "Seven-Persona RBAC Governance Matrix",
     "rolesSubtitle": "Strict separation of duties enforced at every API boundary and UI workflow.",
-    "footerCopy": "© 2026 Maharashtra Information Technology Corporation (MahaIT), Government of Maharashtra. Built by PugArch Technology Pvt. Ltd."
+    "footerCopy": "© 2026 Maharashtra Information Technology Corporation (MahaIT), Government of Maharashtra. Built by PugArch Technology Pvt. Ltd.",
+    "navModules": "Modules",
+    "navGovernance": "Governance",
+    "navWorkflow": "Workflow",
+    "navSignIn": "Portal Sign In",
+    "aboutNav": "About MahaIT",
+    "metric1Value": "7",
+    "metric1Label": "RBAC Personas & Separation of Duties",
+    "metric2Value": "2-Leg",
+    "metric2Label": "Fund Traceability (Dept → MahaIT → CSP)",
+    "metric3Value": "100%",
+    "metric3Label": "Decimal Precision & Immutable AuditLog",
+    "modulesTitle": "Core Sovereign Cloud Modules",
+    "modulesSubtitle": "Purpose-built operational workbenches for departments, CSPs, reviewers, finance, and auditors.",
+    "pillar1Title": "CERT-In Security",
+    "pillar1Desc": "HTTP-only JWT sessions, rate-limited auth, Helmet headers, and strict server-side RBAC.",
+    "pillar2Title": "EN / मराठी Bilingual",
+    "pillar2Desc": "Full English and Marathi localization across every form, status badge, and audit report.",
+    "pillar3Title": "Auto TDS & GST",
+    "pillar3Desc": "Exact decimal.js calculation for 18% GST, 2% IT TDS, and 2% GST TDS on every invoice.",
+    "pillar4Title": "GIGW 3.0 Compliant",
+    "pillar4Desc": "Accessible, responsive Government of Maharashtra design with reduced-motion support.",
+    "aboutTitle": "Transparent Two-Leg Cloud Governance",
+    "aboutSubtitle": "MahaIT acts as the sovereign nodal agency between Maharashtra Government Departments and MeitY-empaneled Cloud Service Providers, eliminating billing opacity and payment delays.",
+    "ring1Label": "Decimal Precision",
+    "ring2Label": "2-Leg Traceability",
+    "ring3Label": "Audit Trail Coverage",
+    "ctaBannerTitle": "Ready to Govern Your Cloud Workloads?",
+    "ctaBannerSubtitle": "Sign in with your official MahaIT, Department, CSP, or Auditor account to access real-time requisitions and two-leg settlements.",
+    "ctaBannerBtn": "Launch Portal Sign In"
   },
   "login": {
     "title": "Portal Sign In",
@@ -290,6 +319,8 @@
     "quickLinks": "Quick Portal Navigation",
     "tagline": "Centralized sovereign cloud procurement, technical scrutiny, work order governance, and two-leg payment traceability for Government of Maharashtra.",
     "gigwBadge": "GIGW 3.0 Compliant",
-    "developedBy": "Developed by PugArch Technology Pvt. Ltd."
+    "developedBy": "Developed by PugArch Technology Pvt. Ltd.",
+    "officeTitle": "MahaIT Headquarters",
+    "officeAddress": "Mantralaya / Apeejay House, Mumbai, Maharashtra 400032"
   }
 }

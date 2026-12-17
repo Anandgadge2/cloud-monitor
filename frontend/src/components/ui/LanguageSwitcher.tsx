@@ -24,12 +24,12 @@ export function LanguageSwitcher({
       className={cn(
         "inline-flex items-center gap-1 rounded-full p-1 text-xs font-semibold border transition-colors",
         variant === "dark"
-          ? "bg-slate-900/70 border-slate-700 text-slate-200"
+          ? "bg-white/10 border-white/20 text-white"
           : "bg-slate-100 border-slate-200 text-slate-700",
         className
       )}
     >
-      <Globe className="w-3.5 h-3.5 ml-1.5 opacity-70" />
+      <Globe className="w-3.5 h-3.5 ml-1.5 opacity-80" />
       <motion.button
         type="button"
         whileTap={{ scale: 0.95 }}
@@ -37,9 +37,9 @@ export function LanguageSwitcher({
         className={cn(
           "px-2.5 py-1 rounded-full transition-all cursor-pointer",
           locale === "en"
-            ? "bg-blue-700 text-white shadow-sm"
+            ? "bg-[#00B388] text-white shadow-sm"
             : variant === "dark"
-              ? "text-slate-300 hover:text-white"
+              ? "text-slate-200 hover:text-white"
               : "text-slate-600 hover:text-slate-900"
         )}
       >
@@ -52,9 +52,9 @@ export function LanguageSwitcher({
         className={cn(
           "px-2.5 py-1 rounded-full transition-all cursor-pointer",
           locale === "mr"
-            ? "bg-amber-600 text-white shadow-sm"
+            ? "bg-amber-500 text-white shadow-sm"
             : variant === "dark"
-              ? "text-slate-300 hover:text-white"
+              ? "text-slate-200 hover:text-white"
               : "text-slate-600 hover:text-slate-900"
         )}
       >

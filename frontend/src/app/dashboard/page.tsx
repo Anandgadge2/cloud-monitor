@@ -141,7 +141,8 @@ export default function DashboardOverviewPage() {
       value: formatINR(summary.totalSanctionedBudget),
       sub: `${t("dashboard.utilizedBudget")}: ${formatINR(summary.utilizedBudget)}`,
       icon: IndianRupee,
-      accent: "bg-blue-50 text-blue-700 border-blue-200",
+      accent: "bg-sky-50 text-[#043959] border-sky-200",
+      topBorder: "border-t-4 border-t-[#043959]",
     },
     {
       href: "/dashboard/requisitions?status=SUBMITTED_TO_APPROVING_AUTH",
@@ -150,6 +151,7 @@ export default function DashboardOverviewPage() {
       sub: `${t("dashboard.issuedWorkOrders")}: ${summary.issuedWorkOrders ?? 0}`,
       icon: FileSpreadsheet,
       accent: "bg-indigo-50 text-indigo-700 border-indigo-200",
+      topBorder: "border-t-4 border-t-indigo-600",
     },
     {
       href: "/dashboard/payments?status=APPROVED_FOR_PAYMENT",
@@ -158,6 +160,7 @@ export default function DashboardOverviewPage() {
       sub: `${summary.pendingLeg1Count ?? 0} ${t("nav.payments")}`,
       icon: Clock,
       accent: "bg-amber-50 text-amber-700 border-amber-200",
+      topBorder: "border-t-4 border-t-amber-500",
     },
     {
       href: "/dashboard/payments?status=DEPT_PAID_TO_MAHAIT",
@@ -165,22 +168,23 @@ export default function DashboardOverviewPage() {
       value: formatINR(summary.pendingLeg2Amount),
       sub: `${t("dashboard.totalDisbursed")}: ${formatINR(summary.totalDisbursed)}`,
       icon: TrendingUp,
-      accent: "bg-emerald-50 text-emerald-700 border-emerald-200",
+      accent: "bg-emerald-50 text-[#00B388] border-emerald-200",
+      topBorder: "border-t-4 border-t-[#00B388]",
     },
   ];
 
   return (
     <div className="space-y-6">
-      {/* Header Banner */}
-      <div className="rounded-2xl bg-gradient-to-r from-blue-50 via-white to-indigo-50 border border-slate-200 p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-sm">
+      {/* Header Banner (#043959 -> #007A78) */}
+      <div className="rounded-2xl bg-gradient-to-r from-[#043959] via-[#064E6B] to-[#007A78] text-white p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-md">
         <div>
-          <p className="text-xs uppercase tracking-wider text-blue-700 font-bold">
+          <p className="text-xs uppercase tracking-wider text-[#00B388] font-bold">
             {t(`roles.${user.role}`)}
           </p>
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 mt-1">
+          <h1 className="text-xl sm:text-2xl font-bold text-white mt-1">
             {t("dashboard.welcome")}, {user.name}
           </h1>
-          <p className="text-xs text-slate-600 mt-1">
+          <p className="text-xs text-slate-200 mt-1">
             {user.department
               ? `${user.department.code} — ${user.department.name}`
               : user.cloudProvider
@@ -192,14 +196,14 @@ export default function DashboardOverviewPage() {
         <div className="flex flex-wrap gap-2">
           <Link
             href="/dashboard/requisitions"
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-700 hover:bg-blue-600 text-white text-xs font-semibold transition-colors shadow-xs"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#00B388] hover:bg-[#009973] text-white text-xs font-semibold transition-colors shadow-sm"
           >
             <FileCheck2 className="w-4 h-4" />
             {t("dashboard.goToRequisitions")}
           </Link>
           <Link
             href="/dashboard/payments"
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-semibold transition-colors shadow-xs"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white/15 border border-white/25 hover:bg-white/25 text-white text-xs font-semibold transition-colors"
           >
             <CreditCard className="w-4 h-4" />
             {t("dashboard.goToPayments")}
@@ -218,7 +222,7 @@ export default function DashboardOverviewPage() {
               <StaggerCard key={card.label} index={idx}>
                 <Link
                   href={card.href}
-                  className="group rounded-2xl bg-white border border-slate-200 hover:border-blue-300 hover:shadow-md p-5 shadow-xs h-full flex flex-col justify-between transition-all"
+                  className={`group rounded-2xl bg-white border border-slate-200 hover:border-[#00B388] hover:shadow-md p-5 shadow-xs h-full flex flex-col justify-between transition-all ${card.topBorder}`}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <span className="text-xs font-semibold text-slate-500 group-hover:text-slate-700">

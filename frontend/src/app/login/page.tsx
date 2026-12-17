@@ -87,25 +87,25 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen relative flex flex-col bg-slate-50 text-slate-900 overflow-hidden">
-      <div className="h-1.5 w-full bg-gradient-to-r from-[#FF9933] via-white to-[#138808] relative z-20" />
+    <div className="min-h-screen relative flex flex-col bg-gradient-to-br from-[#043959] via-[#054566] to-[#064E6B] text-white overflow-hidden">
+      <div className="h-1 w-full bg-gradient-to-r from-[#FF9933] via-white to-[#138808] relative z-20" />
 
-      {/* Subtle Ambient Three.js Backdrop */}
+      {/* Ambient Three.js Backdrop */}
       <div className="absolute inset-0 z-0 opacity-75 pointer-events-none">
         <CloudNetworkCanvas intensity="ambient" />
-        <div className="absolute inset-0 bg-gradient-to-br from-slate-50/80 via-white/60 to-sky-50/75" />
+        <div className="absolute inset-0 bg-[#043959]/45" />
       </div>
 
       {/* Top Bar */}
       <div className="relative z-20 max-w-6xl mx-auto w-full px-4 sm:px-6 py-4 flex items-center justify-between">
         <Link
           href="/"
-          className="inline-flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-blue-700 transition-colors"
+          className="inline-flex items-center gap-2 text-sm font-semibold text-slate-200 hover:text-[#00B388] transition-colors"
         >
           <ArrowLeft className="w-4 h-4" />
           {t("login.backToHome")}
         </Link>
-        <LanguageSwitcher variant="light" />
+        <LanguageSwitcher variant="dark" />
       </div>
 
       {/* Main Content */}
@@ -116,14 +116,14 @@ export default function LoginPage() {
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.45 }}
-            className="lg:col-span-6 rounded-2xl border border-slate-200 bg-white/95 backdrop-blur-xl p-6 sm:p-8 shadow-xl shadow-slate-200/70"
+            className="lg:col-span-6 rounded-2xl border border-white/20 bg-white text-[#043959] p-6 sm:p-8 shadow-2xl"
           >
             <div className="flex items-center gap-3 mb-6">
-              <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-blue-700 to-indigo-700 flex items-center justify-center shadow-md shadow-blue-700/20">
+              <div className="w-11 h-11 rounded-xl bg-[#00B388] flex items-center justify-center shadow-md shadow-[#00B388]/25">
                 <Landmark className="w-5 h-5 text-white" />
               </div>
               <div>
-                <h1 className="text-xl font-bold text-slate-900">
+                <h1 className="text-xl font-bold text-[#043959]">
                   {t("login.title")}
                 </h1>
                 <p className="text-xs text-slate-500">
@@ -150,7 +150,7 @@ export default function LoginPage() {
 
             <form onSubmit={handleLogin} className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
                   {t("login.emailLabel")}
                 </label>
                 <div className="relative">
@@ -161,13 +161,13 @@ export default function LoginPage() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder={t("login.emailPlaceholder")}
-                    className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent focus:bg-white transition-colors"
+                    className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#F3F6FA] border border-slate-200 text-[#043959] placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-[#00B388] focus:border-transparent focus:bg-white transition-colors"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
                   {t("login.passwordLabel")}
                 </label>
                 <div className="relative">
@@ -178,7 +178,7 @@ export default function LoginPage() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder={t("login.passwordPlaceholder")}
-                    className="w-full pl-10 pr-11 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent focus:bg-white transition-colors"
+                    className="w-full pl-10 pr-11 py-2.5 rounded-xl bg-[#F3F6FA] border border-slate-200 text-[#043959] placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-[#00B388] focus:border-transparent focus:bg-white transition-colors"
                   />
                   <button
                     type="button"
@@ -188,7 +188,7 @@ export default function LoginPage() {
                         ? t("login.hidePassword")
                         : t("login.showPassword")
                     }
-                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-md text-slate-400 hover:text-[#043959] hover:bg-slate-200/60 transition-colors cursor-pointer"
                   >
                     {showPassword ? (
                       <EyeOff className="w-4 h-4" />
@@ -204,7 +204,7 @@ export default function LoginPage() {
                 disabled={loading}
                 whileHover={{ y: -1 }}
                 whileTap={{ scale: 0.985 }}
-                className="w-full py-3 rounded-xl bg-gradient-to-r from-blue-700 to-indigo-700 hover:from-blue-600 hover:to-indigo-600 disabled:opacity-60 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md shadow-blue-700/20"
+                className="w-full py-3 rounded-full bg-[#00B388] hover:bg-[#009973] disabled:opacity-60 text-white font-bold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-lg shadow-[#00B388]/25"
               >
                 {loading ? (
                   <>
@@ -220,8 +220,8 @@ export default function LoginPage() {
               </motion.button>
             </form>
 
-            <div className="mt-6 pt-5 border-t border-slate-200 flex items-center gap-2 text-xs text-emerald-700 font-medium">
-              <ShieldCheck className="w-4 h-4 shrink-0" />
+            <div className="mt-6 pt-5 border-t border-slate-200 flex items-center gap-2 text-xs text-emerald-700 font-semibold">
+              <ShieldCheck className="w-4 h-4 shrink-0 text-[#00B388]" />
               <span>{t("common.certInAligned")}</span>
             </div>
           </motion.div>
@@ -231,10 +231,10 @@ export default function LoginPage() {
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.45, delay: 0.1 }}
-            className="lg:col-span-6 rounded-2xl border border-slate-200 bg-white/90 backdrop-blur-xl p-6 shadow-xl shadow-slate-200/60"
+            className="lg:col-span-6 rounded-2xl border border-white/20 bg-white/95 backdrop-blur-xl text-[#043959] p-6 shadow-2xl"
           >
-            <div className="flex items-center gap-2 text-amber-700 text-sm font-bold mb-1">
-              <UserCheck className="w-4 h-4" />
+            <div className="flex items-center gap-2 text-[#043959] text-sm font-bold mb-1">
+              <UserCheck className="w-4 h-4 text-[#00B388]" />
               {t("login.demoTitle")}
             </div>
             <p className="text-xs text-slate-500 mb-4">
@@ -253,11 +253,11 @@ export default function LoginPage() {
                     onClick={() => quickFill(u.email)}
                     className={`text-left p-3 rounded-xl border transition-all cursor-pointer ${
                       isSelected
-                        ? "border-blue-600 bg-blue-50 shadow-xs"
-                        : "border-slate-200 bg-slate-50/70 hover:border-slate-300 hover:bg-white"
+                        ? "border-[#00B388] bg-emerald-50/70 shadow-xs"
+                        : "border-slate-200 bg-[#F3F6FA]/70 hover:border-slate-300 hover:bg-white"
                     }`}
                   >
-                    <div className="text-xs font-semibold text-slate-900 truncate">
+                    <div className="text-xs font-bold text-[#043959] truncate">
                       {t(`roles.${u.role}`)}
                     </div>
                     <div className="text-[11px] font-mono text-slate-500 mt-0.5 truncate">

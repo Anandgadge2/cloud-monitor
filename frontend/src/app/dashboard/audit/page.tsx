@@ -175,7 +175,7 @@ export default function AuditPage() {
         <button
           type="button"
           onClick={exportExcel}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer shadow-xs"
+          className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[#00B388] hover:bg-[#009973] text-white text-xs font-semibold cursor-pointer shadow-xs"
         >
           <Download className="w-4 h-4" />
           {t("common.exportExcel")}
@@ -196,7 +196,7 @@ export default function AuditPage() {
           onClick={() => setActiveTab("aging")}
           className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer ${
             activeTab === "aging"
-              ? "bg-blue-700 text-white shadow-sm"
+              ? "bg-[#043959] text-white shadow-sm"
               : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-100"
           }`}
         >
@@ -208,7 +208,7 @@ export default function AuditPage() {
           onClick={() => setActiveTab("logs")}
           className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer ${
             activeTab === "logs"
-              ? "bg-blue-700 text-white shadow-sm"
+              ? "bg-[#043959] text-white shadow-sm"
               : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-100"
           }`}
         >

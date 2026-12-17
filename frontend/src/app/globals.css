@@ -1,12 +1,14 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f8fafc;
-  --foreground: #0f172a;
-  --gov-navy: #0a2540;
+  --background: #f3f6fa;
+  --foreground: #043959;
+  --marine-navy: #043959;
+  --marine-deep: #064e6b;
+  --emerald-teal: #00b388;
+  --emerald-teal-hover: #009973;
   --gov-saffron: #ff9933;
   --gov-green: #138808;
-  --gov-blue: #1d4ed8;
 }
 
 @theme inline {
@@ -53,13 +55,12 @@ body {
   }
 }
 
-/* Custom subtle scrollbars for tables */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #f1f5f9;
+  background: #f3f6fa;
 }
 ::-webkit-scrollbar-thumb {
   background: #cbd5e1;

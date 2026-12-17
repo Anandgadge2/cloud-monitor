@@ -339,7 +339,7 @@ function PaymentsContent() {
               onClick={() => setActiveTab(tab.key)}
               className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                 activeTab === tab.key
-                  ? "bg-blue-700 text-white shadow-sm"
+                  ? "bg-[#043959] text-white shadow-sm"
                   : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-100"
               }`}
             >
@@ -490,7 +490,7 @@ function PaymentsContent() {
                 <button
                   type="submit"
                   disabled={submitting || !workOrderId || !baseAmount}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-600 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#00B388] hover:bg-[#009973] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
                 >
                   {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   {t("payments.submitInvoice")}
@@ -654,7 +654,7 @@ function PaymentsContent() {
                             type="button"
                             disabled={busyKey === `${inv.id}-MATCH_RATES`}
                             onClick={() => handleVerifyInvoice(inv.id, "MATCH_RATES")}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-blue-700 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#043959] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
                           >
                             {busyKey === `${inv.id}-MATCH_RATES` && (
                               <Loader2 className="w-3.5 h-3.5 animate-spin" />
