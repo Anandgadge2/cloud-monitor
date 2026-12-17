@@ -1,8 +1,10 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import Decimal from "decimal.js";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -12,9 +14,11 @@ import {
   FileSpreadsheet,
   Loader2,
   Plus,
+  Search,
   Trash2,
 } from "lucide-react";
-import { useDashboardUser } from "@/components/dashboard/DashboardShell";
+import { useDashboardUser } from "@/components/layout/DashboardShell";
+import { PortalLoader } from "@/components/ui/PortalLoader";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { formatDate, formatINR } from "@/lib/utils";
 import { apiFetch, apiUrl } from "@/lib/api";
@@ -24,10 +28,21 @@ import type {
   ProjectRecord,
   RateCardItemRecord,
   RequisitionRecord,
+  RequisitionStatus,
   WorkOrderRecord,
 } from "@/types/portal";
 
 type ReqTab = "builder" | "workflow" | "workorders";
+const REQ_STATUSES: Array<"ALL" | RequisitionStatus> = [
+  "ALL",
+  "DRAFT",
+  "SUBMITTED_TO_APPROVING_AUTH",
+  "DEPT_APPROVED",
+  "MAHAIT_SCRUTINY",
+  "FINANCE_SANCTIONED",
+  "WORK_ORDER_ISSUED",
+  "REJECTED",
+];
 
 interface DraftLineItem {
   skuCode: string;
@@ -37,8 +52,9 @@ interface DraftLineItem {
   quantity: number;
 }
 
-export default function RequisitionsPage() {
+function RequisitionsContent() {
   const t = useTranslations();
+  const searchParams = useSearchParams();
   const { locale } = useAppLocale();
   const { user } = useDashboardUser();
 
@@ -50,15 +66,27 @@ export default function RequisitionsPage() {
   const isFinance =
     user.role === "MAHAIT_FINANCE" || user.role === "MAHAIT_ADMIN";
 
+  const statusParam = searchParams.get("status");
+  const initialStatus: "ALL" | RequisitionStatus =
+    statusParam && REQ_STATUSES.includes(statusParam as RequisitionStatus)
+      ? (statusParam as RequisitionStatus)
+      : "ALL";
+
   const [activeTab, setActiveTab] = useState<ReqTab>(
-    canBuild ? "builder" : "workflow"
+    statusParam ? "workflow" : canBuild ? "builder" : "workflow"
   );
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
     text: string;
   } | null>(null);
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | RequisitionStatus>(
+    initialStatus
+  );
 
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
   const [providers, setProviders] = useState<CloudProviderRecord[]>([]);
@@ -66,7 +94,6 @@ export default function RequisitionsPage() {
   const [requisitions, setRequisitions] = useState<RequisitionRecord[]>([]);
   const [workOrders, setWorkOrders] = useState<WorkOrderRecord[]>([]);
 
-  // Builder state
   const [projectId, setProjectId] = useState("");
   const [cloudProviderId, setCloudProviderId] = useState("");
   const [title, setTitle] = useState("");
@@ -75,6 +102,14 @@ export default function RequisitionsPage() {
   const [selectedSku, setSelectedSku] = useState("");
   const [lineItems, setLineItems] = useState<DraftLineItem[]>([]);
   const [remarksMap, setRemarksMap] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    const sp = searchParams.get("status");
+    if (sp && REQ_STATUSES.includes(sp as RequisitionStatus)) {
+      setStatusFilter(sp as RequisitionStatus);
+      setActiveTab("workflow");
+    }
+  }, [searchParams]);
 
   const loadAll = async () => {
     setLoading(true);
@@ -131,6 +166,32 @@ export default function RequisitionsPage() {
       })
       .catch(() => setRateCards([]));
   }, [cloudProviderId]);
+
+  const filteredRequisitions = useMemo(() => {
+    return requisitions.filter((r) => {
+      if (statusFilter !== "ALL" && r.status !== statusFilter) return false;
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        return (
+          r.requisitionNo.toLowerCase().includes(q) ||
+          r.title.toLowerCase().includes(q) ||
+          (r.department?.name || "").toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [requisitions, statusFilter, searchQuery]);
+
+  const filteredWorkOrders = useMemo(() => {
+    if (!searchQuery.trim()) return workOrders;
+    const q = searchQuery.toLowerCase();
+    return workOrders.filter(
+      (wo) =>
+        wo.workOrderNo.toLowerCase().includes(q) ||
+        (wo.requisition?.requisitionNo || "").toLowerCase().includes(q) ||
+        (wo.cloudProvider?.name || "").toLowerCase().includes(q)
+    );
+  }, [workOrders, searchQuery]);
 
   const selectedProject = useMemo(
     () => projects.find((p) => p.id === projectId) || null,
@@ -241,64 +302,79 @@ export default function RequisitionsPage() {
     id: string,
     decision: "TECH_APPROVED" | "TECH_CLARIFICATION" | "REJECTED"
   ) => {
+    setBusyKey(`${id}-${decision}`);
     setFeedback(null);
-    const scrutinyRemarks =
-      remarksMap[id]?.trim() ||
-      (decision === "TECH_APPROVED"
-        ? "BoQ verified against approved MeitY CSP rate card."
-        : "Clarification requested during technical scrutiny.");
-    const res = await apiFetch(`/api/requisitions/${id}/mahait-review`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ decision, scrutinyRemarks }),
-    });
-    const json = await res.json();
-    if (!res.ok || !json.success) {
-      setFeedback({ type: "error", text: json.error || "Review failed" });
-      return;
+    try {
+      const scrutinyRemarks =
+        remarksMap[id]?.trim() ||
+        (decision === "TECH_APPROVED"
+          ? "BoQ verified against approved MeitY CSP rate card."
+          : "Clarification requested during technical scrutiny.");
+      const res = await apiFetch(`/api/requisitions/${id}/mahait-review`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ decision, scrutinyRemarks }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setFeedback({ type: "error", text: json.error || "Review failed" });
+        return;
+      }
+      setFeedback({ type: "success", text: `Updated requisition (${decision})` });
+      await loadAll();
+    } finally {
+      setBusyKey(null);
     }
-    setFeedback({ type: "success", text: `Updated requisition (${decision})` });
-    await loadAll();
   };
 
   const handleRequisitionAction = async (
     id: string,
     action: "SUBMIT" | "DEPT_APPROVE" | "REJECT"
   ) => {
+    setBusyKey(`${id}-${action}`);
     setFeedback(null);
-    const res = await apiFetch(`/api/requisitions/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action,
-        remarks: remarksMap[id]?.trim() || undefined,
-      }),
-    });
-    const json = await res.json();
-    if (!res.ok || !json.success) {
-      setFeedback({ type: "error", text: json.error || "Action failed" });
-      return;
+    try {
+      const res = await apiFetch(`/api/requisitions/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action,
+          remarks: remarksMap[id]?.trim() || undefined,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setFeedback({ type: "error", text: json.error || "Action failed" });
+        return;
+      }
+      setFeedback({ type: "success", text: `Requisition updated (${action})` });
+      await loadAll();
+    } finally {
+      setBusyKey(null);
     }
-    setFeedback({ type: "success", text: `Requisition updated (${action})` });
-    await loadAll();
   };
 
   const handleSanction = async (id: string) => {
+    setBusyKey(`${id}-SANCTION`);
     setFeedback(null);
-    const res = await apiFetch(`/api/requisitions/${id}/sanction`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        remarks: remarksMap[id]?.trim() || "Approved & Sanctioned",
-      }),
-    });
-    const json = await res.json();
-    if (!res.ok || !json.success) {
-      setFeedback({ type: "error", text: json.error || "Sanction failed" });
-      return;
+    try {
+      const res = await apiFetch(`/api/requisitions/${id}/sanction`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          remarks: remarksMap[id]?.trim() || "Approved & Sanctioned",
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setFeedback({ type: "error", text: json.error || "Sanction failed" });
+        return;
+      }
+      setFeedback({ type: "success", text: "Work Order issued successfully" });
+      await loadAll();
+    } finally {
+      setBusyKey(null);
     }
-    setFeedback({ type: "success", text: "Action completed successfully" });
-    await loadAll();
   };
 
   return (
@@ -310,17 +386,23 @@ export default function RequisitionsPage() {
         <p className="text-sm text-slate-500 mt-1">{t("requisitions.subtitle")}</p>
       </div>
 
-      {feedback && (
-        <div
-          className={`rounded-xl border px-4 py-3 text-sm font-medium ${
-            feedback.type === "success"
-              ? "bg-emerald-50 border-emerald-200 text-emerald-800"
-              : "bg-rose-50 border-rose-200 text-rose-800"
-          }`}
-        >
-          {feedback.text}
-        </div>
-      )}
+      <AnimatePresence mode="wait">
+        {feedback && (
+          <motion.div
+            key={feedback.text}
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            className={`rounded-xl border px-4 py-3 text-sm font-medium ${
+              feedback.type === "success"
+                ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                : "bg-rose-50 border-rose-200 text-rose-800"
+            }`}
+          >
+            {feedback.text}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Tabs */}
       <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
@@ -350,17 +432,45 @@ export default function RequisitionsPage() {
         })}
       </div>
 
-      {loading ? (
-        <div className="flex items-center justify-center py-12 text-slate-500 gap-2">
-          <Loader2 className="w-5 h-5 animate-spin" />
-          <span className="text-sm">{t("common.loading")}</span>
+      {/* Filter Bar for Workbench & Work Orders */}
+      {activeTab !== "builder" && (
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="relative flex-1 min-w-[220px]">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={t("common.searchPlaceholder")}
+              className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+            />
+          </div>
+          {activeTab === "workflow" && (
+            <select
+              value={statusFilter}
+              onChange={(e) =>
+                setStatusFilter(e.target.value as "ALL" | RequisitionStatus)
+              }
+              className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-700"
+            >
+              {REQ_STATUSES.map((st) => (
+                <option key={st} value={st}>
+                  {st === "ALL" ? t("common.all") : t(`statuses.${st}`)}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
+      )}
+
+      {loading ? (
+        <PortalLoader />
       ) : (
         <>
           {/* Tab 1: Requisition Builder */}
           {activeTab === "builder" && canBuild && (
             <div className="grid lg:grid-cols-12 gap-6">
-              <div className="lg:col-span-8 rounded-2xl bg-white border border-slate-200 p-6 shadow-sm space-y-5">
+              <div className="lg:col-span-8 rounded-2xl bg-white border border-slate-200 p-6 shadow-xs space-y-5">
                 <div className="grid sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs font-semibold text-slate-600 mb-1">
@@ -537,7 +647,7 @@ export default function RequisitionsPage() {
               </div>
 
               {/* Cost & Budget Summary Card */}
-              <div className="lg:col-span-4 rounded-2xl bg-white border border-slate-200 p-6 shadow-sm space-y-4 h-fit">
+              <div className="lg:col-span-4 rounded-2xl bg-white border border-slate-200 p-6 shadow-xs space-y-4 h-fit">
                 <h2 className="text-sm font-bold text-slate-900">
                   {t("dashboard.budgetUtilization")}
                 </h2>
@@ -593,8 +703,9 @@ export default function RequisitionsPage() {
                       exceedsBudget
                     }
                     onClick={() => handleCreateRequisition(true)}
-                    className="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                    className="w-full py-2.5 rounded-xl bg-blue-700 hover:bg-blue-600 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
                   >
+                    {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                     {t("requisitions.submitForApproval")}
                   </button>
                   <button
@@ -606,8 +717,9 @@ export default function RequisitionsPage() {
                       exceedsBudget
                     }
                     onClick={() => handleCreateRequisition(false)}
-                    className="w-full py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                    className="w-full py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
                   >
+                    {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                     {t("requisitions.createDraft")}
                   </button>
                 </div>
@@ -618,20 +730,20 @@ export default function RequisitionsPage() {
           {/* Tab 2: Requisitions Workbench */}
           {activeTab === "workflow" && (
             <div className="space-y-4">
-              {requisitions.length === 0 ? (
+              {filteredRequisitions.length === 0 ? (
                 <div className="rounded-2xl bg-white border border-slate-200 p-10 text-center text-sm text-slate-500">
                   {t("common.noRecords")}
                 </div>
               ) : (
-                requisitions.map((req) => (
+                filteredRequisitions.map((req) => (
                   <div
                     key={req.id}
-                    className="rounded-2xl bg-white border border-slate-200 p-5 shadow-sm space-y-3"
+                    className="rounded-2xl bg-white border border-slate-200 p-5 shadow-xs space-y-3"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
                         <div className="flex items-center gap-2.5">
-                          <span className="font-mono text-xs font-bold text-sky-700">
+                          <span className="font-mono text-xs font-bold text-blue-700">
                             {req.requisitionNo}
                           </span>
                           <StatusBadge status={req.status} />
@@ -681,9 +793,13 @@ export default function RequisitionsPage() {
                       {canBuild && req.status === "DRAFT" && (
                         <button
                           type="button"
+                          disabled={busyKey === `${req.id}-SUBMIT`}
                           onClick={() => handleRequisitionAction(req.id, "SUBMIT")}
-                          className="px-3.5 py-1.5 rounded-lg bg-sky-600 text-white text-xs font-semibold cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-blue-700 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
                         >
+                          {busyKey === `${req.id}-SUBMIT` && (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          )}
                           {t("requisitions.submitForApproval")}
                         </button>
                       )}
@@ -693,20 +809,28 @@ export default function RequisitionsPage() {
                           <>
                             <button
                               type="button"
+                              disabled={busyKey === `${req.id}-DEPT_APPROVE`}
                               onClick={() =>
                                 handleRequisitionAction(req.id, "DEPT_APPROVE")
                               }
-                              className="px-3.5 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold cursor-pointer"
+                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-indigo-600 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
                             >
+                              {busyKey === `${req.id}-DEPT_APPROVE` && (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              )}
                               {t("requisitions.deptApprove")}
                             </button>
                             <button
                               type="button"
+                              disabled={busyKey === `${req.id}-REJECT`}
                               onClick={() =>
                                 handleRequisitionAction(req.id, "REJECT")
                               }
-                              className="px-3.5 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold cursor-pointer"
+                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-rose-600 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
                             >
+                              {busyKey === `${req.id}-REJECT` && (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              )}
                               {t("requisitions.rejectReq")}
                             </button>
                           </>
@@ -719,27 +843,39 @@ export default function RequisitionsPage() {
                           <>
                             <button
                               type="button"
+                              disabled={busyKey === `${req.id}-TECH_APPROVED`}
                               onClick={() =>
                                 handleMahaitReview(req.id, "TECH_APPROVED")
                               }
-                              className="px-3.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold cursor-pointer"
+                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
                             >
+                              {busyKey === `${req.id}-TECH_APPROVED` && (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              )}
                               {t("requisitions.techApprove")}
                             </button>
                             <button
                               type="button"
+                              disabled={busyKey === `${req.id}-TECH_CLARIFICATION`}
                               onClick={() =>
                                 handleMahaitReview(req.id, "TECH_CLARIFICATION")
                               }
-                              className="px-3.5 py-1.5 rounded-lg bg-amber-600 text-white text-xs font-semibold cursor-pointer"
+                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-600 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
                             >
+                              {busyKey === `${req.id}-TECH_CLARIFICATION` && (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              )}
                               {t("requisitions.startScrutiny")}
                             </button>
                             <button
                               type="button"
+                              disabled={busyKey === `${req.id}-REJECTED`}
                               onClick={() => handleMahaitReview(req.id, "REJECTED")}
-                              className="px-3.5 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold cursor-pointer"
+                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-rose-600 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
                             >
+                              {busyKey === `${req.id}-REJECTED` && (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              )}
                               {t("requisitions.rejectReq")}
                             </button>
                           </>
@@ -748,9 +884,13 @@ export default function RequisitionsPage() {
                       {isFinance && req.status === "FINANCE_SANCTIONED" && (
                         <button
                           type="button"
+                          disabled={busyKey === `${req.id}-SANCTION`}
                           onClick={() => handleSanction(req.id)}
-                          className="px-3.5 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-600 text-white text-xs font-semibold cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-600 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
                         >
+                          {busyKey === `${req.id}-SANCTION` && (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          )}
                           {t("requisitions.issueWorkOrder")}
                         </button>
                       )}
@@ -763,7 +903,7 @@ export default function RequisitionsPage() {
 
           {/* Tab 3: Issued Work Orders */}
           {activeTab === "workorders" && (
-            <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-sm overflow-x-auto">
+            <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-xs overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="text-slate-500 border-b border-slate-200">
                   <tr>
@@ -776,16 +916,16 @@ export default function RequisitionsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {workOrders.length === 0 ? (
+                  {filteredWorkOrders.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="py-8 text-center text-slate-500">
                         {t("common.noRecords")}
                       </td>
                     </tr>
                   ) : (
-                    workOrders.map((wo) => (
+                    filteredWorkOrders.map((wo) => (
                       <tr key={wo.id}>
-                        <td className="py-3 pr-3 font-mono font-bold text-sky-700">
+                        <td className="py-3 pr-3 font-mono font-bold text-blue-700">
                           {wo.workOrderNo}
                         </td>
                         <td className="py-3 pr-3 font-mono">
@@ -820,5 +960,13 @@ export default function RequisitionsPage() {
         </>
       )}
     </div>
+  );
+}
+
+export default function RequisitionsPage() {
+  return (
+    <Suspense fallback={<PortalLoader />}>
+      <RequisitionsContent />
+    </Suspense>
   );
 }

@@ -6,18 +6,28 @@ import * as XLSX from "xlsx";
 import {
   Clock,
   Download,
-  Loader2,
+  Search,
   ShieldAlert,
   ShieldCheck,
 } from "lucide-react";
-import { apiFetch } from "@/lib/api";
-import { useDashboardUser } from "@/components/dashboard/DashboardShell";
+import { useDashboardUser } from "@/components/layout/DashboardShell";
+import { PortalLoader } from "@/components/ui/PortalLoader";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { daysSince, formatDateTime, formatINR } from "@/lib/utils";
+import { apiFetch } from "@/lib/api";
 import { useAppLocale } from "@/i18n/LocaleProvider";
 import type { AuditLogRecord, InvoiceRecord } from "@/types/portal";
 
 type AuditTab = "aging" | "logs";
+type AgingBucket = "ALL" | "0_15" | "16_30" | "31_60" | "60_PLUS";
+
+function matchBucket(days: number, bucket: AgingBucket): boolean {
+  if (bucket === "ALL") return true;
+  if (bucket === "0_15") return days <= 15;
+  if (bucket === "16_30") return days > 15 && days <= 30;
+  if (bucket === "31_60") return days > 30 && days <= 60;
+  return days > 60;
+}
 
 export default function AuditPage() {
   const t = useTranslations();
@@ -28,6 +38,8 @@ export default function AuditPage() {
   const [loading, setLoading] = useState(true);
   const [pendingInvoices, setPendingInvoices] = useState<InvoiceRecord[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogRecord[]>([]);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [bucketFilter, setBucketFilter] = useState<AgingBucket>("ALL");
   const [actionFilter, setActionFilter] = useState("");
   const [entityFilter, setEntityFilter] = useState("");
 
@@ -46,7 +58,6 @@ export default function AuditPage() {
           const j = await repRes.json();
           setPendingInvoices(j.data?.pendingInvoices ?? []);
         } else {
-          // Fallback to /api/invoices if pending-payments report not available
           const invRes = await apiFetch("/api/invoices").catch(() => null);
           if (invRes && invRes.ok) {
             const j = await invRes.json();
@@ -83,6 +94,22 @@ export default function AuditPage() {
     return b;
   }, [pendingInvoices]);
 
+  const filteredPending = useMemo(() => {
+    return pendingInvoices.filter((inv) => {
+      const days = daysSince(inv.createdAt);
+      if (!matchBucket(days, bucketFilter)) return false;
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        return (
+          inv.invoiceNo.toLowerCase().includes(q) ||
+          (inv.workOrder?.workOrderNo || "").toLowerCase().includes(q) ||
+          (inv.cloudProvider?.name || "").toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [pendingInvoices, bucketFilter, searchQuery]);
+
   const filteredLogs = useMemo(() => {
     return auditLogs.filter((l) => {
       if (
@@ -103,7 +130,7 @@ export default function AuditPage() {
 
   const exportExcel = () => {
     if (activeTab === "aging") {
-      const rows = pendingInvoices.map((inv) => ({
+      const rows = filteredPending.map((inv) => ({
         InvoiceNo: inv.invoiceNo,
         WorkOrderNo: inv.workOrder?.workOrderNo || "",
         CSP: inv.cloudProvider?.name || "",
@@ -148,7 +175,7 @@ export default function AuditPage() {
         <button
           type="button"
           onClick={exportExcel}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer shadow-sm"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer shadow-xs"
         >
           <Download className="w-4 h-4" />
           {t("common.exportExcel")}
@@ -170,7 +197,7 @@ export default function AuditPage() {
           className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer ${
             activeTab === "aging"
               ? "bg-blue-700 text-white shadow-sm"
-              : "bg-white border border-slate-200 text-slate-600"
+              : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-100"
           }`}
         >
           <Clock className="w-4 h-4" />
@@ -182,7 +209,7 @@ export default function AuditPage() {
           className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer ${
             activeTab === "logs"
               ? "bg-blue-700 text-white shadow-sm"
-              : "bg-white border border-slate-200 text-slate-600"
+              : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-100"
           }`}
         >
           <ShieldAlert className="w-4 h-4" />
@@ -191,31 +218,63 @@ export default function AuditPage() {
       </div>
 
       {loading ? (
-        <div className="flex items-center justify-center py-12 text-slate-500 gap-2">
-          <Loader2 className="w-5 h-5 animate-spin" />
-          <span className="text-sm">{t("common.loading")}</span>
-        </div>
+        <PortalLoader />
       ) : (
         <>
           {activeTab === "aging" && (
             <div className="space-y-6">
-              {/* Aging Buckets */}
+              {/* Clickable Aging Buckets */}
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                 {[
-                  { label: t("audit.aging0to15"), count: agingBuckets.d0_15, cls: "border-emerald-200 bg-emerald-50 text-emerald-900" },
-                  { label: t("audit.aging16to30"), count: agingBuckets.d16_30, cls: "border-sky-200 bg-sky-50 text-sky-900" },
-                  { label: t("audit.aging31to60"), count: agingBuckets.d31_60, cls: "border-amber-200 bg-amber-50 text-amber-900" },
-                  { label: t("audit.aging60Plus"), count: agingBuckets.d60Plus, cls: "border-rose-200 bg-rose-50 text-rose-900" },
-                ].map((b) => (
-                  <div key={b.label} className={`rounded-2xl border p-4 ${b.cls}`}>
-                    <div className="text-xs font-semibold opacity-80">{b.label}</div>
-                    <div className="text-2xl font-bold mt-1">{b.count}</div>
-                  </div>
-                ))}
+                  { key: "0_15" as AgingBucket, label: t("audit.aging0to15"), count: agingBuckets.d0_15, cls: "border-emerald-200 bg-emerald-50 text-emerald-900" },
+                  { key: "16_30" as AgingBucket, label: t("audit.aging16to30"), count: agingBuckets.d16_30, cls: "border-sky-200 bg-sky-50 text-sky-900" },
+                  { key: "31_60" as AgingBucket, label: t("audit.aging31to60"), count: agingBuckets.d31_60, cls: "border-amber-200 bg-amber-50 text-amber-900" },
+                  { key: "60_PLUS" as AgingBucket, label: t("audit.aging60Plus"), count: agingBuckets.d60Plus, cls: "border-rose-200 bg-rose-50 text-rose-900" },
+                ].map((b) => {
+                  const selected = bucketFilter === b.key;
+                  return (
+                    <button
+                      key={b.key}
+                      type="button"
+                      onClick={() =>
+                        setBucketFilter(selected ? "ALL" : b.key)
+                      }
+                      className={`text-left rounded-2xl border p-4 transition-all cursor-pointer ${b.cls} ${
+                        selected ? "ring-2 ring-blue-600 shadow-sm" : "hover:shadow-xs"
+                      }`}
+                    >
+                      <div className="text-xs font-semibold opacity-80">{b.label}</div>
+                      <div className="text-2xl font-bold mt-1">{b.count}</div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Search Bar */}
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="relative flex-1 min-w-[220px]">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder={t("common.searchPlaceholder")}
+                    className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  />
+                </div>
+                {bucketFilter !== "ALL" && (
+                  <button
+                    type="button"
+                    onClick={() => setBucketFilter("ALL")}
+                    className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  >
+                    {t("common.all")}
+                  </button>
+                )}
               </div>
 
               {/* Pending Invoices Table */}
-              <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-sm overflow-x-auto">
+              <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-xs overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="text-slate-500 border-b border-slate-200">
                     <tr>
@@ -229,14 +288,14 @@ export default function AuditPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {pendingInvoices.length === 0 ? (
+                    {filteredPending.length === 0 ? (
                       <tr>
                         <td colSpan={7} className="py-8 text-center text-slate-500">
                           {t("common.noRecords")}
                         </td>
                       </tr>
                     ) : (
-                      pendingInvoices.map((inv) => (
+                      filteredPending.map((inv) => (
                         <tr key={inv.id}>
                           <td className="py-3 pr-3 font-mono font-bold">{inv.invoiceNo}</td>
                           <td className="py-3 pr-3 font-mono">
@@ -279,7 +338,7 @@ export default function AuditPage() {
                 />
               </div>
 
-              <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-sm overflow-x-auto">
+              <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-xs overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="text-slate-500 border-b border-slate-200">
                     <tr>
@@ -310,7 +369,7 @@ export default function AuditPage() {
                           <td className="py-2.5 pr-3 font-mono text-[11px]">
                             {log.actorRole || "—"}
                           </td>
-                          <td className="py-2.5 pr-3 font-mono font-semibold text-sky-700">
+                          <td className="py-2.5 pr-3 font-mono font-semibold text-blue-700">
                             {log.action}
                           </td>
                           <td className="py-2.5 pr-3 font-mono">

@@ -1,7 +1,9 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   Building2,
   CheckCircle2,
@@ -9,11 +11,13 @@ import {
   FileSpreadsheet,
   FolderKanban,
   Loader2,
+  Search,
   ShieldCheck,
   Upload,
   XCircle,
 } from "lucide-react";
-import { useDashboardUser } from "@/components/dashboard/DashboardShell";
+import { useDashboardUser } from "@/components/layout/DashboardShell";
+import { PortalLoader } from "@/components/ui/PortalLoader";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { formatINR } from "@/lib/utils";
 import { apiFetch } from "@/lib/api";
@@ -26,9 +30,17 @@ import type {
 } from "@/types/portal";
 
 type TabKey = "departments" | "csps" | "ratecards" | "verification";
+const ONBOARDING_STATUSES: Array<"ALL" | OnboardingStatus> = [
+  "ALL",
+  "PENDING",
+  "UNDER_REVIEW",
+  "APPROVED",
+  "REJECTED",
+];
 
-export default function OnboardingPage() {
+function OnboardingContent() {
   const t = useTranslations();
+  const searchParams = useSearchParams();
   const { user } = useDashboardUser();
 
   const isAdmin = user.role === "MAHAIT_ADMIN";
@@ -37,14 +49,29 @@ export default function OnboardingPage() {
   const isCspOrAdmin =
     user.role === "CSP_PROVIDER" || user.role === "MAHAIT_ADMIN";
 
-  const [activeTab, setActiveTab] = useState<TabKey>(
-    user.role === "CSP_PROVIDER" ? "csps" : "departments"
-  );
+  const initialTabParam = searchParams.get("tab");
+  const resolvedInitialTab: TabKey =
+    initialTabParam === "csps" || initialTabParam === "providers"
+      ? "csps"
+      : initialTabParam === "ratecards"
+        ? "ratecards"
+        : initialTabParam === "verification" && isAdmin
+          ? "verification"
+          : user.role === "CSP_PROVIDER"
+            ? "csps"
+            : "departments";
+
+  const [activeTab, setActiveTab] = useState<TabKey>(resolvedInitialTab);
   const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
     text: string;
   } | null>(null);
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | OnboardingStatus>("ALL");
 
   const [departments, setDepartments] = useState<DepartmentRecord[]>([]);
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
@@ -52,7 +79,6 @@ export default function OnboardingPage() {
   const [selectedProviderId, setSelectedProviderId] = useState<string>("");
   const [rateCards, setRateCards] = useState<RateCardItemRecord[]>([]);
 
-  // Department form
   const [deptForm, setDeptForm] = useState({
     code: "",
     name: "",
@@ -64,7 +90,6 @@ export default function OnboardingPage() {
     address: "",
   });
 
-  // Project form
   const [projectForm, setProjectForm] = useState({
     departmentId: user.departmentId || "",
     code: "",
@@ -75,7 +100,6 @@ export default function OnboardingPage() {
     description: "",
   });
 
-  // CSP Multi-step form
   const [cspStep, setCspStep] = useState<1 | 2 | 3>(1);
   const [cspForm, setCspForm] = useState({
     code: "",
@@ -90,10 +114,16 @@ export default function OnboardingPage() {
   });
   const [uploadingField, setUploadingField] = useState<string | null>(null);
 
-  // Rate card upload
   const [csvFile, setCsvFile] = useState<File | null>(null);
   const [csvText, setCsvText] = useState("");
-  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    const tabParam = searchParams.get("tab");
+    if (tabParam === "csps" || tabParam === "providers") setActiveTab("csps");
+    else if (tabParam === "ratecards") setActiveTab("ratecards");
+    else if (tabParam === "verification" && isAdmin) setActiveTab("verification");
+    else if (tabParam === "departments") setActiveTab("departments");
+  }, [searchParams, isAdmin]);
 
   const loadData = async () => {
     setLoading(true);
@@ -143,6 +173,49 @@ export default function OnboardingPage() {
       })
       .catch(() => setRateCards([]));
   }, [selectedProviderId]);
+
+  const filteredDepartments = useMemo(() => {
+    return departments.filter((d) => {
+      if (statusFilter !== "ALL" && d.status !== statusFilter) return false;
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        return (
+          d.code.toLowerCase().includes(q) ||
+          d.name.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [departments, statusFilter, searchQuery]);
+
+  const filteredProjects = useMemo(() => {
+    return projects.filter((p) => {
+      if (statusFilter !== "ALL" && p.status !== statusFilter) return false;
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        return (
+          p.code.toLowerCase().includes(q) ||
+          p.name.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [projects, statusFilter, searchQuery]);
+
+  const filteredProviders = useMemo(() => {
+    return providers.filter((c) => {
+      if (statusFilter !== "ALL" && c.status !== statusFilter) return false;
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        return (
+          c.code.toLowerCase().includes(q) ||
+          c.name.toLowerCase().includes(q) ||
+          c.meityEmpanelmentNo.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [providers, statusFilter, searchQuery]);
 
   const handleFileUpload = async (
     file: File,
@@ -337,18 +410,23 @@ export default function OnboardingPage() {
   };
 
   const handleToggleRateCardApprove = async (item: RateCardItemRecord) => {
-    const res = await apiFetch(
-      `/api/providers/${item.cloudProviderId}/rate-cards/${item.id}/verify`,
-      {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ isApproved: !item.isApproved }),
-      }
-    );
-    if (res.ok) {
-      setRateCards((prev) =>
-        prev.map((r) => (r.id === item.id ? { ...r, isApproved: !item.isApproved } : r))
+    setBusyId(item.id);
+    try {
+      const res = await apiFetch(
+        `/api/providers/${item.cloudProviderId}/rate-cards/${item.id}/verify`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ isApproved: !item.isApproved }),
+        }
       );
+      if (res.ok) {
+        setRateCards((prev) =>
+          prev.map((r) => (r.id === item.id ? { ...r, isApproved: !item.isApproved } : r))
+        );
+      }
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -357,19 +435,24 @@ export default function OnboardingPage() {
     id: string,
     status: OnboardingStatus
   ) => {
+    setBusyId(`${id}-${status}`);
     setFeedback(null);
-    const res = await apiFetch(`/api/${type}/${id}/verify`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status }),
-    });
-    const json = await res.json();
-    if (!res.ok || !json.success) {
-      setFeedback({ type: "error", text: json.error || "Verification failed" });
-      return;
+    try {
+      const res = await apiFetch(`/api/${type}/${id}/verify`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setFeedback({ type: "error", text: json.error || "Verification failed" });
+        return;
+      }
+      setFeedback({ type: "success", text: `Updated status to ${status}` });
+      await loadData();
+    } finally {
+      setBusyId(null);
     }
-    setFeedback({ type: "success", text: `Updated status to ${status}` });
-    await loadData();
   };
 
   return (
@@ -381,17 +464,23 @@ export default function OnboardingPage() {
         <p className="text-sm text-slate-500 mt-1">{t("onboarding.subtitle")}</p>
       </div>
 
-      {feedback && (
-        <div
-          className={`rounded-xl border px-4 py-3 text-sm font-medium ${
-            feedback.type === "success"
-              ? "bg-emerald-50 border-emerald-200 text-emerald-800"
-              : "bg-rose-50 border-rose-200 text-rose-800"
-          }`}
-        >
-          {feedback.text}
-        </div>
-      )}
+      <AnimatePresence mode="wait">
+        {feedback && (
+          <motion.div
+            key={feedback.text}
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            className={`rounded-xl border px-4 py-3 text-sm font-medium ${
+              feedback.type === "success"
+                ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                : "bg-rose-50 border-rose-200 text-rose-800"
+            }`}
+          >
+            {feedback.text}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Tabs */}
       <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
@@ -422,11 +511,37 @@ export default function OnboardingPage() {
         })}
       </div>
 
-      {loading ? (
-        <div className="flex items-center justify-center py-12 text-slate-500 gap-2">
-          <Loader2 className="w-5 h-5 animate-spin" />
-          <span className="text-sm">{t("common.loading")}</span>
+      {/* Search & Status Filter Bar */}
+      {(activeTab === "departments" || activeTab === "csps") && (
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="relative flex-1 min-w-[220px]">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={t("common.searchPlaceholder")}
+              className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+            />
+          </div>
+          <select
+            value={statusFilter}
+            onChange={(e) =>
+              setStatusFilter(e.target.value as "ALL" | OnboardingStatus)
+            }
+            className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-700"
+          >
+            {ONBOARDING_STATUSES.map((st) => (
+              <option key={st} value={st}>
+                {st === "ALL" ? t("common.all") : t(`statuses.${st}`)}
+              </option>
+            ))}
+          </select>
         </div>
+      )}
+
+      {loading ? (
+        <PortalLoader />
       ) : (
         <>
           {/* Tab 1: Departments & Projects */}
@@ -437,10 +552,10 @@ export default function OnboardingPage() {
                   {/* Department Form */}
                   <form
                     onSubmit={handleCreateDept}
-                    className="rounded-2xl bg-white border border-slate-200 p-5 space-y-4 shadow-sm"
+                    className="rounded-2xl bg-white border border-slate-200 p-5 space-y-4 shadow-xs"
                   >
                     <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                      <Building2 className="w-4 h-4 text-sky-600" />
+                      <Building2 className="w-4 h-4 text-blue-700" />
                       {t("onboarding.deptFormTitle")}
                     </h2>
                     <div className="grid sm:grid-cols-2 gap-3">
@@ -497,8 +612,9 @@ export default function OnboardingPage() {
                     <button
                       type="submit"
                       disabled={submitting}
-                      className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold cursor-pointer"
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-700 hover:bg-blue-600 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
                     >
+                      {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                       {t("common.submit")}
                     </button>
                   </form>
@@ -506,10 +622,10 @@ export default function OnboardingPage() {
                   {/* Project Form */}
                   <form
                     onSubmit={handleCreateProject}
-                    className="rounded-2xl bg-white border border-slate-200 p-5 space-y-4 shadow-sm"
+                    className="rounded-2xl bg-white border border-slate-200 p-5 space-y-4 shadow-xs"
                   >
                     <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                      <FolderKanban className="w-4 h-4 text-indigo-600" />
+                      <FolderKanban className="w-4 h-4 text-indigo-700" />
                       {t("onboarding.projectFormTitle")}
                     </h2>
                     <div className="grid sm:grid-cols-2 gap-3">
@@ -573,8 +689,9 @@ export default function OnboardingPage() {
                     <button
                       type="submit"
                       disabled={submitting}
-                      className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold cursor-pointer"
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-700 hover:bg-indigo-600 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
                     >
+                      {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                       {t("common.submit")}
                     </button>
                   </form>
@@ -583,9 +700,9 @@ export default function OnboardingPage() {
 
               {/* Registered Departments & Projects Tables */}
               <div className="grid lg:grid-cols-2 gap-6">
-                <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-sm overflow-x-auto">
+                <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-xs overflow-x-auto">
                   <h3 className="text-sm font-bold text-slate-900 mb-3">
-                    {t("onboarding.departmentsList")}
+                    {t("onboarding.departmentsList")} ({filteredDepartments.length})
                   </h3>
                   <table className="w-full text-left text-xs">
                     <thead className="text-slate-500 border-b border-slate-200">
@@ -597,44 +714,79 @@ export default function OnboardingPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {departments.map((d) => (
-                        <tr key={d.id}>
-                          <td className="py-2.5 pr-3 font-mono font-semibold">{d.code}</td>
-                          <td className="py-2.5 pr-3">{d.name}</td>
-                          <td className="py-2.5 pr-3 font-mono">{formatINR(d.allocatedBudget)}</td>
-                          <td className="py-2.5">
-                            <StatusBadge status={d.status} />
+                      {filteredDepartments.length === 0 ? (
+                        <tr>
+                          <td colSpan={4} className="py-6 text-center text-slate-500">
+                            {t("common.noRecords")}
                           </td>
                         </tr>
-                      ))}
+                      ) : (
+                        filteredDepartments.map((d) => (
+                          <tr key={d.id}>
+                            <td className="py-2.5 pr-3 font-mono font-semibold">{d.code}</td>
+                            <td className="py-2.5 pr-3">{d.name}</td>
+                            <td className="py-2.5 pr-3 font-mono">{formatINR(d.allocatedBudget)}</td>
+                            <td className="py-2.5">
+                              <StatusBadge status={d.status} />
+                            </td>
+                          </tr>
+                        ))
+                      )}
                     </tbody>
                   </table>
                 </div>
 
-                <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-sm overflow-x-auto">
+                <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-xs overflow-x-auto">
                   <h3 className="text-sm font-bold text-slate-900 mb-3">
-                    {t("onboarding.projectsList")}
+                    {t("onboarding.projectsList")} ({filteredProjects.length})
                   </h3>
                   <table className="w-full text-left text-xs">
                     <thead className="text-slate-500 border-b border-slate-200">
                       <tr>
                         <th className="py-2 pr-3">{t("onboarding.projectCode")}</th>
                         <th className="py-2 pr-3">{t("onboarding.projectName")}</th>
-                        <th className="py-2 pr-3">{t("onboarding.sanctionedBudget")}</th>
+                        <th className="py-2 pr-3">{t("dashboard.budgetUtilization")}</th>
                         <th className="py-2">{t("common.status")}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {projects.map((p) => (
-                        <tr key={p.id}>
-                          <td className="py-2.5 pr-3 font-mono font-semibold">{p.code}</td>
-                          <td className="py-2.5 pr-3">{p.name}</td>
-                          <td className="py-2.5 pr-3 font-mono">{formatINR(p.sanctionedBudget)}</td>
-                          <td className="py-2.5">
-                            <StatusBadge status={p.status} />
+                      {filteredProjects.length === 0 ? (
+                        <tr>
+                          <td colSpan={4} className="py-6 text-center text-slate-500">
+                            {t("common.noRecords")}
                           </td>
                         </tr>
-                      ))}
+                      ) : (
+                        filteredProjects.map((p) => {
+                          const sanctioned = Number(p.sanctionedBudget || 0);
+                          const utilized = Number(p.utilizedBudget || 0);
+                          const pct =
+                            sanctioned > 0
+                              ? Math.min(100, Math.round((utilized / sanctioned) * 100))
+                              : 0;
+                          return (
+                            <tr key={p.id}>
+                              <td className="py-2.5 pr-3 font-mono font-semibold">{p.code}</td>
+                              <td className="py-2.5 pr-3">{p.name}</td>
+                              <td className="py-2.5 pr-3 min-w-[140px]">
+                                <div className="flex justify-between font-mono text-[11px] mb-1">
+                                  <span>{formatINR(utilized)}</span>
+                                  <span className="text-slate-500">{pct}%</span>
+                                </div>
+                                <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                                  <div
+                                    className="h-full rounded-full bg-blue-600"
+                                    style={{ width: `${pct}%` }}
+                                  />
+                                </div>
+                              </td>
+                              <td className="py-2.5">
+                                <StatusBadge status={p.status} />
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
                     </tbody>
                   </table>
                 </div>
@@ -646,18 +798,18 @@ export default function OnboardingPage() {
           {activeTab === "csps" && (
             <div className="space-y-6">
               {isCspOrAdmin && (
-                <div className="rounded-2xl bg-white border border-slate-200 p-6 shadow-sm space-y-5">
+                <div className="rounded-2xl bg-white border border-slate-200 p-6 shadow-xs space-y-5">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <h2 className="text-sm font-bold text-slate-900">
                       {t("onboarding.cspFormTitle")}
                     </h2>
-                    <div className="flex items-center gap-2 text-xs">
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
                       {[1, 2, 3].map((step) => (
                         <span
                           key={step}
                           className={`px-2.5 py-1 rounded-full font-semibold ${
                             cspStep === step
-                              ? "bg-sky-600 text-white"
+                              ? "bg-blue-700 text-white"
                               : "bg-slate-100 text-slate-600"
                           }`}
                         >
@@ -732,10 +884,13 @@ export default function OnboardingPage() {
                           className="text-xs"
                         />
                         {uploadingField === "meityCertUrl" && (
-                          <div className="text-xs text-sky-600">{t("common.uploading")}</div>
+                          <div className="inline-flex items-center gap-1.5 text-xs text-blue-700">
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            {t("common.uploading")}
+                          </div>
                         )}
                         {cspForm.meityCertUrl && (
-                          <div className="text-xs text-emerald-600 truncate">
+                          <div className="text-xs text-emerald-700 truncate">
                             ✓ {cspForm.meityCertUrl}
                           </div>
                         )}
@@ -754,10 +909,13 @@ export default function OnboardingPage() {
                           className="text-xs"
                         />
                         {uploadingField === "kycDocUrl" && (
-                          <div className="text-xs text-sky-600">{t("common.uploading")}</div>
+                          <div className="inline-flex items-center gap-1.5 text-xs text-blue-700">
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            {t("common.uploading")}
+                          </div>
                         )}
                         {cspForm.kycDocUrl && (
-                          <div className="text-xs text-emerald-600 truncate">
+                          <div className="text-xs text-emerald-700 truncate">
                             ✓ {cspForm.kycDocUrl}
                           </div>
                         )}
@@ -796,7 +954,7 @@ export default function OnboardingPage() {
                       <button
                         type="button"
                         onClick={() => setCspStep((s) => (s < 3 ? ((s + 1) as 2 | 3) : s))}
-                        className="px-4 py-2 rounded-xl bg-sky-600 text-white text-xs font-semibold cursor-pointer"
+                        className="px-4 py-2 rounded-xl bg-blue-700 hover:bg-blue-600 text-white text-xs font-semibold cursor-pointer"
                       >
                         {t("common.next")}
                       </button>
@@ -805,8 +963,9 @@ export default function OnboardingPage() {
                         type="button"
                         disabled={submitting}
                         onClick={handleCspSubmit}
-                        className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold cursor-pointer"
+                        className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
                       >
+                        {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                         {t("common.submit")}
                       </button>
                     )}
@@ -815,9 +974,9 @@ export default function OnboardingPage() {
               )}
 
               {/* Empaneled CSPs Table */}
-              <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-sm overflow-x-auto">
+              <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-xs overflow-x-auto">
                 <h3 className="text-sm font-bold text-slate-900 mb-3">
-                  {t("onboarding.cspsList")}
+                  {t("onboarding.cspsList")} ({filteredProviders.length})
                 </h3>
                 <table className="w-full text-left text-xs">
                   <thead className="text-slate-500 border-b border-slate-200">
@@ -830,17 +989,25 @@ export default function OnboardingPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {providers.map((c) => (
-                      <tr key={c.id}>
-                        <td className="py-2.5 pr-3 font-mono font-semibold">{c.code}</td>
-                        <td className="py-2.5 pr-3">{c.name}</td>
-                        <td className="py-2.5 pr-3 font-mono">{c.meityEmpanelmentNo}</td>
-                        <td className="py-2.5 pr-3">{c.contactEmail}</td>
-                        <td className="py-2.5">
-                          <StatusBadge status={c.status} />
+                    {filteredProviders.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="py-6 text-center text-slate-500">
+                          {t("common.noRecords")}
                         </td>
                       </tr>
-                    ))}
+                    ) : (
+                      filteredProviders.map((c) => (
+                        <tr key={c.id}>
+                          <td className="py-2.5 pr-3 font-mono font-semibold">{c.code}</td>
+                          <td className="py-2.5 pr-3">{c.name}</td>
+                          <td className="py-2.5 pr-3 font-mono">{c.meityEmpanelmentNo}</td>
+                          <td className="py-2.5 pr-3">{c.contactEmail}</td>
+                          <td className="py-2.5">
+                            <StatusBadge status={c.status} />
+                          </td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -850,7 +1017,7 @@ export default function OnboardingPage() {
           {/* Tab 3: Rate Cards */}
           {activeTab === "ratecards" && (
             <div className="space-y-6">
-              <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-sm space-y-4">
+              <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-xs space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <h2 className="text-sm font-bold text-slate-900">
                     {t("onboarding.rateCardUploadTitle")}
@@ -894,8 +1061,9 @@ export default function OnboardingPage() {
                     <button
                       type="submit"
                       disabled={submitting || (!csvFile && !csvText.trim())}
-                      className="px-4 py-2 rounded-xl bg-sky-600 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-700 hover:bg-blue-600 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
                     >
+                      {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                       {t("common.submit")}
                     </button>
                   </form>
@@ -941,9 +1109,11 @@ export default function OnboardingPage() {
                             <td className="py-2.5">
                               <button
                                 type="button"
+                                disabled={busyId === item.id}
                                 onClick={() => handleToggleRateCardApprove(item)}
-                                className="px-2.5 py-1 rounded-lg bg-blue-700 hover:bg-blue-600 text-white text-[11px] font-semibold cursor-pointer"
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-700 hover:bg-blue-600 disabled:opacity-60 text-white text-[11px] font-semibold cursor-pointer"
                               >
+                                {busyId === item.id && <Loader2 className="w-3 h-3 animate-spin" />}
                                 {t("onboarding.approveSku")}
                               </button>
                             </td>
@@ -994,7 +1164,7 @@ export default function OnboardingPage() {
               ].map((group) => (
                 <div
                   key={group.type}
-                  className="rounded-2xl bg-white border border-slate-200 p-5 shadow-sm overflow-x-auto"
+                  className="rounded-2xl bg-white border border-slate-200 p-5 shadow-xs overflow-x-auto"
                 >
                   <h3 className="text-sm font-bold text-slate-900 mb-3">{group.title}</h3>
                   <table className="w-full text-left text-xs">
@@ -1017,18 +1187,28 @@ export default function OnboardingPage() {
                           <td className="py-2.5 flex items-center gap-2">
                             <button
                               type="button"
+                              disabled={busyId === `${item.id}-APPROVED`}
                               onClick={() => handleVerifyEntity(group.type, item.id, "APPROVED")}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-semibold cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 disabled:opacity-60 text-white font-semibold cursor-pointer"
                             >
-                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              {busyId === `${item.id}-APPROVED` ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                              )}
                               {t("common.approve")}
                             </button>
                             <button
                               type="button"
+                              disabled={busyId === `${item.id}-REJECTED`}
                               onClick={() => handleVerifyEntity(group.type, item.id, "REJECTED")}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-600 text-white font-semibold cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-600 disabled:opacity-60 text-white font-semibold cursor-pointer"
                             >
-                              <XCircle className="w-3.5 h-3.5" />
+                              {busyId === `${item.id}-REJECTED` ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <XCircle className="w-3.5 h-3.5" />
+                              )}
                               {t("common.reject")}
                             </button>
                           </td>
@@ -1043,5 +1223,13 @@ export default function OnboardingPage() {
         </>
       )}
     </div>
+  );
+}
+
+export default function OnboardingPage() {
+  return (
+    <Suspense fallback={<PortalLoader />}>
+      <OnboardingContent />
+    </Suspense>
   );
 }

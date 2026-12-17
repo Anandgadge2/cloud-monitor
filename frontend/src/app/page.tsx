@@ -18,7 +18,8 @@ import {
 } from "lucide-react";
 import { CloudNetworkCanvas } from "@/components/three/CloudNetworkCanvas";
 import { LanguageSwitcher } from "@/components/ui/LanguageSwitcher";
-import { FadeInSection } from "@/components/ui/MotionPrimitives";
+import { FadeInSection } from "@/components/motion/MotionPrimitives";
+import { PortalFooter } from "@/components/layout/PortalFooter";
 import type { Role } from "@/types/portal";
 
 const RBAC_ROLES: Array<{ role: Role; color: string; scope: string }> = [
@@ -365,17 +366,7 @@ export default function LandingPage() {
       </section>
 
       {/* Footer */}
-      <footer className="mt-auto border-t border-slate-200 bg-slate-100 py-8">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-600">
-          <span>{t("landing.footerCopy")}</span>
-          <Link
-            href="/login"
-            className="text-blue-700 hover:text-blue-800 font-semibold"
-          >
-            {t("landing.ctaLogin")} →
-          </Link>
-        </div>
-      </footer>
+      <PortalFooter />
     </div>
   );
 }

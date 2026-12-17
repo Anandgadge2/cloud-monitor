@@ -37,7 +37,11 @@
     "next": "Next",
     "inr": "INR",
     "months": "Months",
-    "days": "days"
+    "days": "days",
+    "collapseSidebar": "Collapse sidebar",
+    "expandSidebar": "Expand sidebar",
+    "viewDetails": "View details",
+    "searchPlaceholder": "Search by code, number, or name..."
   },
   "roles": {
     "DEPT_NODAL_OFFICER": "Department Nodal Officer",
@@ -280,5 +284,12 @@
     "filterAction": "Filter by Action",
     "filterEntity": "Filter by Entity Type",
     "readOnlyBanner": "Statutory Audit Mode — Read-Only Immutable View"
+  },
+  "footer": {
+    "home": "Portal Home",
+    "quickLinks": "Quick Portal Navigation",
+    "tagline": "Centralized sovereign cloud procurement, technical scrutiny, work order governance, and two-leg payment traceability for Government of Maharashtra.",
+    "gigwBadge": "GIGW 3.0 Compliant",
+    "developedBy": "Developed by PugArch Technology Pvt. Ltd."
   }
 }

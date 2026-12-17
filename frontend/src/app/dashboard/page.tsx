@@ -5,16 +5,17 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import {
   ArrowRight,
+  ArrowUpRight,
   Clock,
   CreditCard,
   FileCheck2,
   FileSpreadsheet,
   IndianRupee,
-  Loader2,
   TrendingUp,
 } from "lucide-react";
-import { useDashboardUser } from "@/components/dashboard/DashboardShell";
-import { StaggerCard } from "@/components/ui/MotionPrimitives";
+import { useDashboardUser } from "@/components/layout/DashboardShell";
+import { StaggerCard } from "@/components/motion/MotionPrimitives";
+import { PortalLoader } from "@/components/ui/PortalLoader";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { formatDate, formatINR } from "@/lib/utils";
 import { apiFetch } from "@/lib/api";
@@ -87,7 +88,6 @@ export default function DashboardOverviewPage() {
           }
         }
 
-        // Compute fallback KPIs from fetched lists if /api/dashboard/summary is not yet available
         const totalSanctioned = projList.reduce(
           (acc, p) => acc + Number(p.sanctionedBudget || 0),
           0
@@ -136,38 +136,42 @@ export default function DashboardOverviewPage() {
 
   const kpiCards = [
     {
+      href: "/dashboard/onboarding?tab=departments",
       label: t("dashboard.totalSanctionedBudget"),
       value: formatINR(summary.totalSanctionedBudget),
       sub: `${t("dashboard.utilizedBudget")}: ${formatINR(summary.utilizedBudget)}`,
       icon: IndianRupee,
-      accent: "bg-sky-50 text-sky-600 border-sky-200",
+      accent: "bg-blue-50 text-blue-700 border-blue-200",
     },
     {
+      href: "/dashboard/requisitions?status=SUBMITTED_TO_APPROVING_AUTH",
       label: t("dashboard.activeRequisitions"),
       value: String(summary.activeRequisitions ?? requisitions.length),
       sub: `${t("dashboard.issuedWorkOrders")}: ${summary.issuedWorkOrders ?? 0}`,
       icon: FileSpreadsheet,
-      accent: "bg-indigo-50 text-indigo-600 border-indigo-200",
+      accent: "bg-indigo-50 text-indigo-700 border-indigo-200",
     },
     {
+      href: "/dashboard/payments?status=APPROVED_FOR_PAYMENT",
       label: t("dashboard.pendingLeg1"),
       value: formatINR(summary.pendingLeg1Amount),
       sub: `${summary.pendingLeg1Count ?? 0} ${t("nav.payments")}`,
       icon: Clock,
-      accent: "bg-amber-50 text-amber-600 border-amber-200",
+      accent: "bg-amber-50 text-amber-700 border-amber-200",
     },
     {
+      href: "/dashboard/payments?status=DEPT_PAID_TO_MAHAIT",
       label: t("dashboard.pendingLeg2"),
       value: formatINR(summary.pendingLeg2Amount),
       sub: `${t("dashboard.totalDisbursed")}: ${formatINR(summary.totalDisbursed)}`,
       icon: TrendingUp,
-      accent: "bg-emerald-50 text-emerald-600 border-emerald-200",
+      accent: "bg-emerald-50 text-emerald-700 border-emerald-200",
     },
   ];
 
   return (
     <div className="space-y-6">
-      {/* Header Banner (Light Government Theme) */}
+      {/* Header Banner */}
       <div className="rounded-2xl bg-gradient-to-r from-blue-50 via-white to-indigo-50 border border-slate-200 p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-sm">
         <div>
           <p className="text-xs uppercase tracking-wider text-blue-700 font-bold">
@@ -203,21 +207,21 @@ export default function DashboardOverviewPage() {
         </div>
       </div>
 
-      {/* KPI Grid */}
+      {/* Clickable KPI Grid */}
       {loading ? (
-        <div className="flex items-center justify-center py-12 text-slate-500 gap-2">
-          <Loader2 className="w-5 h-5 animate-spin" />
-          <span className="text-sm">{t("common.loading")}</span>
-        </div>
+        <PortalLoader />
       ) : (
         <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-4">
           {kpiCards.map((card, idx) => {
             const Icon = card.icon;
             return (
               <StaggerCard key={card.label} index={idx}>
-                <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-sm h-full flex flex-col justify-between">
+                <Link
+                  href={card.href}
+                  className="group rounded-2xl bg-white border border-slate-200 hover:border-blue-300 hover:shadow-md p-5 shadow-xs h-full flex flex-col justify-between transition-all"
+                >
                   <div className="flex items-start justify-between gap-3">
-                    <span className="text-xs font-semibold text-slate-500">
+                    <span className="text-xs font-semibold text-slate-500 group-hover:text-slate-700">
                       {card.label}
                     </span>
                     <div
@@ -230,9 +234,12 @@ export default function DashboardOverviewPage() {
                     <div className="text-2xl font-bold text-slate-900">
                       {card.value}
                     </div>
-                    <div className="text-xs text-slate-500 mt-1">{card.sub}</div>
+                    <div className="flex items-center justify-between gap-2 text-xs text-slate-500 mt-1.5">
+                      <span className="truncate">{card.sub}</span>
+                      <ArrowUpRight className="w-3.5 h-3.5 text-blue-600 opacity-70 group-hover:opacity-100 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform shrink-0" />
+                    </div>
                   </div>
-                </div>
+                </Link>
               </StaggerCard>
             );
           })}
@@ -241,14 +248,14 @@ export default function DashboardOverviewPage() {
 
       {/* Project Budget Utilization & Recent Requisitions */}
       <div className="grid lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-6 rounded-2xl bg-white border border-slate-200 p-5 shadow-sm">
+        <div className="lg:col-span-6 rounded-2xl bg-white border border-slate-200 p-5 shadow-xs">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-sm font-bold text-slate-900">
               {t("dashboard.budgetUtilization")}
             </h2>
             <Link
               href="/dashboard/onboarding"
-              className="text-xs text-sky-600 hover:text-sky-700 font-semibold inline-flex items-center gap-1"
+              className="text-xs text-blue-700 hover:text-blue-800 font-semibold inline-flex items-center gap-1"
             >
               {t("dashboard.goToOnboarding")}
               <ArrowRight className="w-3.5 h-3.5" />
@@ -263,10 +270,13 @@ export default function DashboardOverviewPage() {
               {projects.slice(0, 5).map((p) => {
                 const sanctioned = Number(p.sanctionedBudget || 0);
                 const utilized = Number(p.utilizedBudget || 0);
-                const pct = sanctioned > 0 ? Math.min(100, Math.round((utilized / sanctioned) * 100)) : 0;
+                const pct =
+                  sanctioned > 0
+                    ? Math.min(100, Math.round((utilized / sanctioned) * 100))
+                    : 0;
                 return (
                   <div key={p.id} className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
+                    <div className="flex items-center justify-between text-xs gap-2">
                       <span className="font-semibold text-slate-800 truncate">
                         {p.code} · {p.name}
                       </span>
@@ -276,7 +286,7 @@ export default function DashboardOverviewPage() {
                     </div>
                     <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
                       <div
-                        className="h-full rounded-full bg-gradient-to-r from-sky-500 to-indigo-600"
+                        className="h-full rounded-full bg-gradient-to-r from-blue-600 to-indigo-600 transition-all duration-500"
                         style={{ width: `${pct}%` }}
                       />
                     </div>
@@ -287,14 +297,14 @@ export default function DashboardOverviewPage() {
           )}
         </div>
 
-        <div className="lg:col-span-6 rounded-2xl bg-white border border-slate-200 p-5 shadow-sm">
+        <div className="lg:col-span-6 rounded-2xl bg-white border border-slate-200 p-5 shadow-xs">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-sm font-bold text-slate-900">
               {t("dashboard.recentActivity")}
             </h2>
             <Link
               href="/dashboard/requisitions"
-              className="text-xs text-sky-600 hover:text-sky-700 font-semibold inline-flex items-center gap-1"
+              className="text-xs text-blue-700 hover:text-blue-800 font-semibold inline-flex items-center gap-1"
             >
               {t("dashboard.goToRequisitions")}
               <ArrowRight className="w-3.5 h-3.5" />
@@ -307,9 +317,10 @@ export default function DashboardOverviewPage() {
           ) : (
             <div className="divide-y divide-slate-100">
               {requisitions.slice(0, 4).map((r) => (
-                <div
+                <Link
                   key={r.id}
-                  className="py-3 flex items-center justify-between gap-3 text-xs"
+                  href={`/dashboard/requisitions?status=${r.status}`}
+                  className="py-3 flex items-center justify-between gap-3 text-xs hover:bg-slate-50 rounded-lg px-2 -mx-2 transition-colors"
                 >
                   <div className="min-w-0">
                     <div className="font-semibold text-slate-900 truncate">
@@ -320,7 +331,7 @@ export default function DashboardOverviewPage() {
                     </div>
                   </div>
                   <StatusBadge status={r.status} />
-                </div>
+                </Link>
               ))}
             </div>
           )}
