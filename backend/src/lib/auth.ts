@@ -1,7 +1,16 @@
-import { SignJWT, jwtVerify } from 'jose';
 import bcrypt from 'bcryptjs';
 import { Request, Response } from 'express';
 import { Role } from '@prisma/client';
+
+let josePromise: Promise<typeof import('jose')> | null = null;
+function loadJose(): Promise<typeof import('jose')> {
+  if (!josePromise) {
+    josePromise = new Function("return import('jose')")() as Promise<
+      typeof import('jose')
+    >;
+  }
+  return josePromise;
+}
 
 export const SESSION_COOKIE_NAME = 'mahait_session';
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24; // 24 hours
@@ -33,6 +42,7 @@ export async function verifyPassword(
 }
 
 export async function signSessionToken(payload: SessionPayload): Promise<string> {
+  const { SignJWT } = await loadJose();
   return new SignJWT({
     email: payload.email,
     name: payload.name,
@@ -51,6 +61,7 @@ export async function verifySessionToken(
   token: string
 ): Promise<SessionPayload | null> {
   try {
+    const { jwtVerify } = await loadJose();
     const { payload } = await jwtVerify(token, getJwtSecret(), {
       algorithms: ['HS256'],
     });
