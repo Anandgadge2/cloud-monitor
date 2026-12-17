@@ -259,7 +259,7 @@ export default function AuditPage() {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder={t("common.searchPlaceholder")}
-                    className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    className="w-full h-10 pl-9 pr-3 rounded-xl border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#00B388]"
                   />
                 </div>
                 {bucketFilter !== "ALL" && (
@@ -276,7 +276,7 @@ export default function AuditPage() {
               {/* Pending Invoices Table */}
               <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-xs overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="text-slate-500 border-b border-slate-200">
+                  <thead className="text-slate-500 border-b border-slate-200 whitespace-nowrap">
                     <tr>
                       <th className="py-2 pr-3">{t("payments.invoiceNo")}</th>
                       <th className="py-2 pr-3">{t("requisitions.workOrderNo")}</th>
@@ -340,7 +340,7 @@ export default function AuditPage() {
 
               <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-xs overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="text-slate-500 border-b border-slate-200">
+                  <thead className="text-slate-500 border-b border-slate-200 whitespace-nowrap">
                     <tr>
                       <th className="py-2 pr-3">{t("audit.timestamp")}</th>
                       <th className="py-2 pr-3">{t("audit.actor")}</th>

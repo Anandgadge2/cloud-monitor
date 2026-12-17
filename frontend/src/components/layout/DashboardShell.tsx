@@ -182,7 +182,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#F3F6FA]">
-        <PortalLoader size="lg" />
+        <PortalLoader size="lg" label={t("common.verifyingSession")} />
       </div>
     );
   }

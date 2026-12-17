@@ -41,7 +41,8 @@
     "collapseSidebar": "Collapse sidebar",
     "expandSidebar": "Expand sidebar",
     "viewDetails": "View details",
-    "searchPlaceholder": "Search by code, number, or name..."
+    "searchPlaceholder": "Search by code, number, or name...",
+    "verifyingSession": "Verifying official session..."
   },
   "roles": {
     "DEPT_NODAL_OFFICER": "Department Nodal Officer",
@@ -140,7 +141,31 @@
     "ring3Label": "Audit Trail Coverage",
     "ctaBannerTitle": "Ready to Govern Your Cloud Workloads?",
     "ctaBannerSubtitle": "Sign in with your official MahaIT, Department, CSP, or Auditor account to access real-time requisitions and two-leg settlements.",
-    "ctaBannerBtn": "Launch Portal Sign In"
+    "ctaBannerBtn": "Launch Portal Sign In",
+    "slide2Badge": "Two-Leg Financial Settlement Ledger",
+    "slide2Title": "End-to-End Treasury to CSP Fund Traceability",
+    "slide2Subtitle": "Leg 1 tracks Department treasury/challan remittance to MahaIT. Leg 2 auto-computes 2% IT TDS + 2% GST TDS and records bank UTR disbursement to CSPs.",
+    "slide3Badge": "CERT-In, GIGW 3.0 & Decimal(14,2) Precision",
+    "slide3Title": "Immutable AuditLog & Seven-Persona RBAC",
+    "slide3Subtitle": "Zero floating-point drift with decimal.js arithmetic, append-only AuditLog trails, and strict separation of duties across all 7 governance roles.",
+    "ecosystemTitle": "State Cloud Initiatives & Empanelled Ecosystem",
+    "ecosystemSubtitle": "Powering mission-critical Government of Maharashtra digital public infrastructure with transparent billing and SLA governance.",
+    "eco1Title": "MahaDBT DBT Cluster",
+    "eco1Tag": "Direct Benefit Transfer",
+    "eco1Desc": "High-availability sovereign compute & managed PostgreSQL supporting crores of beneficiary disbursements with strict project budget caps.",
+    "eco1Metric": "99.95% Uptime SLA",
+    "eco2Title": "MahaOnline Citizen Services",
+    "eco2Tag": "e-Governance Portal",
+    "eco2Desc": "Scalable Kubernetes & object storage workloads governed through MahaIT technical scrutiny and approved MeitY CSP rate cards.",
+    "eco2Metric": "100% Rate Card Matched",
+    "eco3Title": "Maharashtra State Data Center (SDC)",
+    "eco3Tag": "Sovereign Core",
+    "eco3Desc": "Hybrid cloud orchestration bridging state data center infrastructure with empaneled public cloud zones under unified Work Orders.",
+    "eco3Metric": "Zero-Drift Decimal(14,2)",
+    "eco4Title": "MeitY Empanelled CSPs",
+    "eco4Tag": "Cloud Service Providers",
+    "eco4Desc": "Standardized onboarding with MeitY empanelment verification, SKU rate card approval, and automated 2% IT + 2% GST TDS settlement.",
+    "eco4Metric": "2-Leg Bank UTR Trail"
   },
   "login": {
     "title": "Portal Sign In",

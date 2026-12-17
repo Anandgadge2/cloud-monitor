@@ -521,7 +521,7 @@ function OnboardingContent() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t("common.searchPlaceholder")}
-              className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              className="w-full h-10 pl-9 pr-3 rounded-xl border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#00B388]"
             />
           </div>
           <select
@@ -529,7 +529,7 @@ function OnboardingContent() {
             onChange={(e) =>
               setStatusFilter(e.target.value as "ALL" | OnboardingStatus)
             }
-            className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-700"
+            className="h-10 px-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-700"
           >
             {ONBOARDING_STATUSES.map((st) => (
               <option key={st} value={st}>
@@ -559,55 +559,90 @@ function OnboardingContent() {
                       {t("onboarding.deptFormTitle")}
                     </h2>
                     <div className="grid sm:grid-cols-2 gap-3">
-                      <input
-                        required
-                        placeholder={t("onboarding.deptCode")}
-                        value={deptForm.code}
-                        onChange={(e) => setDeptForm({ ...deptForm, code: e.target.value })}
-                        className="px-3 py-2 rounded-lg border border-slate-200 text-sm"
-                      />
-                      <input
-                        required
-                        placeholder={t("onboarding.deptName")}
-                        value={deptForm.name}
-                        onChange={(e) => setDeptForm({ ...deptForm, name: e.target.value })}
-                        className="px-3 py-2 rounded-lg border border-slate-200 text-sm"
-                      />
-                      <input
-                        placeholder={t("onboarding.deptNameMr")}
-                        value={deptForm.nameMr}
-                        onChange={(e) => setDeptForm({ ...deptForm, nameMr: e.target.value })}
-                        className="px-3 py-2 rounded-lg border border-slate-200 text-sm"
-                      />
-                      <input
-                        placeholder={t("onboarding.allocatedBudget")}
-                        value={deptForm.allocatedBudget}
-                        onChange={(e) =>
-                          setDeptForm({ ...deptForm, allocatedBudget: e.target.value })
-                        }
-                        className="px-3 py-2 rounded-lg border border-slate-200 text-sm"
-                      />
-                      <input
-                        placeholder={t("onboarding.gstin")}
-                        value={deptForm.gstin}
-                        onChange={(e) => setDeptForm({ ...deptForm, gstin: e.target.value })}
-                        className="px-3 py-2 rounded-lg border border-slate-200 text-sm"
-                      />
-                      <input
-                        placeholder={t("onboarding.tan")}
-                        value={deptForm.tan}
-                        onChange={(e) => setDeptForm({ ...deptForm, tan: e.target.value })}
-                        className="px-3 py-2 rounded-lg border border-slate-200 text-sm"
-                      />
-                      <input
-                        type="email"
-                        placeholder={t("onboarding.nodalEmail")}
-                        value={deptForm.nodalOfficerEmail}
-                        onChange={(e) =>
-                          setDeptForm({ ...deptForm, nodalOfficerEmail: e.target.value })
-                        }
-                        className="px-3 py-2 rounded-lg border border-slate-200 text-sm sm:col-span-2"
-                      />
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-600 mb-1">
+                          {t("onboarding.deptCode")}
+                        </label>
+                        <input
+                          required
+                          placeholder={t("onboarding.deptCode")}
+                          value={deptForm.code}
+                          onChange={(e) => setDeptForm({ ...deptForm, code: e.target.value })}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-600 mb-1">
+                          {t("onboarding.deptName")}
+                        </label>
+                        <input
+                          required
+                          placeholder={t("onboarding.deptName")}
+                          value={deptForm.name}
+                          onChange={(e) => setDeptForm({ ...deptForm, name: e.target.value })}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-600 mb-1">
+                          {t("onboarding.deptNameMr")}
+                        </label>
+                        <input
+                          placeholder={t("onboarding.deptNameMr")}
+                          value={deptForm.nameMr}
+                          onChange={(e) => setDeptForm({ ...deptForm, nameMr: e.target.value })}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-600 mb-1">
+                          {t("onboarding.allocatedBudget")}
+                        </label>
+                        <input
+                          placeholder={t("onboarding.allocatedBudget")}
+                          value={deptForm.allocatedBudget}
+                          onChange={(e) =>
+                            setDeptForm({ ...deptForm, allocatedBudget: e.target.value })
+                          }
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-600 mb-1">
+                          {t("onboarding.gstin")}
+                        </label>
+                        <input
+                          placeholder={t("onboarding.gstin")}
+                          value={deptForm.gstin}
+                          onChange={(e) => setDeptForm({ ...deptForm, gstin: e.target.value })}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-600 mb-1">
+                          {t("onboarding.tan")}
+                        </label>
+                        <input
+                          placeholder={t("onboarding.tan")}
+                          value={deptForm.tan}
+                          onChange={(e) => setDeptForm({ ...deptForm, tan: e.target.value })}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="block text-xs font-semibold text-slate-600 mb-1">
+                          {t("onboarding.nodalEmail")}
+                        </label>
+                        <input
+                          type="email"
+                          placeholder={t("onboarding.nodalEmail")}
+                          value={deptForm.nodalOfficerEmail}
+                          onChange={(e) =>
+                            setDeptForm({ ...deptForm, nodalOfficerEmail: e.target.value })
+                          }
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                        />
+                      </div>
                     </div>
                     <button
                       type="submit"
@@ -705,7 +740,7 @@ function OnboardingContent() {
                     {t("onboarding.departmentsList")} ({filteredDepartments.length})
                   </h3>
                   <table className="w-full text-left text-xs">
-                    <thead className="text-slate-500 border-b border-slate-200">
+                    <thead className="text-slate-500 border-b border-slate-200 whitespace-nowrap">
                       <tr>
                         <th className="py-2 pr-3">{t("onboarding.deptCode")}</th>
                         <th className="py-2 pr-3">{t("onboarding.deptName")}</th>
@@ -741,7 +776,7 @@ function OnboardingContent() {
                     {t("onboarding.projectsList")} ({filteredProjects.length})
                   </h3>
                   <table className="w-full text-left text-xs">
-                    <thead className="text-slate-500 border-b border-slate-200">
+                    <thead className="text-slate-500 border-b border-slate-200 whitespace-nowrap">
                       <tr>
                         <th className="py-2 pr-3">{t("onboarding.projectCode")}</th>
                         <th className="py-2 pr-3">{t("onboarding.projectName")}</th>
@@ -1071,7 +1106,7 @@ function OnboardingContent() {
 
                 <div className="overflow-x-auto pt-2">
                   <table className="w-full text-left text-xs">
-                    <thead className="text-slate-500 border-b border-slate-200">
+                    <thead className="text-slate-500 border-b border-slate-200 whitespace-nowrap">
                       <tr>
                         <th className="py-2 pr-3">{t("onboarding.skuCode")}</th>
                         <th className="py-2 pr-3">{t("onboarding.category")}</th>
@@ -1168,7 +1203,7 @@ function OnboardingContent() {
                 >
                   <h3 className="text-sm font-bold text-slate-900 mb-3">{group.title}</h3>
                   <table className="w-full text-left text-xs">
-                    <thead className="text-slate-500 border-b border-slate-200">
+                    <thead className="text-slate-500 border-b border-slate-200 whitespace-nowrap">
                       <tr>
                         <th className="py-2 pr-3">Code</th>
                         <th className="py-2 pr-3">Name</th>

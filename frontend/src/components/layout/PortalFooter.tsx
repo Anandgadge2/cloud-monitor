@@ -1,8 +1,9 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
+import { AnimatePresence, motion } from "framer-motion";
 import { ArrowUp, Landmark, Lock, MapPin, ShieldCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -13,6 +14,17 @@ interface PortalFooterProps {
 
 export function PortalFooter({ className, compact = false }: PortalFooterProps) {
   const t = useTranslations();
+  const [showTop, setShowTop] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onScroll = () => {
+      setShowTop(window.scrollY > 240);
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   const quickLinks = [
     { href: "/", label: t("footer.home") },
@@ -37,15 +49,23 @@ export function PortalFooter({ className, compact = false }: PortalFooterProps) 
         className
       )}
     >
-      {/* Floating Emerald-Teal Scroll-to-Top Button */}
-      <button
-        type="button"
-        onClick={scrollToTop}
-        aria-label="Scroll to top"
-        className="fixed bottom-6 right-6 z-30 w-11 h-11 rounded-full bg-[#00B388] hover:bg-[#009973] text-white shadow-lg shadow-[#00B388]/30 flex items-center justify-center transition-transform hover:-translate-y-0.5 cursor-pointer"
-      >
-        <ArrowUp className="w-5 h-5" />
-      </button>
+      {/* Floating Emerald-Teal Scroll-to-Top Button (only when scrollY > 240) */}
+      <AnimatePresence>
+        {showTop && (
+          <motion.button
+            type="button"
+            onClick={scrollToTop}
+            aria-label="Scroll to top"
+            initial={{ opacity: 0, scale: 0.8, y: 10 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.8, y: 10 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            className="fixed bottom-6 right-6 z-30 w-11 h-11 rounded-full bg-[#00B388] hover:bg-[#009973] text-white shadow-lg shadow-[#00B388]/30 flex items-center justify-center transition-colors cursor-pointer"
+          >
+            <ArrowUp className="w-5 h-5" />
+          </motion.button>
+        )}
+      </AnimatePresence>
 
       <div
         className={cn(

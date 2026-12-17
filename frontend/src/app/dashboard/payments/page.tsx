@@ -360,7 +360,7 @@ function PaymentsContent() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t("common.searchPlaceholder")}
-              className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              className="w-full h-10 pl-9 pr-3 rounded-xl border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#00B388]"
             />
           </div>
           <select
@@ -368,7 +368,7 @@ function PaymentsContent() {
             onChange={(e) =>
               setStatusFilter(e.target.value as "ALL" | PaymentLedgerStatus)
             }
-            className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-700"
+            className="h-10 px-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-700"
           >
             {PAY_STATUSES.map((st) => (
               <option key={st} value={st}>

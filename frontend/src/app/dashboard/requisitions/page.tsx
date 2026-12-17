@@ -442,7 +442,7 @@ function RequisitionsContent() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t("common.searchPlaceholder")}
-              className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              className="w-full h-10 pl-9 pr-3 rounded-xl border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#00B388]"
             />
           </div>
           {activeTab === "workflow" && (
@@ -451,7 +451,7 @@ function RequisitionsContent() {
               onChange={(e) =>
                 setStatusFilter(e.target.value as "ALL" | RequisitionStatus)
               }
-              className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-700"
+              className="h-10 px-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-700"
             >
               {REQ_STATUSES.map((st) => (
                 <option key={st} value={st}>
@@ -578,7 +578,7 @@ function RequisitionsContent() {
                   {lineItems.length > 0 && (
                     <div className="overflow-x-auto">
                       <table className="w-full text-left text-xs">
-                        <thead className="text-slate-500 border-b border-slate-200">
+                        <thead className="text-slate-500 border-b border-slate-200 whitespace-nowrap">
                           <tr>
                             <th className="py-2 pr-3">{t("onboarding.skuCode")}</th>
                             <th className="py-2 pr-3">{t("onboarding.serviceName")}</th>
@@ -905,7 +905,7 @@ function RequisitionsContent() {
           {activeTab === "workorders" && (
             <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-xs overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="text-slate-500 border-b border-slate-200">
+                <thead className="text-slate-500 border-b border-slate-200 whitespace-nowrap">
                   <tr>
                     <th className="py-2 pr-3">{t("requisitions.workOrderNo")}</th>
                     <th className="py-2 pr-3">{t("requisitions.reqNo")}</th>

@@ -1,18 +1,22 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowRight,
   Building2,
   Calculator,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Cloud,
   FileCheck2,
   Globe,
   Landmark,
   Layers,
+  Server,
   ShieldCheck,
   Sparkles,
   Users,
@@ -114,6 +118,76 @@ function CircularRing({
 export default function LandingPage() {
   const t = useTranslations();
 
+  const [heroIndex, setHeroIndex] = useState(0);
+  const [heroPaused, setHeroPaused] = useState(false);
+  const [ecoStart, setEcoStart] = useState(0);
+
+  const heroSlides = [
+    {
+      badge: t("landing.badge"),
+      title: t("landing.heroTitle"),
+      subtitle: t("landing.heroSubtitle"),
+    },
+    {
+      badge: t("landing.slide2Badge"),
+      title: t("landing.slide2Title"),
+      subtitle: t("landing.slide2Subtitle"),
+    },
+    {
+      badge: t("landing.slide3Badge"),
+      title: t("landing.slide3Title"),
+      subtitle: t("landing.slide3Subtitle"),
+    },
+  ];
+
+  useEffect(() => {
+    if (heroPaused) return;
+    const timer = setInterval(() => {
+      setHeroIndex((prev) => (prev + 1) % heroSlides.length);
+    }, 6000);
+    return () => clearInterval(timer);
+  }, [heroPaused, heroSlides.length]);
+
+  const ecosystemItems = [
+    {
+      icon: Server,
+      title: t("landing.eco1Title"),
+      tag: t("landing.eco1Tag"),
+      desc: t("landing.eco1Desc"),
+      metric: t("landing.eco1Metric"),
+      accent: "bg-amber-500",
+    },
+    {
+      icon: Globe,
+      title: t("landing.eco2Title"),
+      tag: t("landing.eco2Tag"),
+      desc: t("landing.eco2Desc"),
+      metric: t("landing.eco2Metric"),
+      accent: "bg-[#043959]",
+    },
+    {
+      icon: Landmark,
+      title: t("landing.eco3Title"),
+      tag: t("landing.eco3Tag"),
+      desc: t("landing.eco3Desc"),
+      metric: t("landing.eco3Metric"),
+      accent: "bg-indigo-600",
+    },
+    {
+      icon: Cloud,
+      title: t("landing.eco4Title"),
+      tag: t("landing.eco4Tag"),
+      desc: t("landing.eco4Desc"),
+      metric: t("landing.eco4Metric"),
+      accent: "bg-[#00B388]",
+    },
+  ];
+
+  const orderedEcosystem = [
+    ...ecosystemItems.slice(ecoStart),
+    ...ecosystemItems.slice(0, ecoStart),
+  ];
+
   const metrics = [
     {
       value: t("landing.metric1Value"),
@@ -186,38 +260,50 @@ export default function LandingPage() {
     },
   ];
 
+  const activeSlide = heroSlides[heroIndex];
+
   return (
     <div className="min-h-screen flex flex-col bg-[#F3F6FA] text-[#043959]">
       <LandingNavbar />
 
-      {/* Hero: Deep Marine #043959 -> #064E6B + Three.js Sovereign Cloud Network */}
-      <section className="relative min-h-[620px] lg:min-h-[680px] flex items-center overflow-hidden bg-gradient-to-br from-[#043959] via-[#054566] to-[#064E6B] text-white">
+      {/* Hero: 3-Slide Interactive Carousel over Three.js Sovereign Cloud Network */}
+      <section
+        onMouseEnter={() => setHeroPaused(true)}
+        onMouseLeave={() => setHeroPaused(false)}
+        className="relative min-h-[620px] lg:min-h-[670px] flex items-center overflow-hidden bg-gradient-to-br from-[#043959] via-[#054566] to-[#064E6B] text-white"
+      >
         <div className="absolute inset-0 z-0">
           <CloudNetworkCanvas intensity="hero" />
           <div className="absolute inset-0 bg-gradient-to-r from-[#043959]/92 via-[#043959]/68 to-transparent pointer-events-none" />
         </div>
 
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 w-full grid lg:grid-cols-12 gap-10 items-center">
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.55 }}
-            className="lg:col-span-7 space-y-6"
-          >
-            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#00B388]/15 border border-[#00B388]/40 text-emerald-200 text-xs font-semibold">
-              <Sparkles className="w-3.5 h-3.5 text-[#00B388]" />
-              {t("landing.badge")}
-            </div>
+          <div className="lg:col-span-7 space-y-6">
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={heroIndex}
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+                className="space-y-5"
+              >
+                <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#00B388]/15 border border-[#00B388]/40 text-emerald-200 text-xs font-semibold">
+                  <Sparkles className="w-3.5 h-3.5 text-[#00B388]" />
+                  {activeSlide.badge}
+                </div>
 
-            <h1 className="text-3xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white leading-[1.12]">
-              {t("landing.heroTitle")}
-            </h1>
+                <h1 className="text-3xl sm:text-5xl lg:text-[54px] font-extrabold tracking-tight text-white leading-[1.12]">
+                  {activeSlide.title}
+                </h1>
 
-            <p className="text-base sm:text-lg text-slate-200 max-w-2xl leading-relaxed">
-              {t("landing.heroSubtitle")}
-            </p>
+                <p className="text-base sm:text-lg text-slate-200 max-w-2xl leading-relaxed">
+                  {activeSlide.subtitle}
+                </p>
+              </motion.div>
+            </AnimatePresence>
 
-            <div className="flex flex-wrap items-center gap-4 pt-2">
+            <div className="flex flex-wrap items-center gap-4 pt-1">
               <motion.div whileHover={{ y: -2 }} whileTap={{ scale: 0.97 }}>
                 <Link
                   href="/login"
@@ -236,7 +322,50 @@ export default function LandingPage() {
                 </a>
               </motion.div>
             </div>
-          </motion.div>
+
+            {/* Carousel Controls & Indicator Pills */}
+            <div className="flex items-center gap-4 pt-2">
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setHeroIndex(
+                      (prev) => (prev - 1 + heroSlides.length) % heroSlides.length
+                    )
+                  }
+                  aria-label="Previous slide"
+                  className="w-8 h-8 rounded-full border border-white/25 bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors cursor-pointer"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setHeroIndex((prev) => (prev + 1) % heroSlides.length)
+                  }
+                  aria-label="Next slide"
+                  className="w-8 h-8 rounded-full border border-white/25 bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors cursor-pointer"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="flex items-center gap-2">
+                {heroSlides.map((s, i) => (
+                  <button
+                    key={s.badge}
+                    type="button"
+                    onClick={() => setHeroIndex(i)}
+                    aria-label={`Slide ${i + 1}`}
+                    className={`h-2 rounded-full transition-all cursor-pointer ${
+                      i === heroIndex
+                        ? "w-8 bg-[#00B388]"
+                        : "w-2 bg-white/35 hover:bg-white/60"
+                    }`}
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
 
           {/* 3D Network Legend Card */}
           <motion.div
@@ -285,7 +414,7 @@ export default function LandingPage() {
       </section>
 
       {/* Section 1 (bg-[#F3F6FA]): 3-Column Key Portal Metrics */}
-      <section className="py-14 bg-[#F3F6FA]">
+      <section className="py-16 bg-[#F3F6FA]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid md:grid-cols-3 gap-6">
             {metrics.map((m, idx) => (
@@ -308,7 +437,7 @@ export default function LandingPage() {
       </section>
 
       {/* Section 2 (bg-white): 4-Column Colorful Module Cards */}
-      <section id="lifecycle" className="py-20 bg-white border-y border-slate-200">
+      <section id="lifecycle" className="py-16 sm:py-20 bg-white border-y border-slate-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <FadeInSection className="max-w-3xl mb-12">
             <div className="text-xs font-bold uppercase tracking-wider text-[#00B388] mb-2">
@@ -358,7 +487,7 @@ export default function LandingPage() {
       </section>
 
       {/* Section 3 (bg-[#043959] text-white): 4-Column Teal-Icon Governance Pillars */}
-      <section id="pillars" className="py-20 bg-[#043959] text-white">
+      <section id="pillars" className="py-16 sm:py-20 bg-[#043959] text-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <FadeInSection className="max-w-3xl mb-12">
             <div className="text-xs font-bold uppercase tracking-wider text-[#00B388] mb-2">
@@ -391,7 +520,7 @@ export default function LandingPage() {
       </section>
 
       {/* Section 4 (bg-[#F3F6FA]): About MahaIT Governance + 3 SVG Circular Rings */}
-      <section id="about" className="py-20 bg-[#F3F6FA]">
+      <section id="about" className="py-16 sm:py-20 bg-[#F3F6FA]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid lg:grid-cols-12 gap-10 items-center">
           <FadeInSection className="lg:col-span-6 space-y-5">
             <div className="text-xs font-bold uppercase tracking-wider text-[#00B388]">
@@ -443,8 +572,88 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Section 5 (bg-white): 7 RBAC Roles & Permissions Grid */}
-      <section id="roles" className="py-20 bg-white border-t border-slate-200">
+      {/* Section 4B (bg-white): State Cloud Initiatives & Empanelled Ecosystem Carousel */}
+      <section className="py-16 sm:py-20 bg-white border-t border-slate-200">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-wrap items-end justify-between gap-4 mb-10">
+            <div className="max-w-2xl">
+              <div className="text-xs font-bold uppercase tracking-wider text-[#00B388] mb-2">
+                {t("common.govtOfMaharashtra")} · MahaIT
+              </div>
+              <h2 className="text-2xl sm:text-4xl font-extrabold text-[#043959]">
+                {t("landing.ecosystemTitle")}
+              </h2>
+              <p className="mt-2 text-sm sm:text-base text-slate-600">
+                {t("landing.ecosystemSubtitle")}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setEcoStart(
+                    (prev) =>
+                      (prev - 1 + ecosystemItems.length) % ecosystemItems.length
+                  )
+                }
+                aria-label="Previous ecosystem card"
+                className="w-9 h-9 rounded-full border border-slate-200 bg-[#F3F6FA] hover:bg-[#043959] hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setEcoStart((prev) => (prev + 1) % ecosystemItems.length)
+                }
+                aria-label="Next ecosystem card"
+                className="w-9 h-9 rounded-full border border-slate-200 bg-[#F3F6FA] hover:bg-[#043959] hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {orderedEcosystem.map((item) => {
+              const Icon = item.icon;
+              return (
+                <motion.div
+                  key={item.title}
+                  layout
+                  whileHover={{ y: -3 }}
+                  className="rounded-2xl border border-slate-200 bg-[#F3F6FA]/70 hover:bg-white p-5 flex flex-col justify-between shadow-xs transition-colors"
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div
+                        className={`w-10 h-10 rounded-xl ${item.accent} flex items-center justify-center text-white shadow-sm`}
+                      >
+                        <Icon className="w-5 h-5" />
+                      </div>
+                      <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white border border-slate-200 text-[#043959]">
+                        {item.tag}
+                      </span>
+                    </div>
+                    <h3 className="text-sm font-bold text-[#043959]">
+                      {item.title}
+                    </h3>
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      {item.desc}
+                    </p>
+                  </div>
+                  <div className="mt-4 pt-3 border-t border-slate-200 text-xs font-bold text-[#00B388]">
+                    {item.metric}
+                  </div>
+                </motion.div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* Section 5 (bg-[#F3F6FA]): 7 RBAC Roles & Permissions Grid */}
+      <section id="roles" className="py-16 sm:py-20 bg-[#F3F6FA] border-t border-slate-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <FadeInSection className="max-w-3xl mb-12">
             <div className="inline-flex items-center gap-2 text-[#00B388] text-xs font-bold uppercase tracking-wider mb-2">
