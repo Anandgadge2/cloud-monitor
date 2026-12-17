@@ -115,7 +115,8 @@ router.post('/login', loginLimiter, async (req, res) => {
         cloudProvider: user.cloudProvider,
       },
     });
-  } catch {
+  } catch (err) {
+    console.error('[auth/login]', err instanceof Error ? err.message : 'Unknown error');
     apiError(res, 'Authentication service error', 500);
   }
 });
