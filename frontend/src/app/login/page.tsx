@@ -5,8 +5,28 @@ import { LandingNavbar, useCopy } from "@/components/layout/LandingNavbar";
 import { PortalFooter } from "@/components/layout/PortalFooter";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { Eye, EyeOff, ArrowRight } from "lucide-react";
+import { Eye, EyeOff, ArrowRight, ChevronDown } from "lucide-react";
 import { apiFetch } from "@/lib/api";
+import type { Role } from "@/types/portal";
+
+const demoPassword =
+  process.env.NODE_ENV === "development"
+    ? process.env.NEXT_PUBLIC_DEMO_PASSWORD
+    : undefined;
+
+const demoAccounts: Partial<Record<Role, string>> =
+  process.env.NODE_ENV === "development"
+    ? {
+        DEPT_NODAL_OFFICER: "nodal@mahait.gov.in",
+        DEPT_APPROVING_AUTH: "approving@mahait.gov.in",
+        CSP_PROVIDER: "csp@cloudpartner.in",
+        MAHAIT_REVIEWER: "reviewer@mahait.gov.in",
+        MAHAIT_FINANCE: "finance@mahait.gov.in",
+        MAHAIT_ADMIN: "admin@mahait.gov.in",
+        AUDITOR: "auditor@mahait.gov.in",
+      }
+    : {};
+
 function destination() {
   const next = new URLSearchParams(window.location.search).get("next");
   return next &&
@@ -22,6 +42,7 @@ export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [demoEmail, setDemoEmail] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -94,6 +115,44 @@ export default function LoginPage() {
               {error}
             </div>
           )}
+          {process.env.NODE_ENV === "development" && demoPassword && (
+            <>
+              <label htmlFor="demo-role">{c("Demo role", "डेमो भूमिका")}</label>
+              <div className="relative">
+                <select
+                  id="demo-role"
+                  autoComplete="off"
+                  disabled={loading}
+                  value={demoEmail}
+                  onChange={(event) => {
+                    const account = event.target.value;
+                    setDemoEmail(account);
+                    setEmail(account);
+                    setPassword(account ? demoPassword : "");
+                    setShowPassword(false);
+                    setError(null);
+                  }}
+                >
+                  <option value="">
+                    {c(
+                      "Select a role to autofill",
+                      "तपशील भरण्यासाठी भूमिका निवडा",
+                    )}
+                  </option>
+                  {Object.entries(demoAccounts).map(([role, account]) => (
+                    <option key={role} value={account}>
+                      {t(`roles.${role}`)}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2"
+                  size={18}
+                />
+              </div>
+            </>
+          )}
           <label htmlFor="email">{t("login.emailLabel")}</label>
           <input
             type="email"
@@ -101,7 +160,11 @@ export default function LoginPage() {
             required
             id="email"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => {
+              if (demoEmail) setPassword("");
+              setDemoEmail("");
+              setEmail(e.target.value);
+            }}
             placeholder={t("login.emailPlaceholder")}
           />
           <label htmlFor="password">{t("login.passwordLabel")}</label>
@@ -112,7 +175,10 @@ export default function LoginPage() {
               required
               autoComplete="current-password"
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                setDemoEmail("");
+                setPassword(e.target.value);
+              }}
               placeholder={t("login.passwordPlaceholder")}
             />
             <button
