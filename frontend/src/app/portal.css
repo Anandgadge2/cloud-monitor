@@ -1027,3 +1027,16 @@ details p {
     gap: 4px;
   }
 }
+
+.workspace .pilot {font-size: 14px;line-height:1.55}
+.workspace .pilot :is(article,form) {padding:clamp(16px,3vw,24px);background:white;border:1px solid #e5e0dd;border-radius:18px}
+.workspace .pilot form {display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+.workspace .pilot article {display:grid;gap:8px}
+.workspace .pilot :is(label,h2) {font-weight:600}
+.workspace .pilot h2 {font-size:18px}
+.workspace .pilot :is(input:not([type=checkbox]),textarea,select) {display:block;background:white;width:100%;font-weight:400;border-radius:12px;border:1px solid #d1cbc6;padding:10px 14px;min-height:44px;margin-top:5px}
+.workspace .pilot button {background:#25130b;color:white;min-height:44px;border-radius:14px;font-weight:600;padding:9px 16px;justify-self:start;cursor:pointer}
+.workspace .pilot button[aria-pressed=false]{background:white;color:#25130b}
+.workspace .pilot button:enabled:hover,.workspace .pilot button[aria-pressed=true]{background:#ad4100;color:white}
+.workspace .pilot button:disabled{opacity:.55;cursor:default}
+.workspace .pilot input[type=file]::file-selector-button{cursor:pointer;margin-right:12px;color:#9a3900;font-weight:600}

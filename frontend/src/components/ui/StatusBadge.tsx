@@ -25,6 +25,8 @@ const STATUS_STYLES: Record<AnyStatus, string> = {
   FINANCE_SANCTIONED: "bg-teal-50 text-teal-800 border-teal-200",
   WORK_ORDER_ISSUED: "bg-emerald-50 text-emerald-800 border-emerald-200",
   INVOICE_SUBMITTED: "bg-slate-100 text-slate-800 border-slate-300",
+  TECH_APPROVED: "bg-teal-50 text-teal-800 border-teal-200",
+  DELIVERY_CONFIRMED: "bg-amber-50 text-amber-800 border-amber-200",
   MATCHED: "bg-sky-50 text-sky-800 border-sky-200",
   APPROVED_FOR_PAYMENT: "bg-indigo-50 text-indigo-800 border-indigo-200",
   DEPT_PAID_TO_MAHAIT: "bg-amber-50 text-amber-800 border-amber-300",
@@ -45,7 +47,7 @@ export function StatusBadge({
       className={cn(
         "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border whitespace-nowrap",
         STATUS_STYLES[status] ?? "bg-slate-100 text-slate-700 border-slate-200",
-        className
+        className,
       )}
     >
       {t(status)}
@@ -80,7 +82,7 @@ export function RoleBadge({
         light
           ? "bg-slate-100 text-slate-800 border-slate-200"
           : ROLE_STYLES[role],
-        className
+        className,
       )}
     >
       {t(role)}

@@ -8,23 +8,21 @@ export type Role =
   | "AUDITOR";
 
 export type OnboardingStatus =
-  | "PENDING"
-  | "UNDER_REVIEW"
-  | "APPROVED"
-  | "REJECTED"
-  | "SUSPENDED";
+  "PENDING" | "UNDER_REVIEW" | "APPROVED" | "REJECTED" | "SUSPENDED";
 
 export type RequisitionStatus =
   | "DRAFT"
   | "SUBMITTED_TO_APPROVING_AUTH"
   | "DEPT_APPROVED"
   | "MAHAIT_SCRUTINY"
+  | "TECH_APPROVED"
   | "FINANCE_SANCTIONED"
   | "WORK_ORDER_ISSUED"
   | "REJECTED";
 
 export type PaymentLedgerStatus =
   | "INVOICE_SUBMITTED"
+  | "DELIVERY_CONFIRMED"
   | "MATCHED"
   | "APPROVED_FOR_PAYMENT"
   | "DEPT_PAID_TO_MAHAIT"
@@ -40,7 +38,12 @@ export interface AuthUser {
   role: Role;
   departmentId?: string | null;
   cloudProviderId?: string | null;
-  department?: { id: string; name: string; code: string; nameMr?: string | null } | null;
+  department?: {
+    id: string;
+    name: string;
+    code: string;
+    nameMr?: string | null;
+  } | null;
   cloudProvider?: { id: string; name: string; code: string } | null;
 }
 
@@ -172,6 +175,11 @@ export interface WorkOrderRecord {
 }
 
 export interface InvoiceRecord {
+  adviceNo?: string;
+  usage?: {
+    amount: string;
+    items: { skuCode: string; quantity: string; amount: string }[];
+  };
   id: string;
   invoiceNo: string;
   workOrderId: string;

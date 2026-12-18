@@ -25,7 +25,7 @@ import {
 } from "@/components/dashboard/queries";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { formatINR } from "@/lib/utils";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, apiUrl, uploadEvidence } from "@/lib/api";
 import type {
   CloudProviderRecord,
   DepartmentRecord,
@@ -48,7 +48,15 @@ function OnboardingContent() {
   const searchParams = useSearchParams();
   const { user } = useDashboardUser();
 
-  const isAdmin = user.role === "MAHAIT_ADMIN";
+  const isAdmin =
+    user.role === "MAHAIT_ADMIN" || user.role === "MAHAIT_REVIEWER";
+  const [history, setHistory] = useState<
+    Record<string, { savedAt: string; rate: string; approved: string }[]>
+  >({});
+  const [evidence, setEvidence] = useState<Record<string, string>>({});
+  const [projectDetails, setProjectDetails] = useState<Record<string, string>>(
+    {},
+  );
   const isNodalOrAdmin =
     user.role === "DEPT_NODAL_OFFICER" || user.role === "MAHAIT_ADMIN";
   const isCspOrAdmin =
@@ -269,6 +277,7 @@ function OnboardingContent() {
           nameMr: projectForm.nameMr || undefined,
           sanctionedBudget: projectForm.sanctionedBudget,
           description: desc,
+          ...projectDetails,
         }),
       });
       const json = await res.json();
@@ -302,6 +311,7 @@ function OnboardingContent() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          ...evidence,
           code: cspForm.code || undefined,
           name: cspForm.name,
           meityEmpanelmentNo: cspForm.meityEmpanelmentNo,
@@ -326,6 +336,7 @@ function OnboardingContent() {
         text: "CSP onboarding submitted for verification",
       });
       setCspStep(1);
+      setEvidence({});
     } finally {
       setSubmitting(false);
     }
@@ -751,6 +762,30 @@ function OnboardingContent() {
                     }
                     className="px-3 py-2 rounded-lg border border-slate-200 text-sm"
                   />
+                  {Object.entries({
+                    ddoCode: "DDO code",
+                    budgetHead: "Treasury budget head",
+                    validUntil: "Project valid until",
+                    ...(projectForm.isLegacy
+                      ? { legacyAccount: "Legacy account ID" }
+                      : {}),
+                  }).map(([key, label]) => (
+                    <label key={key} className="text-xs">
+                      {label}
+                      <input
+                        required
+                        type={key === "validUntil" ? "date" : "text"}
+                        className="block mt-2 border border-slate-200 rounded-lg w-full p-2"
+                        value={projectDetails[key] ?? ""}
+                        onChange={(e) =>
+                          setProjectDetails({
+                            ...projectDetails,
+                            [key]: e.target.value,
+                          })
+                        }
+                      />
+                    </label>
+                  ))}
                   <label className="flex items-center gap-2 text-xs text-slate-700 sm:col-span-2">
                     <input
                       type="checkbox"
@@ -817,11 +852,22 @@ function OnboardingContent() {
                   ) : (
                     filteredDepartments.map((d) => (
                       <tr key={d.id}>
-                        <td data-label={t("onboarding.deptCode")} className="py-2.5 pr-3 font-mono font-semibold">
+                        <td
+                          data-label={t("onboarding.deptCode")}
+                          className="py-2.5 pr-3 font-mono font-semibold"
+                        >
                           {d.code}
                         </td>
-                        <td data-label={t("onboarding.deptName")} className="py-2.5 pr-3">{d.name}</td>
-                        <td data-label={t("onboarding.allocatedBudget")} className="py-2.5 pr-3 font-mono">
+                        <td
+                          data-label={t("onboarding.deptName")}
+                          className="py-2.5 pr-3"
+                        >
+                          {d.name}
+                        </td>
+                        <td
+                          data-label={t("onboarding.allocatedBudget")}
+                          className="py-2.5 pr-3 font-mono"
+                        >
                           {formatINR(d.allocatedBudget)}
                         </td>
                         <td data-label={t("common.status")} className="py-2.5">
@@ -881,11 +927,22 @@ function OnboardingContent() {
                           : 0;
                       return (
                         <tr key={p.id}>
-                          <td data-label={t("onboarding.projectCode")} className="py-2.5 pr-3 font-mono font-semibold">
+                          <td
+                            data-label={t("onboarding.projectCode")}
+                            className="py-2.5 pr-3 font-mono font-semibold"
+                          >
                             {p.code}
                           </td>
-                          <td data-label={t("onboarding.projectName")} className="py-2.5 pr-3">{p.name}</td>
-                          <td data-label={t("dashboard.budgetUtilization")} className="py-2.5 pr-3 min-w-[140px]">
+                          <td
+                            data-label={t("onboarding.projectName")}
+                            className="py-2.5 pr-3"
+                          >
+                            {p.name}
+                          </td>
+                          <td
+                            data-label={t("dashboard.budgetUtilization")}
+                            className="py-2.5 pr-3 min-w-[140px]"
+                          >
                             <div className="flex justify-between font-mono text-[11px] mb-1">
                               <span>{formatINR(utilized)}</span>
                               <span className="text-slate-500">{pct}%</span>
@@ -897,7 +954,10 @@ function OnboardingContent() {
                               />
                             </div>
                           </td>
-                          <td data-label={t("common.status")} className="py-2.5">
+                          <td
+                            data-label={t("common.status")}
+                            className="py-2.5"
+                          >
                             <StatusBadge status={p.status} />
                           </td>
                         </tr>
@@ -1055,6 +1115,62 @@ function OnboardingContent() {
                 </div>
               )}
 
+              {cspStep === 2 && (
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <p className="sm:col-span-2 text-sm">
+                    Use access-controlled HTTPS links for supporting documents.
+                    Do not publish bank details.
+                  </p>
+                  {Object.entries({
+                    platform: "Underlying platform / OEM",
+                    agreementExpiry: "Agreement expiry",
+                    agreement: "Agreement & SLA",
+                    bankEvidence: "Bank mandate",
+                    securityCertificate: "Security certificate",
+                    residencyDeclaration: "Data residency declaration",
+                  }).map(([key, label]) => (
+                    <label key={key} className="text-xs">
+                      {label}
+                      {key === "platform" || key === "agreementExpiry" ? (
+                        <input
+                          className="w-full border rounded-lg p-2"
+                          type={key === "platform" ? "text" : "date"}
+                          value={evidence[key] ?? ""}
+                          onChange={(e) =>
+                            setEvidence({ ...evidence, [key]: e.target.value })
+                          }
+                        />
+                      ) : (
+                        <>
+                          <input
+                            className="block max-w-full"
+                            type="file"
+                            accept=".pdf,.jpg,.jpeg,.png"
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              if (!file) return;
+                              setEvidence((prev) => ({ ...prev, [key]: "" }));
+                              try {
+                                const url = await uploadEvidence(file);
+                                setEvidence((prev) => ({
+                                  ...prev,
+                                  [key]: url,
+                                }));
+                              } catch (err) {
+                                setFeedback({
+                                  type: "error",
+                                  text: String(err),
+                                });
+                              }
+                            }}
+                          />
+                          {evidence[key] && "✓"}
+                        </>
+                      )}
+                    </label>
+                  ))}
+                </div>
+              )}
               {cspStep === 3 && (
                 <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 text-xs space-y-1.5">
                   <div>
@@ -1148,14 +1264,30 @@ function OnboardingContent() {
                 ) : (
                   filteredProviders.map((c) => (
                     <tr key={c.id}>
-                      <td data-label={t("onboarding.cspCode")} className="py-2.5 pr-3 font-mono font-semibold">
+                      <td
+                        data-label={t("onboarding.cspCode")}
+                        className="py-2.5 pr-3 font-mono font-semibold"
+                      >
                         {c.code}
                       </td>
-                      <td data-label={t("onboarding.cspName")} className="py-2.5 pr-3">{c.name}</td>
-                      <td data-label={t("onboarding.meityNo")} className="py-2.5 pr-3 font-mono">
+                      <td
+                        data-label={t("onboarding.cspName")}
+                        className="py-2.5 pr-3"
+                      >
+                        {c.name}
+                      </td>
+                      <td
+                        data-label={t("onboarding.meityNo")}
+                        className="py-2.5 pr-3 font-mono"
+                      >
                         {c.meityEmpanelmentNo}
                       </td>
-                      <td data-label={t("onboarding.contactEmail")} className="py-2.5 pr-3">{c.contactEmail}</td>
+                      <td
+                        data-label={t("onboarding.contactEmail")}
+                        className="py-2.5 pr-3"
+                      >
+                        {c.contactEmail}
+                      </td>
                       <td data-label={t("common.status")} className="py-2.5">
                         <StatusBadge status={c.status} />
                       </td>
@@ -1255,17 +1387,87 @@ function OnboardingContent() {
                   )}
                   {rateCards.map((item) => (
                     <tr key={item.id}>
-                      <td data-label={t("onboarding.skuCode")} className="py-2.5 pr-3 font-mono font-semibold">
+                      <td
+                        data-label={t("onboarding.skuCode")}
+                        className="py-2.5 pr-3 font-mono font-semibold"
+                      >
                         {item.skuCode}
+                        {(isAdmin ||
+                          user.role === "AUDITOR" ||
+                          user.role === "CSP_PROVIDER") &&
+                          !user.id.startsWith("demo-") && (
+                            <details
+                              onToggle={async (e) => {
+                                if (!e.currentTarget.open) return;
+                                try {
+                                  const r = await apiFetch(
+                                    "/api/providers/" +
+                                      item.cloudProviderId +
+                                      "/history?sku=" +
+                                      encodeURIComponent(item.skuCode),
+                                  );
+                                  if (!r.ok) throw Error();
+                                  const { data } = await r.json();
+                                  setHistory((old) => ({
+                                    ...old,
+                                    [item.id]: data.rows,
+                                  }));
+                                } catch {
+                                  setFeedback({
+                                    type: "error",
+                                    text: "Unable to load history",
+                                  });
+                                }
+                              }}
+                            >
+                              <summary>History</summary>
+                              {history[item.id]?.length === 0
+                                ? "No changes"
+                                : history[item.id]?.map((x, i) => (
+                                    <p key={i}>
+                                      {x.savedAt.slice(0, 10)} · ₹{x.rate} ·{" "}
+                                      {x.approved === "true"
+                                        ? "Approved"
+                                        : "Pending"}
+                                    </p>
+                                  ))}
+                            </details>
+                          )}
                       </td>
-                      <td data-label={t("onboarding.category")} className="py-2.5 pr-3">{item.serviceCategory}</td>
-                      <td data-label={t("onboarding.serviceName")} className="py-2.5 pr-3">{item.serviceName}</td>
-                      <td data-label={t("onboarding.unit")} className="py-2.5 pr-3">{item.unit}</td>
-                      <td data-label={t("onboarding.unitRate")} className="py-2.5 pr-3 font-mono">
+                      <td
+                        data-label={t("onboarding.category")}
+                        className="py-2.5 pr-3"
+                      >
+                        {item.serviceCategory}
+                      </td>
+                      <td
+                        data-label={t("onboarding.serviceName")}
+                        className="py-2.5 pr-3"
+                      >
+                        {item.serviceName}
+                      </td>
+                      <td
+                        data-label={t("onboarding.unit")}
+                        className="py-2.5 pr-3"
+                      >
+                        {item.unit}
+                      </td>
+                      <td
+                        data-label={t("onboarding.unitRate")}
+                        className="py-2.5 pr-3 font-mono"
+                      >
                         {formatINR(item.unitRate)}
                       </td>
-                      <td data-label={t("onboarding.gstPercent")} className="py-2.5 pr-3">{item.gstPercent}%</td>
-                      <td data-label={t("common.status")} className="py-2.5 pr-3">
+                      <td
+                        data-label={t("onboarding.gstPercent")}
+                        className="py-2.5 pr-3"
+                      >
+                        {item.gstPercent}%
+                      </td>
+                      <td
+                        data-label={t("common.status")}
+                        className="py-2.5 pr-3"
+                      >
                         <span
                           className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${
                             item.isApproved
@@ -1312,6 +1514,7 @@ function OnboardingContent() {
               type: "departments" as const,
               list: depts,
               items: depts.items.map((d) => ({
+                details: d,
                 id: d.id,
                 code: d.code,
                 name: d.name,
@@ -1323,6 +1526,7 @@ function OnboardingContent() {
               type: "projects" as const,
               list: plans,
               items: plans.items.map((p) => ({
+                details: p,
                 id: p.id,
                 code: p.code,
                 name: p.name,
@@ -1334,6 +1538,7 @@ function OnboardingContent() {
               type: "providers" as const,
               list: csps,
               items: csps.items.map((c) => ({
+                details: c,
                 id: c.id,
                 code: c.code,
                 name: c.name,
@@ -1367,14 +1572,50 @@ function OnboardingContent() {
                   )}
                   {group.items.map((item) => (
                     <tr key={item.id}>
-                      <td data-label="Code" className="py-2.5 pr-3 font-mono font-semibold">
+                      <td
+                        data-label="Code"
+                        className="py-2.5 pr-3 font-mono font-semibold"
+                      >
                         {item.code}
                       </td>
-                      <td data-label="Name" className="py-2.5 pr-3">{item.name}</td>
-                      <td data-label={t("common.status")} className="py-2.5 pr-3">
+                      <td data-label="Name" className="py-2.5 pr-3">
+                        {item.name}
+                        <details>
+                          <summary>Evidence</summary>
+                          {Object.entries(item.details)
+                            .filter(
+                              ([key]) =>
+                                !["id", "status", "code", "name"].includes(key),
+                            )
+                            .map(([key, value]) => (
+                              <p className="whitespace-normal" key={key}>
+                                {key} ·{" "}
+                                {String(value).startsWith("/api/upload/") ? (
+                                  <a
+                                    className="underline"
+                                    href={apiUrl(String(value))}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                  >
+                                    Open
+                                  </a>
+                                ) : (
+                                  String(value ?? "—")
+                                )}
+                              </p>
+                            ))}
+                        </details>
+                      </td>
+                      <td
+                        data-label={t("common.status")}
+                        className="py-2.5 pr-3"
+                      >
                         <StatusBadge status={item.status} />
                       </td>
-                      <td data-label={t("common.actions")} className="py-2.5 flex items-center gap-2">
+                      <td
+                        data-label={t("common.actions")}
+                        className="py-2.5 flex items-center gap-2"
+                      >
                         <button
                           type="button"
                           disabled={busyId === `${item.id}-APPROVED`}

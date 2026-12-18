@@ -1,0 +1,31 @@
+# MahaIT Cloud pilot
+
+## Running the workflow
+
+The public demo uses synthetic records. Choose a sample role at login, then use the selector above the dashboard to change roles within the same tab. Refreshing or signing out clears that case. Sample data cannot authorize real changes. Use provisioned, separate accounts for shared tests. The sample administrator can simulate financial steps that a real administrator cannot perform.
+
+1. Admin opens **Manage users** to provision officers with unique passwords and exactly one required organisation. Reassigning, disabling or resetting access invalidates the old session on the next server request. A second administrator must change the first administrator's own access.
+2. Register the department, then its project and provider under **Onboarding & Rate Cards**. Set DDO code, budget head, project validity and any legacy identifier. Provide six separate provider files, tax identifiers, platform and agreement expiry. Reviewer or Admin inspects evidence before approval. Use PDF, PNG or JPEG up to 4 MB. Each provider user must already be linked to a provider.
+3. Publish and approve the catalogue. The history panel shows up to 25 previous saved rates. The server checks effective dates, approved INR rates and project budget at submission and issue. The current finance rules support 18% GST. Confirm rates with Finance before using operational data.
+4. Nodal officer builds the request from approved service codes. Optional CSV or Excel BoQ import replaces the item list using skuCode,quantity headers. Department authority grants preliminary approval. Technical reviewer requests clarification, rejects or clears the request. For a clarification the nodal officer enters a response and resubmits. Following clearance the department authority grants final sanction and issues the order. Review legacy requests marked Finance Sanctioned again before issue.
+5. Provider opens **Usage & support**, selects the order and downloads the CSV template. Enter quantities for every contracted SKU, including zero for idle items. Submit one completed date range per calendar month. The portal calculates the pre-tax amount using the order snapshot. A second report for that month replaces the unbilled report. Use Service issues to report a problem. The technical reviewer can record resolution.
+6. Provider submits a private invoice file for the same order, exact dates and calculated base amount. Nodal officer confirms receipt. Reviewer verifies rates. Department authority approves and obtains a printable payment advice. A disputed invoice goes back to the provider for corrected evidence and a repeat review. Use the print dialog to save a PDF.
+7. Record actual department remittance against the approved gross amount. Finance records the final bank reference for the net amount after independent confirmation. The receipt documents the portal entry. No banking instruction is sent. Never transfer money based on the status label alone.
+8. For a legacy outstanding invoice, submit matching usage first. The provider must reattach the invoice, followed by fresh review. A previously remitted amount cannot be revised. The original remittance reference survives review. Resolve mismatches with Finance outside the portal before proceeding.
+9. Review **Analytics** for order commitments, reported usage before tax, gross invoices and net disbursements. Overview flags 80% budget commitments, expiring agreements within 30 days, disputed invoices and invoices outstanding over 30 days. These are pilot defaults.
+
+## Deploying the database
+
+Use a protected PostgreSQL connection and the backend directory. Configure the database URL, direct URL, frontend origin and a unique high-entropy JWT secret in the server environment. Install dependencies with npm ci in each application. Take a restorable backup before an upgrade.
+
+- Upgrade from 1a82098 once with `psql -X -v ON_ERROR_STOP=1 -1 -f prisma/phase1.sql -f prisma/controls.sql` against the intended database.
+- For an empty database only, create the current schema using `npx prisma db push`, then install controls with `psql -X -v ON_ERROR_STOP=1 -1 -f prisma/controls.sql`. Do not push over a populated database. The controls script contains additional tables and triggers outside the Prisma models.
+- Both paths require the controls script, which installs file storage, OTP replay protection, rate history, audit write protection and department budget checks. Never rerun these one-time scripts on an upgraded instance. Deploy the API before the UI.
+- For local pilot fixtures, set PILOT_PASSWORDS to a JSON map of role names to distinct 14–64 character passwords before running npm run prisma:seed. Existing accounts are left alone. Rotate any previously shared credentials separately. Never seed the shared installation.
+- For an isolated integration test, set PILOT_TEST_DATABASE to a disposable, initialized PostgreSQL database on 127.0.0.1 and run `node --import tsx --test tests/pilot.test.ts tests/performance.test.ts tests/demo.test.ts`. This creates new test records. No external payment, email or SMS is sent.
+
+## Production gates
+
+Provision unique Base32 authenticator secrets out of band through a protected server secret named PORTAL_TOTP_KEYS, a JSON map keyed by user ID. Codes use a 30-second interval. Verify enrolment and recovery before enabling PORTAL_REQUIRE_MFA=true. Unenrolled users will then be denied. Protect the migration owner separately from the runtime database role. The append-only triggers are not a guarantee against privileged database administration.
+
+Confirm payment routing, tax assumptions, stakeholder assignments and statutory templates with MahaIT. The current ledger follows the two-leg proposal. Direct treasury routing, provider billing APIs, external verification, SSO, e-signature, email/SMS delivery, automated SLA penalties and authoritative payment confirmations still need implementation and integration testing. Verify retention, malware scanning, encryption, data residency, language coverage, accessibility, performance, disaster recovery, VAPT and user acceptance before any production release. Do not use real identity, banking or government files in the public demo.

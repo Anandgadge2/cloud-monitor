@@ -44,6 +44,7 @@ const REQ_STATUSES: Array<"ALL" | RequisitionStatus> = [
   "SUBMITTED_TO_APPROVING_AUTH",
   "DEPT_APPROVED",
   "MAHAIT_SCRUTINY",
+  "TECH_APPROVED",
   "FINANCE_SANCTIONED",
   "WORK_ORDER_ISSUED",
   "REJECTED",
@@ -68,8 +69,9 @@ function RequisitionsContent() {
   const isApprovingAuth = user.role === "DEPT_APPROVING_AUTH";
   const isReviewer =
     user.role === "MAHAIT_REVIEWER" || user.role === "MAHAIT_ADMIN";
-  const isFinance =
-    user.role === "MAHAIT_FINANCE" || user.role === "MAHAIT_ADMIN";
+  const canSanction =
+    isApprovingAuth ||
+    (user.id.startsWith("demo-") && user.role === "MAHAIT_ADMIN");
 
   const statusParam = searchParams.get("status");
   const initialStatus: "ALL" | RequisitionStatus =
@@ -131,8 +133,11 @@ function RequisitionsContent() {
     builder ? "/api/providers?view=options" : null,
     "providers",
   );
-  const projects = projectQuery.items;
-  const providers = providerQuery.items;
+  const projects = useMemo(
+    () => projectQuery.items.filter((x) => x.status === "APPROVED"),
+    [projectQuery.items],
+  );
+  const providers = providerQuery.items.filter((x) => x.status === "APPROVED");
   const projectId =
     projectChoice ||
     projects.find((p) => p.status === "APPROVED")?.id ||
@@ -194,6 +199,50 @@ function RequisitionsContent() {
   const exceedsBudget =
     selectedProject !== null && totals.grandTotal.gt(remainingBudget);
 
+  async function importBoq(file?: File) {
+    if (!file) return;
+    try {
+      if (file.size > 1000000) throw Error("1 MB maximum");
+      const XLSX = await import("xlsx");
+      const book = XLSX.read(await file.arrayBuffer(), { sheetRows: 502 });
+      const rows = XLSX.utils.sheet_to_json<string[]>(
+        book.Sheets[book.SheetNames[0]],
+        { header: 1, raw: false, defval: "", blankrows: false },
+      );
+      if (
+        rows.shift()?.join(",") !== "skuCode,quantity" ||
+        !rows.length ||
+        rows.length > 500
+      )
+        throw Error("Expected skuCode,quantity and 1–500 rows");
+      const seen = new Set<string>();
+      const lines = rows.map(([skuCode, q]) => {
+        const rc = rateCards.find((r) => r.skuCode === skuCode?.trim()),
+          quantity = Number(q);
+        if (
+          !rc ||
+          seen.has(rc.skuCode) ||
+          !Number.isSafeInteger(quantity) ||
+          quantity < 1
+        )
+          throw Error(
+            "Check approved SKU and positive integer quantity: " + skuCode,
+          );
+        seen.add(rc.skuCode);
+        return {
+          skuCode: rc.skuCode,
+          unit: rc.unit,
+          serviceName: rc.serviceName,
+          unitRate: rc.unitRate,
+          quantity,
+        };
+      });
+      setLineItems(lines);
+      setFeedback(null);
+    } catch (e) {
+      setFeedback({ type: "error", text: String(e) });
+    }
+  }
   const handleAddLineItem = () => {
     const rc = rateCards.find((r) => r.id === selectedSku);
     if (!rc) return;
@@ -496,6 +545,18 @@ function RequisitionsContent() {
                     </select>
                   </div>
 
+                  <label className="sm:col-span-2 text-sm">
+                    {locale === "mr"
+                      ? "मंजूर सेवा यादी आयात करा"
+                      : "Replace items from BoQ"}{" "}
+                    · CSV / XLSX (skuCode,quantity)
+                    <input
+                      type="file"
+                      className="block max-w-full mt-2"
+                      accept=".csv,.xlsx"
+                      onChange={(e) => importBoq(e.target.files?.[0])}
+                    />
+                  </label>
                   <div className="sm:col-span-2">
                     <label className="block text-xs font-semibold text-slate-600 mb-1">
                       {t("requisitions.reqTitle")}
@@ -593,16 +654,28 @@ function RequisitionsContent() {
                             );
                             return (
                               <tr key={item.skuCode}>
-                                <td data-label={t("onboarding.skuCode")} className="py-2 pr-3 font-mono font-semibold">
+                                <td
+                                  data-label={t("onboarding.skuCode")}
+                                  className="py-2 pr-3 font-mono font-semibold"
+                                >
                                   {item.skuCode}
                                 </td>
-                                <td data-label={t("onboarding.serviceName")} className="py-2 pr-3">
+                                <td
+                                  data-label={t("onboarding.serviceName")}
+                                  className="py-2 pr-3"
+                                >
                                   {item.serviceName}
                                 </td>
-                                <td data-label={t("onboarding.unitRate")} className="py-2 pr-3 font-mono">
+                                <td
+                                  data-label={t("onboarding.unitRate")}
+                                  className="py-2 pr-3 font-mono"
+                                >
                                   {formatINR(item.unitRate)}
                                 </td>
-                                <td data-label={t("requisitions.quantity")} className="py-2 pr-3">
+                                <td
+                                  data-label={t("requisitions.quantity")}
+                                  className="py-2 pr-3"
+                                >
                                   <input
                                     type="number"
                                     min={1}
@@ -623,10 +696,16 @@ function RequisitionsContent() {
                                     className="w-20 px-2 py-1 rounded border border-slate-200 text-xs"
                                   />
                                 </td>
-                                <td data-label={t("requisitions.monthlyCost")} className="py-2 pr-3 font-mono font-semibold">
+                                <td
+                                  data-label={t("requisitions.monthlyCost")}
+                                  className="py-2 pr-3 font-mono font-semibold"
+                                >
                                   {formatINR(rowMonthly)}
                                 </td>
-                                <td data-label={t("common.actions")} className="py-2 text-right">
+                                <td
+                                  data-label={t("common.actions")}
+                                  className="py-2 text-right"
+                                >
                                   <button
                                     type="button"
                                     onClick={() =>
@@ -797,9 +876,24 @@ function RequisitionsContent() {
                       </div>
                     )}
 
-                    {/* Role-gated Workflow Actions */}
+                    <details className="text-sm">
+                      <summary className="cursor-pointer font-semibold">
+                        {locale === "mr"
+                          ? "मागणी तपशील"
+                          : "Review requested services"}
+                      </summary>
+                      <p>{req.justification}</p>
+                      {req.lineItems?.map((line, i) => (
+                        <p key={i}>
+                          {line.skuCode} · {line.serviceName} · {line.quantity}{" "}
+                          × {formatINR(line.unitRate)}
+                        </p>
+                      ))}
+                    </details>
                     <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
-                      {(isReviewer || isFinance || isApprovingAuth) && (
+                      {(isReviewer ||
+                        isApprovingAuth ||
+                        (canBuild && req.status === "MAHAIT_SCRUTINY")) && (
                         <input
                           placeholder={t("requisitions.scrutinyRemarks")}
                           value={remarksMap[req.id] || ""}
@@ -813,21 +907,23 @@ function RequisitionsContent() {
                         />
                       )}
 
-                      {canBuild && req.status === "DRAFT" && (
-                        <button
-                          type="button"
-                          disabled={busyKey === `${req.id}-SUBMIT`}
-                          onClick={() =>
-                            handleRequisitionAction(req.id, "SUBMIT")
-                          }
-                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-blue-700 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
-                        >
-                          {busyKey === `${req.id}-SUBMIT` && (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          )}
-                          {t("requisitions.submitForApproval")}
-                        </button>
-                      )}
+                      {canBuild &&
+                        (req.status === "DRAFT" ||
+                          req.status === "MAHAIT_SCRUTINY") && (
+                          <button
+                            type="button"
+                            disabled={busyKey === `${req.id}-SUBMIT`}
+                            onClick={() =>
+                              handleRequisitionAction(req.id, "SUBMIT")
+                            }
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-blue-700 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                          >
+                            {busyKey === `${req.id}-SUBMIT` && (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            )}
+                            {t("requisitions.submitForApproval")}
+                          </button>
+                        )}
 
                       {isApprovingAuth &&
                         req.status === "SUBMITTED_TO_APPROVING_AUTH" && (
@@ -863,8 +959,7 @@ function RequisitionsContent() {
 
                       {isReviewer &&
                         (req.status === "DEPT_APPROVED" ||
-                          req.status === "MAHAIT_SCRUTINY" ||
-                          req.status === "SUBMITTED_TO_APPROVING_AUTH") && (
+                          req.status === "FINANCE_SANCTIONED") && (
                           <>
                             <button
                               type="button"
@@ -910,7 +1005,7 @@ function RequisitionsContent() {
                           </>
                         )}
 
-                      {isFinance && req.status === "FINANCE_SANCTIONED" && (
+                      {canSanction && req.status === "TECH_APPROVED" && (
                         <button
                           type="button"
                           disabled={busyKey === `${req.id}-SANCTION`}
@@ -920,6 +1015,7 @@ function RequisitionsContent() {
                           {busyKey === `${req.id}-SANCTION` && (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
                           )}
+                          {t("requisitions.financeSanction")} ·{" "}
                           {t("requisitions.issueWorkOrder")}
                         </button>
                       )}
@@ -961,19 +1057,34 @@ function RequisitionsContent() {
                   ) : (
                     filteredWorkOrders.map((wo) => (
                       <tr key={wo.id}>
-                        <td data-label={t("requisitions.workOrderNo")} className="py-3 pr-3 font-mono font-bold text-blue-700">
+                        <td
+                          data-label={t("requisitions.workOrderNo")}
+                          className="py-3 pr-3 font-mono font-bold text-blue-700"
+                        >
                           {wo.workOrderNo}
                         </td>
-                        <td data-label={t("requisitions.reqNo")} className="py-3 pr-3 font-mono">
+                        <td
+                          data-label={t("requisitions.reqNo")}
+                          className="py-3 pr-3 font-mono"
+                        >
                           {wo.requisition?.requisitionNo || "—"}
                         </td>
-                        <td data-label={t("onboarding.cspName")} className="py-3 pr-3">
+                        <td
+                          data-label={t("onboarding.cspName")}
+                          className="py-3 pr-3"
+                        >
                           {wo.cloudProvider?.name || "—"}
                         </td>
-                        <td data-label={t("requisitions.contractValue")} className="py-3 pr-3 font-mono font-semibold">
+                        <td
+                          data-label={t("requisitions.contractValue")}
+                          className="py-3 pr-3 font-mono font-semibold"
+                        >
                           {formatINR(wo.totalContractValue)}
                         </td>
-                        <td data-label={t("requisitions.validity")} className="py-3 pr-3">
+                        <td
+                          data-label={t("requisitions.validity")}
+                          className="py-3 pr-3"
+                        >
                           {formatDate(wo.validFrom, locale)} →{" "}
                           {formatDate(wo.validTo, locale)}
                         </td>

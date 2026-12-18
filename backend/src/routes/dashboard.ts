@@ -46,6 +46,10 @@ router.get(
     try {
       const [summary] = (await prisma.$queryRaw`
       SELECT
+        (SELECT count(*)::int FROM "Project" WHERE ${projects} AND status='APPROVED' AND "sanctionedBudget">0 AND "utilizedBudget">="sanctionedBudget"*0.8) AS "budgetAlerts",
+        (SELECT count(*)::int FROM "CloudProvider" WHERE ${department ? Prisma.sql`FALSE` : provider ? Prisma.sql`id=${user.cloudProviderId}` : Prisma.sql`TRUE`} AND "agreementExpiry"<=NOW()+interval '30 days') AS "expiryAlerts",
+        count(*) FILTER (WHERE status='DISPUTED')::int AS "disputes",
+        count(*) FILTER (WHERE status<>'MAHAIT_DISBURSED_TO_CSP' AND "createdAt" < now()-interval '30 days')::int AS "overdue",
         (SELECT COALESCE(SUM("sanctionedBudget"),0)::text FROM "Project" WHERE ${projects}) AS "totalSanctionedBudget",
         (SELECT COALESCE(SUM("utilizedBudget"),0)::text FROM "Project" WHERE ${projects}) AS "utilizedBudget",
         (SELECT count(*)::int FROM "Requisition" WHERE ${requests} AND status <> 'REJECTED') AS "activeRequisitions",
@@ -58,8 +62,8 @@ router.get(
           SELECT id, "requisitionNo", title, "grandTotal"::text, status, "createdAt" AT TIME ZONE 'UTC' AS "createdAt"
           FROM "Requisition" WHERE ${requests} ORDER BY "createdAt" DESC, id DESC LIMIT 4
         ) r) AS requisitions,
-        count(*) FILTER (WHERE status IN ('INVOICE_SUBMITTED','MATCHED','APPROVED_FOR_PAYMENT'))::int AS "pendingLeg1Count",
-        COALESCE(SUM("grossAmount") FILTER (WHERE status IN ('INVOICE_SUBMITTED','MATCHED','APPROVED_FOR_PAYMENT')),0)::text AS "pendingLeg1Amount",
+        count(*) FILTER (WHERE status='APPROVED_FOR_PAYMENT')::int AS "pendingLeg1Count",
+        COALESCE(SUM("grossAmount") FILTER (WHERE status='APPROVED_FOR_PAYMENT'),0)::text AS "pendingLeg1Amount",
         count(*) FILTER (WHERE status='DEPT_PAID_TO_MAHAIT')::int AS "pendingLeg2Count",
         COALESCE(SUM("netPayableToCsp") FILTER (WHERE status='DEPT_PAID_TO_MAHAIT'),0)::text AS "pendingLeg2Amount",
         COALESCE(SUM(COALESCE("mahaitDisbursedAmount","netPayableToCsp")) FILTER (WHERE status='MAHAIT_DISBURSED_TO_CSP'),0)::text AS "totalDisbursed"
@@ -69,7 +73,7 @@ router.get(
     } catch {
       apiError(res, 'Failed to load dashboard', 500);
     }
-  },
+  }
 );
 
 export default router;

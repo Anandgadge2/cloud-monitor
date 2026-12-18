@@ -1,3 +1,5 @@
+import { approvedItems, Rule, serial } from '../lib/workflow';
+import { randomUUID } from 'node:crypto';
 import { listWindow } from '../lib/pagination';
 import { Router } from 'express';
 import { Prisma, RequisitionStatus, Role } from '@prisma/client';
@@ -46,8 +48,13 @@ router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
       where.status = statusParam;
     }
 
-    const {match, window, result} = listWindow(req);
-    if (match) where.OR = [{requisitionNo: match}, {title: match}, {department: {name: match}}];
+    const { match, window, result } = listWindow(req);
+    if (match)
+      where.OR = [
+        { requisitionNo: match },
+        { title: match },
+        { department: { name: match } },
+      ];
     if (req.query.view === 'list' && window.take) {
       const rows = await prisma.requisition.findMany({
         where,
@@ -61,6 +68,8 @@ router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
           status: true,
           durationMonths: true,
           grandTotal: true,
+          justification: true,
+          lineItems: true,
           scrutinyRemarks: true,
           project: { select: { name: true } },
           department: { select: { name: true } },
@@ -72,7 +81,9 @@ router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
     const requisitions = await prisma.requisition.findMany({
       where,
       include: {
-        department: { select: { id: true, code: true, name: true, nameMr: true } },
+        department: {
+          select: { id: true, code: true, name: true, nameMr: true },
+        },
         project: {
           select: {
             id: true,
@@ -83,7 +94,12 @@ router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
           },
         },
         cloudProvider: {
-          select: { id: true, code: true, name: true, meityEmpanelmentNo: true },
+          select: {
+            id: true,
+            code: true,
+            name: true,
+            meityEmpanelmentNo: true,
+          },
         },
         requestedBy: { select: { id: true, name: true, email: true } },
         workOrder: {
@@ -114,13 +130,19 @@ router.post(
       const user = req.user!;
       const parsed = createRequisitionSchema.safeParse(req.body);
       if (!parsed.success) {
-        apiError(res, 'Invalid requisition payload', 400, formatZodError(parsed.error));
+        apiError(
+          res,
+          'Invalid requisition payload',
+          400,
+          formatZodError(parsed.error)
+        );
         return;
       }
 
       const data = parsed.data;
       const project = await prisma.project.findUnique({
         where: { id: data.projectId },
+        include: { department: true },
       });
       if (!project) {
         apiError(res, 'Project not found', 404);
@@ -129,7 +151,11 @@ router.post(
 
       const targetDepartmentId = data.departmentId || project.departmentId;
       if (targetDepartmentId !== project.departmentId) {
-        apiError(res, 'Project does not belong to the specified department', 400);
+        apiError(
+          res,
+          'Project does not belong to the specified department',
+          400
+        );
         return;
       }
 
@@ -154,8 +180,22 @@ router.post(
         return;
       }
 
+      if (
+        project.status !== 'APPROVED' ||
+        project.department.status !== 'APPROVED' ||
+        provider.status !== 'APPROVED' ||
+        (project.validUntil && project.validUntil < new Date()) ||
+        (provider.agreementExpiry && provider.agreementExpiry < new Date())
+      ) {
+        apiError(
+          res,
+          'Use an approved and current department, project and provider.',
+          409
+        );
+        return;
+      }
       const financials = calcRequisitionFinancials(
-        data.lineItems,
+        await approvedItems(prisma, provider.id, data.lineItems),
         data.durationMonths
       );
       const availableBudget = calcAvailableBudget(
@@ -179,8 +219,8 @@ router.post(
       const meta = getRequestMetadata(req);
 
       const requisition = await prisma.$transaction(async (tx) => {
-        const count = await tx.requisition.count();
-        const requisitionNo = `REQ-2026-${String(count + 1).padStart(4, '0')}-${Date.now().toString().slice(-3)}`;
+        const requisitionNo =
+          'REQ-' + new Date().getFullYear() + '-' + randomUUID().slice(0, 12);
 
         const created = await tx.requisition.create({
           data: {
@@ -227,7 +267,15 @@ router.post(
       });
 
       apiSuccess(res, { requisition }, 201);
-    } catch {
+    } catch (error) {
+      if (error instanceof Rule) {
+        apiError(res, error.message, error.status);
+        return;
+      }
+      if (['P2034', 'P2025'].includes((error as { code: string }).code)) {
+        apiError(res, 'Record changed. Refresh and review.', 409);
+        return;
+      }
       apiError(res, 'Failed to create requisition', 500);
     }
   }
@@ -242,8 +290,10 @@ router.get('/:id', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
       include: {
         department: true,
         project: true,
-        cloudProvider: true,
-        requestedBy: { select: { id: true, name: true, email: true, role: true } },
+        cloudProvider: { select: { id: true, code: true, name: true } },
+        requestedBy: {
+          select: { id: true, name: true, email: true, role: true },
+        },
         workOrder: true,
       },
     });
@@ -297,7 +347,12 @@ router.patch(
       const id = String(req.params.id);
       const parsed = transitionDeptSchema.safeParse(req.body);
       if (!parsed.success) {
-        apiError(res, 'Invalid transition payload', 400, formatZodError(parsed.error));
+        apiError(
+          res,
+          'Invalid transition payload',
+          400,
+          formatZodError(parsed.error)
+        );
         return;
       }
 
@@ -322,6 +377,24 @@ router.patch(
       }
 
       const { action, remarks } = parsed.data;
+      if (action === 'DEPT_APPROVE' && existing.requestedById === user.sub) {
+        apiError(res, 'Independent approval required', 403);
+        return;
+      }
+      if (
+        (action === 'REJECT' &&
+          existing.status !== 'SUBMITTED_TO_APPROVING_AUTH') ||
+        (action === 'SUBMIT' &&
+          existing.status === 'MAHAIT_SCRUTINY' &&
+          !remarks?.trim())
+      ) {
+        apiError(
+          res,
+          'Check the request status and enter a clarification response.',
+          409
+        );
+        return;
+      }
       let nextStatus: RequisitionStatus;
 
       if (action === 'SUBMIT') {
@@ -384,7 +457,7 @@ router.patch(
 
       const updated = await prisma.$transaction(async (tx) => {
         const reqRecord = await tx.requisition.update({
-          where: { id },
+          where: { id, status: existing.status, updatedAt: existing.updatedAt },
           data: {
             status: nextStatus,
             ...(action === 'DEPT_APPROVE'
@@ -413,7 +486,15 @@ router.patch(
       });
 
       apiSuccess(res, { requisition: updated });
-    } catch {
+    } catch (error) {
+      if (error instanceof Rule) {
+        apiError(res, error.message, error.status);
+        return;
+      }
+      if (['P2034', 'P2025'].includes((error as { code: string }).code)) {
+        apiError(res, 'Record changed. Refresh and review.', 409);
+        return;
+      }
       apiError(res, 'Failed to transition requisition', 500);
     }
   }
@@ -429,7 +510,12 @@ router.patch(
       const id = String(req.params.id);
       const parsed = mahaitReviewSchema.safeParse(req.body);
       if (!parsed.success) {
-        apiError(res, 'Invalid review payload', 400, formatZodError(parsed.error));
+        apiError(
+          res,
+          'Invalid review payload',
+          400,
+          formatZodError(parsed.error)
+        );
         return;
       }
 
@@ -441,8 +527,7 @@ router.patch(
 
       const allowedSourceStatuses: RequisitionStatus[] = [
         RequisitionStatus.DEPT_APPROVED,
-        RequisitionStatus.MAHAIT_SCRUTINY,
-        RequisitionStatus.SUBMITTED_TO_APPROVING_AUTH,
+        RequisitionStatus.FINANCE_SANCTIONED,
       ];
       if (!allowedSourceStatuses.includes(existing.status)) {
         apiError(
@@ -453,10 +538,17 @@ router.patch(
         return;
       }
 
+      if (
+        existing.requestedById === user.sub ||
+        existing.deptApprovedBy === user.sub
+      ) {
+        apiError(res, 'Independent technical reviewer required', 403);
+        return;
+      }
       const { decision, scrutinyRemarks } = parsed.data;
       const nextStatus =
         decision === 'TECH_APPROVED'
-          ? RequisitionStatus.FINANCE_SANCTIONED
+          ? RequisitionStatus.TECH_APPROVED
           : decision === 'TECH_CLARIFICATION'
             ? RequisitionStatus.MAHAIT_SCRUTINY
             : RequisitionStatus.REJECTED;
@@ -465,10 +557,11 @@ router.patch(
 
       const updated = await prisma.$transaction(async (tx) => {
         const requisition = await tx.requisition.update({
-          where: { id },
+          where: { id, status: existing.status, updatedAt: existing.updatedAt },
           data: {
             status: nextStatus,
             scrutinyRemarks,
+            reviewerId: user.sub,
             scrutinizedAt: new Date(),
           },
         });
@@ -493,7 +586,15 @@ router.patch(
       });
 
       apiSuccess(res, { requisition: updated, decision });
-    } catch {
+    } catch (error) {
+      if (error instanceof Rule) {
+        apiError(res, error.message, error.status);
+        return;
+      }
+      if (['P2034', 'P2025'].includes((error as { code: string }).code)) {
+        apiError(res, 'Record changed. Refresh and review.', 409);
+        return;
+      }
       apiError(res, 'Failed to record MahaIT technical review', 500);
     }
   }
@@ -502,27 +603,33 @@ router.patch(
 router.patch(
   '/:id/sanction',
   requireAuth,
-  requireRole([
-    Role.DEPT_APPROVING_AUTH,
-    Role.MAHAIT_FINANCE,
-    Role.MAHAIT_ADMIN,
-  ]),
+  requireRole([Role.DEPT_APPROVING_AUTH]),
   async (req, res) => {
     try {
       const user = req.user!;
       const id = String(req.params.id);
       const parsed = sanctionRequisitionSchema.safeParse(req.body ?? {});
       if (!parsed.success) {
-        apiError(res, 'Invalid sanction payload', 400, formatZodError(parsed.error));
+        apiError(
+          res,
+          'Invalid sanction payload',
+          400,
+          formatZodError(parsed.error)
+        );
         return;
       }
 
       const meta = getRequestMetadata(req);
 
-      const result = await prisma.$transaction(async (tx) => {
+      const result = await serial(async (tx) => {
         const requisition = await tx.requisition.findUnique({
           where: { id },
-          include: { project: true, workOrder: true },
+          include: {
+            project: true,
+            workOrder: true,
+            department: true,
+            cloudProvider: true,
+          },
         });
 
         if (!requisition) {
@@ -550,19 +657,34 @@ router.patch(
           };
         }
 
-        const eligibleStatuses: RequisitionStatus[] = [
-          RequisitionStatus.FINANCE_SANCTIONED,
-          RequisitionStatus.DEPT_APPROVED,
-          RequisitionStatus.MAHAIT_SCRUTINY,
-        ];
-        if (!eligibleStatuses.includes(requisition.status)) {
+        if (
+          requisition.status !== 'TECH_APPROVED' ||
+          !requisition.reviewerId ||
+          !requisition.deptApprovedBy ||
+          [requisition.requestedById, requisition.reviewerId].includes(
+            user.sub
+          ) ||
+          requisition.department.status !== 'APPROVED' ||
+          requisition.project.status !== 'APPROVED' ||
+          requisition.cloudProvider.status !== 'APPROVED'
+        ) {
           return {
             error: `Requisition in status ${requisition.status} cannot be sanctioned`,
             status: 400 as const,
           };
         }
 
-        const grandTotal = round2(requisition.grandTotal.toString());
+        const approved = await approvedItems(
+          tx,
+          requisition.cloudProviderId,
+          requisition.lineItems
+        );
+        const grandTotal = round2(
+          calcRequisitionFinancials(approved, requisition.durationMonths)
+            .grandTotal
+        );
+        if (!grandTotal.eq(requisition.grandTotal.toString()))
+          throw new Rule('Estimate changed. Submit a new request.');
         const availableBudget = calcAvailableBudget(
           requisition.project.sanctionedBudget.toString(),
           requisition.project.utilizedBudget.toString()
@@ -576,7 +698,9 @@ router.patch(
         }
 
         const newUtilizedBudget = round2(
-          toDecimal(requisition.project.utilizedBudget.toString()).add(grandTotal)
+          toDecimal(requisition.project.utilizedBudget.toString()).add(
+            grandTotal
+          )
         );
 
         await tx.project.update({
@@ -596,8 +720,17 @@ router.patch(
               )
             );
 
-        const woCount = await tx.workOrder.count();
-        const workOrderNo = `WO-MH-2026-${String(woCount + 1).padStart(4, '0')}`;
+        if (
+          validTo <= validFrom ||
+          validTo <= now ||
+          (requisition.project.validUntil &&
+            validTo > requisition.project.validUntil) ||
+          (requisition.cloudProvider.agreementExpiry &&
+            validTo > requisition.cloudProvider.agreementExpiry)
+        )
+          throw new Rule('Order exceeds project or agreement validity.');
+        const workOrderNo =
+          'WO-MH-' + now.getFullYear() + '-' + randomUUID().slice(0, 12);
 
         const updatedRequisition = await tx.requisition.update({
           where: { id },
@@ -640,7 +773,8 @@ router.patch(
           entityId: requisition.id,
           previousState: {
             status: requisition.status,
-            projectUtilizedBudget: requisition.project.utilizedBudget.toString(),
+            projectUtilizedBudget:
+              requisition.project.utilizedBudget.toString(),
           },
           newState: {
             status: updatedRequisition.status,
@@ -680,7 +814,15 @@ router.patch(
       }
 
       apiSuccess(res, result);
-    } catch {
+    } catch (error) {
+      if (error instanceof Rule) {
+        apiError(res, error.message, error.status);
+        return;
+      }
+      if (['P2034', 'P2025'].includes((error as { code: string }).code)) {
+        apiError(res, 'Record changed. Refresh and review.', 409);
+        return;
+      }
       apiError(res, 'Failed to sanction requisition and issue Work Order', 500);
     }
   }

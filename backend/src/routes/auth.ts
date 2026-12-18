@@ -1,3 +1,4 @@
+import { TOTP } from 'otpauth';
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { prisma } from '../lib/prisma';
@@ -46,8 +47,12 @@ router.post('/login', loginLimiter, async (req, res) => {
     const user = await prisma.user.findUnique({
       where: { email: normalizedEmail },
       include: {
-        department: { select: { id: true, code: true, name: true, status: true } },
-        cloudProvider: { select: { id: true, code: true, name: true, status: true } },
+        department: {
+          select: { id: true, code: true, name: true, status: true },
+        },
+        cloudProvider: {
+          select: { id: true, code: true, name: true, status: true },
+        },
       },
     });
 
@@ -80,7 +85,38 @@ router.post('/login', loginLimiter, async (req, res) => {
       return;
     }
 
+    // Enrolment secrets are provisioned out-of-band and never sent to the UI.
+    const secrets = JSON.parse(process.env.PORTAL_TOTP_KEYS || '{}');
+    const secret = secrets[user.id];
+    if (!secret && process.env.PORTAL_REQUIRE_MFA === 'true') {
+      apiError(
+        res,
+        'Contact your administrator to enrol an authenticator.',
+        403
+      );
+      return;
+    }
+    if (secret) {
+      const otp = new TOTP({ secret });
+      const now = Date.now();
+      const delta =
+        typeof req.body.otp === 'string'
+          ? otp.validate({ token: req.body.otp, timestamp: now, window: 1 })
+          : null;
+      if (delta === null) {
+        apiError(res, 'Enter a valid authenticator code.', 401);
+        return;
+      }
+      const counter = Math.floor(now / 30000) + delta;
+      const accepted =
+        await prisma.$executeRaw`INSERT INTO "OtpCounter"(account,counter) VALUES(${user.id},${counter}) ON CONFLICT(account) DO UPDATE SET counter=excluded.counter WHERE "OtpCounter".counter < excluded.counter`;
+      if (!accepted) {
+        apiError(res, 'Wait for a new authenticator code.', 401);
+        return;
+      }
+    }
     const token = await signSessionToken({
+      version: user.sessionVersion,
       sub: user.id,
       email: user.email,
       name: user.name,
@@ -116,7 +152,10 @@ router.post('/login', loginLimiter, async (req, res) => {
       },
     });
   } catch (err) {
-    console.error('[auth/login]', err instanceof Error ? err.message : 'Unknown error');
+    console.error(
+      '[auth/login]',
+      err instanceof Error ? err.message : 'Unknown error'
+    );
     apiError(res, 'Authentication service error', 500);
   }
 });

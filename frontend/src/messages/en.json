@@ -63,6 +63,8 @@
     "SUBMITTED_TO_APPROVING_AUTH": "Submitted to Approving Auth",
     "DEPT_APPROVED": "Dept Approved",
     "MAHAIT_SCRUTINY": "MahaIT Scrutiny",
+    "TECH_APPROVED": "Technically cleared",
+    "DELIVERY_CONFIRMED": "Service confirmed",
     "FINANCE_SANCTIONED": "Finance Sanctioned",
     "WORK_ORDER_ISSUED": "Work Order Issued",
     "INVOICE_SUBMITTED": "Invoice Submitted",
@@ -73,6 +75,8 @@
     "DISPUTED": "Disputed"
   },
   "nav": {
+    "operations": "Usage & support",
+    "users": "Manage users",
     "overview": "Overview",
     "onboarding": "Onboarding & Rate Cards",
     "requisitions": "Requisitions & Work Orders",

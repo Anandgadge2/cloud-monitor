@@ -18,6 +18,8 @@ export function portalQuery<T>(url: string) {
     queryKey: ["portal", url] as const,
     queryFn: async ({ signal }): Promise<T> => {
       const res = await apiFetch(url, { signal, cache: "no-store" });
+      if (res.status === 401 && typeof window !== "undefined")
+        window.location.replace("/login");
       if (!res.ok) throw new Error("Could not load " + url.split("?")[0]);
       const json = await res.json();
       if (!json.success || !json.data) throw new Error("Missing response data");
@@ -98,6 +100,10 @@ function initialReads(path: string, role: AuthUser["role"]) {
       return role === "CSP_PROVIDER" || role === "MAHAIT_ADMIN"
         ? ["/api/work-orders?view=options"]
         : [list("invoices")];
+    case "/dashboard/operations":
+      return [list("usage")];
+    case "/dashboard/analytics":
+      return ["/api/analytics"];
     case "/dashboard/audit":
       return [
         list("reports/pending-payments"),
@@ -164,7 +170,11 @@ export function SessionQueries({
         affected.add("work-orders");
         affected.add("projects");
       }
-      if (resource === "invoices") affected.add("reports");
+      if (resource === "invoices" || resource === "usage") {
+        for (const name of ["analytics", "invoices", "usage", "reports"])
+          affected.add(name);
+      }
+      if (resource === "requisitions") affected.add("analytics");
       const predicate = (q: { queryKey: readonly unknown[] }) =>
         affected.has(String(q.queryKey[1]).split(/[/?]/)[2]);
       void client.cancelQueries({ predicate }).then(() => {

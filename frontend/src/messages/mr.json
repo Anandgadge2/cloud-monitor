@@ -63,6 +63,8 @@
     "SUBMITTED_TO_APPROVING_AUTH": "मंजुरी प्राधिकरणाकडे सादर",
     "DEPT_APPROVED": "विभाग मंजूर",
     "MAHAIT_SCRUTINY": "महाआयटी छाननी",
+    "TECH_APPROVED": "तांत्रिक मान्यता",
+    "DELIVERY_CONFIRMED": "सेवा प्राप्त",
     "FINANCE_SANCTIONED": "वित्तीय मंजुरी प्राप्त",
     "WORK_ORDER_ISSUED": "कार्यादेश जारी",
     "INVOICE_SUBMITTED": "देयक सादर",
@@ -73,6 +75,8 @@
     "DISPUTED": "वादग्रस्त"
   },
   "nav": {
+    "operations": "वापर आणि सहाय्य",
+    "users": "वापरकर्ता व्यवस्थापन",
     "overview": "सारांश",
     "onboarding": "नोंदणी व दरपत्रक",
     "requisitions": "मागणी व कार्यादेश",

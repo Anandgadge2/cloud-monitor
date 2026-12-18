@@ -5,7 +5,8 @@ const decimalStringSchema = z
   .union([z.string(), z.number()])
   .transform((val) => String(val).trim())
   .refine((val) => /^\d+(\.\d{1,2})?$/.test(val), {
-    message: 'Must be a valid non-negative monetary amount with up to 2 decimal places',
+    message:
+      'Must be a valid non-negative monetary amount with up to 2 decimal places',
   });
 
 const positiveDecimalStringSchema = decimalStringSchema.refine(
@@ -47,6 +48,14 @@ export const createProjectSchema = z.object({
   name: z.string().trim().min(2).max(200),
   nameMr: z.string().trim().max(200).optional(),
   description: z.string().trim().max(2000).optional(),
+  ddoCode: z.string().trim().min(1).max(80),
+  budgetHead: z.string().trim().min(1).max(120),
+  legacyAccount: z.string().trim().max(120).optional(),
+  validUntil: z
+    .string()
+    .date()
+    .transform((d) => new Date(d + 'T23:59:59Z'))
+    .refine((d) => d > new Date()),
   departmentId: z.string().trim().min(1),
   sanctionedBudget: positiveDecimalStringSchema,
 });
@@ -64,7 +73,18 @@ export const createProviderSchema = z.object({
   kycDocUrl: z.string().trim().url().optional(),
 });
 
+export const savedFile = z.string().startsWith('/api/upload/').length(48);
 export const onboardProviderSchema = z.object({
+  platform: z.string().trim().min(2).max(100),
+  bankEvidence: savedFile,
+  agreement: savedFile,
+  securityCertificate: savedFile,
+  residencyDeclaration: savedFile,
+  agreementExpiry: z
+    .string()
+    .date()
+    .transform((d) => new Date(d + 'T23:59:59Z'))
+    .refine((d) => d > new Date()),
   code: z.string().trim().min(2).max(50).optional(),
   name: z.string().trim().min(2).max(200),
   meityEmpanelmentNo: z.string().trim().min(2).max(100),
@@ -72,8 +92,8 @@ export const onboardProviderSchema = z.object({
   pan: z.string().trim().max(20).optional(),
   contactEmail: z.string().trim().email(),
   contactPhone: z.string().trim().max(30).optional(),
-  meityCertUrl: z.string().trim().min(1).optional(),
-  kycDocUrl: z.string().trim().min(1).optional(),
+  meityCertUrl: savedFile,
+  kycDocUrl: savedFile,
 });
 
 // Rate Cards
@@ -90,7 +110,9 @@ export const rateCardItemSchema = z.object({
 });
 
 export const bulkRateCardSchema = z.object({
-  items: z.array(rateCardItemSchema).min(1, 'At least one rate card item is required'),
+  items: z
+    .array(rateCardItemSchema)
+    .min(1, 'At least one rate card item is required'),
 });
 
 export const verifyRateCardItemSchema = z.object({
@@ -111,18 +133,20 @@ export const createRequisitionSchema = z.object({
   cloudProviderId: z.string().trim().min(1),
   title: z.string().trim().min(3).max(300),
   justification: z.string().trim().max(2000).optional(),
-  lineItems: z.array(requisitionLineItemSchema).min(1, 'At least one line item is required'),
+  lineItems: z
+    .array(requisitionLineItemSchema)
+    .min(1, 'At least one line item is required'),
   durationMonths: z.number().int().min(1).max(120),
   submitImmediately: z.boolean().optional().default(false),
 });
 
 export const mahaitReviewSchema = z.object({
-  decision: z.enum([
-    'TECH_APPROVED',
-    'TECH_CLARIFICATION',
-    'REJECTED',
-  ]),
-  scrutinyRemarks: z.string().trim().min(1, 'Scrutiny remarks are required').max(2000),
+  decision: z.enum(['TECH_APPROVED', 'TECH_CLARIFICATION', 'REJECTED']),
+  scrutinyRemarks: z
+    .string()
+    .trim()
+    .min(1, 'Scrutiny remarks are required')
+    .max(2000),
 });
 
 export const sanctionRequisitionSchema = z.object({
@@ -153,14 +177,19 @@ export const leg1RemittanceSchema = z.object({
 });
 
 export const leg2DisbursementSchema = z.object({
-  action: z.enum(['DISBURSE', 'DISPUTED_ON_HOLD']).optional().default('DISBURSE'),
+  action: z
+    .enum(['DISBURSE', 'DISPUTED_ON_HOLD'])
+    .optional()
+    .default('DISBURSE'),
   mahaitDisbursementRef: z.string().trim().min(2).max(100).optional(),
   mahaitDisbursedAmount: positiveDecimalStringSchema.optional(),
   mahaitDisbursedAt: z.string().optional(),
   disputeReason: z.string().trim().max(1000).optional(),
 });
 
-export const invoiceStatusQuerySchema = z.nativeEnum(PaymentLedgerStatus).optional();
+export const invoiceStatusQuerySchema = z
+  .nativeEnum(PaymentLedgerStatus)
+  .optional();
 
 export function formatZodError(error: z.ZodError): Record<string, string[]> {
   const fieldErrors: Record<string, string[]> = {};

@@ -1,3 +1,17 @@
+import { ownsFiles } from '../lib/workflow';
+import { savedFile } from '../lib/validations';
+import { Prisma } from '@prisma/client';
+import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
+import {
+  audit,
+  scope,
+  check,
+  endpoint,
+  serial,
+  usageRow,
+  usageCost,
+} from '../lib/workflow';
 import { listWindow } from '../lib/pagination';
 import { Router } from 'express';
 import { PaymentLedgerStatus, Role } from '@prisma/client';
@@ -41,8 +55,13 @@ router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
       where.status = statusParam;
     }
 
-    const {match, window, result} = listWindow(req);
-    if (match) where.OR = [{invoiceNo: match}, {workOrder: {workOrderNo: match}}, {cloudProvider: {name: match}}];
+    const { match, window, result } = listWindow(req);
+    if (match)
+      where.OR = [
+        { invoiceNo: match },
+        { workOrder: { workOrderNo: match } },
+        { cloudProvider: { name: match } },
+      ];
     if (req.query.view === 'list' && window.take) {
       const rows = await prisma.invoice.findMany({
         where,
@@ -52,6 +71,11 @@ router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
           id: true,
           cloudProvider: { select: { name: true } },
           invoiceNo: true,
+          adviceNo: true,
+          invoiceDocUrl: true,
+          disputeReason: true,
+          baseAmount: true,
+          usage: { select: { amount: true, items: true } },
           status: true,
           billingPeriodStart: true,
           billingPeriodEnd: true,
@@ -102,486 +126,296 @@ router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
   }
 });
 
+const file = savedFile;
+const submission = createInvoiceSchema.extend({
+  invoiceDocUrl: file,
+  billingPeriodStart: z.string().date(),
+  billingPeriodEnd: z.string().date(),
+});
 router.post(
   '/',
   requireAuth,
-  requireRole([Role.CSP_PROVIDER, Role.MAHAIT_ADMIN]),
-  async (req, res) => {
-    try {
-      const user = req.user!;
-      const parsed = createInvoiceSchema.safeParse(req.body);
-      if (!parsed.success) {
-        apiError(res, 'Invalid invoice payload', 400, formatZodError(parsed.error));
-        return;
-      }
-
-      const data = parsed.data;
-      const workOrder = await prisma.workOrder.findUnique({
-        where: { id: data.workOrderId },
+  requireRole([Role.CSP_PROVIDER]),
+  endpoint(async (req, res) => {
+    const data = submission.parse(req.body);
+    check(
+      await ownsFiles(req.user!.sub, [data.invoiceDocUrl]),
+      'Upload the invoice first.',
+      400
+    );
+    const invoice = await serial(async (tx) => {
+      const order = await tx.workOrder.findFirst({
+        where: { id: data.workOrderId, ...scope(req.user!) },
       });
-      if (!workOrder) {
-        apiError(res, 'Work Order not found', 404);
-        return;
-      }
-
-      if (
-        user.role === Role.CSP_PROVIDER &&
-        user.cloudProviderId &&
-        workOrder.cloudProviderId !== user.cloudProviderId
-      ) {
-        apiError(
-          res,
-          'Forbidden: cannot submit invoice for another CSP Work Order',
-          403
-        );
-        return;
-      }
-
-      const financials = calcInvoiceFinancials(data.baseAmount);
-      const meta = getRequestMetadata(req);
-
-      const invoice = await prisma.$transaction(async (tx) => {
-        const created = await tx.invoice.create({
-          data: {
-            invoiceNo: data.invoiceNo,
-            workOrderId: workOrder.id,
-            cloudProviderId: workOrder.cloudProviderId,
-            billingPeriodStart: new Date(data.billingPeriodStart),
-            billingPeriodEnd: new Date(data.billingPeriodEnd),
-            baseAmount: financials.baseAmount,
-            gstAmount: financials.gstAmount,
-            grossAmount: financials.grossAmount,
-            itTdsAmount: financials.itTdsAmount,
-            gstTdsAmount: financials.gstTdsAmount,
-            netPayableToCsp: financials.netPayableToCsp,
-            invoiceDocUrl: data.invoiceDocUrl,
-            status: PaymentLedgerStatus.INVOICE_SUBMITTED,
-          },
-        });
-
-        await recordAuditLog(tx, {
-          actorId: user.sub,
-          actorEmail: user.email,
-          actorRole: user.role,
-          action: 'INVOICE_SUBMITTED',
-          entityType: 'Invoice',
-          entityId: created.id,
-          newState: {
-            invoiceNo: created.invoiceNo,
-            workOrderId: created.workOrderId,
-            baseAmount: financials.baseAmount,
-            gstAmount: financials.gstAmount,
-            grossAmount: financials.grossAmount,
-            itTdsAmount: financials.itTdsAmount,
-            gstTdsAmount: financials.gstTdsAmount,
-            netPayableToCsp: financials.netPayableToCsp,
-            status: created.status,
-          },
-          ...meta,
-        });
-
-        return created;
+      check(order, 'Unknown work order', 404);
+      const start = new Date(data.billingPeriodStart),
+        end = new Date(data.billingPeriodEnd);
+      const usage = await tx.usage.findUnique({
+        where: { workOrderId_start: { workOrderId: order.id, start } },
       });
-
-      apiSuccess(res, { invoice }, 201);
-    } catch (err: unknown) {
-      if (
-        typeof err === 'object' &&
-        err !== null &&
-        'code' in err &&
-        (err as { code?: string }).code === 'P2002'
-      ) {
-        apiError(res, 'Invoice number already exists', 409);
-        return;
-      }
-      apiError(res, 'Failed to submit invoice', 500);
-    }
-  }
-);
-
-router.patch(
-  '/:id/verify',
-  requireAuth,
-  requireRole([
-    Role.MAHAIT_REVIEWER,
-    Role.DEPT_APPROVING_AUTH,
-    Role.MAHAIT_FINANCE,
-    Role.MAHAIT_ADMIN,
-  ]),
-  async (req, res) => {
-    try {
-      const user = req.user!;
-      const id = String(req.params.id);
-      const parsed = verifyInvoiceSchema.safeParse(req.body);
-      if (!parsed.success) {
-        apiError(
-          res,
-          'Invalid invoice verification payload',
-          400,
-          formatZodError(parsed.error)
-        );
-        return;
-      }
-
-      const existing = await prisma.invoice.findUnique({
-        where: { id },
-        include: {
-          workOrder: {
-            include: { requisition: { select: { departmentId: true } } },
-          },
+      check(
+        usage && +usage.end === +end,
+        'Submit usage for these exact dates before billing.'
+      );
+      check(
+        usage.amount.eq(data.baseAmount),
+        'Invoice amount differs from recorded usage of INR ' +
+          usage.amount.toFixed(2)
+      );
+      const other = await tx.invoice.findFirst({
+        where: {
+          workOrderId: order.id,
+          billingPeriodStart: { lte: end },
+          billingPeriodEnd: { gte: start },
         },
       });
-      if (!existing) {
-        apiError(res, 'Invoice not found', 404);
-        return;
-      }
-
-      if (
-        user.role === Role.DEPT_APPROVING_AUTH &&
-        user.departmentId &&
-        existing.workOrder.requisition.departmentId !== user.departmentId
-      ) {
-        apiError(
-          res,
-          'Forbidden: cannot verify invoice for another department',
-          403
-        );
-        return;
-      }
-
-      const { action, disputeReason } = parsed.data;
-      let nextStatus: PaymentLedgerStatus;
-
-      if (action === 'MATCH_RATES') {
-        if (
-          user.role !== Role.MAHAIT_REVIEWER &&
-          user.role !== Role.MAHAIT_ADMIN
-        ) {
-          apiError(res, 'Only MahaIT Reviewer can verify invoice rates', 403);
-          return;
-        }
-        if (existing.status !== PaymentLedgerStatus.INVOICE_SUBMITTED) {
-          apiError(
-            res,
-            `Invoice must be INVOICE_SUBMITTED to match rates (current: ${existing.status})`,
-            400
-          );
-          return;
-        }
-        nextStatus = PaymentLedgerStatus.MATCHED;
-      } else if (action === 'APPROVE_DELIVERY') {
-        if (
-          user.role !== Role.DEPT_APPROVING_AUTH &&
-          user.role !== Role.MAHAIT_FINANCE &&
-          user.role !== Role.MAHAIT_ADMIN
-        ) {
-          apiError(
-            res,
-            'Only Department Approving Authority or MahaIT Finance can verify delivery',
-            403
-          );
-          return;
-        }
-        if (
-          existing.status !== PaymentLedgerStatus.MATCHED &&
-          existing.status !== PaymentLedgerStatus.INVOICE_SUBMITTED
-        ) {
-          apiError(
-            res,
-            `Invoice in status ${existing.status} cannot be approved for payment`,
-            400
-          );
-          return;
-        }
-        nextStatus = PaymentLedgerStatus.APPROVED_FOR_PAYMENT;
-      } else {
-        nextStatus = PaymentLedgerStatus.DISPUTED;
-      }
-
-      const meta = getRequestMetadata(req);
-
-      const updated = await prisma.$transaction(async (tx) => {
-        const invoice = await tx.invoice.update({
-          where: { id },
-          data: {
-            status: nextStatus,
-            ...(action === 'DISPUTE'
-              ? { disputeReason: disputeReason || 'Disputed during verification' }
-              : {}),
-          },
-        });
-
-        await recordAuditLog(tx, {
-          actorId: user.sub,
-          actorEmail: user.email,
-          actorRole: user.role,
-          action: `INVOICE_${action}`,
-          entityType: 'Invoice',
-          entityId: id,
-          previousState: { status: existing.status },
-          newState: {
-            status: invoice.status,
-            disputeReason: invoice.disputeReason ?? null,
-          },
-          ...meta,
-        });
-
-        return invoice;
+      check(!other, 'An invoice already covers this period.');
+      const amounts = calcInvoiceFinancials(data.baseAmount);
+      const billed = await tx.invoice.aggregate({
+        where: { workOrderId: order.id },
+        _sum: { grossAmount: true },
       });
-
-      apiSuccess(res, { invoice: updated });
-    } catch {
-      apiError(res, 'Failed to verify invoice', 500);
-    }
-  }
-);
-
-router.patch(
-  '/:id/leg1-remittance',
-  requireAuth,
-  requireRole([
-    Role.DEPT_APPROVING_AUTH,
-    Role.MAHAIT_FINANCE,
-    Role.MAHAIT_ADMIN,
-  ]),
-  async (req, res) => {
-    try {
-      const user = req.user!;
-      const id = String(req.params.id);
-      const parsed = leg1RemittanceSchema.safeParse(req.body);
-      if (!parsed.success) {
-        apiError(
-          res,
-          'Invalid Leg 1 remittance payload',
-          400,
-          formatZodError(parsed.error)
-        );
-        return;
-      }
-
-      const existing = await prisma.invoice.findUnique({
-        where: { id },
-        include: {
-          workOrder: {
-            include: { requisition: { select: { departmentId: true } } },
-          },
+      check(
+        round2(billed._sum.grossAmount?.toString() ?? 0)
+          .plus(amounts.grossAmount)
+          .lte(order.totalContractValue.toString()),
+        'Contract value exceeded.'
+      );
+      const { totalTdsDeducted, ...cost } = amounts;
+      const row = await tx.invoice.create({
+        data: {
+          ...data,
+          ...cost,
+          billingPeriodStart: start,
+          billingPeriodEnd: end,
+          cloudProviderId: order.cloudProviderId,
+          usageId: usage.id,
         },
       });
-      if (!existing) {
-        apiError(res, 'Invoice not found', 404);
-        return;
-      }
-
-      if (
-        user.role === Role.DEPT_APPROVING_AUTH &&
-        user.departmentId &&
-        existing.workOrder.requisition.departmentId !== user.departmentId
-      ) {
-        apiError(
-          res,
-          'Forbidden: cannot record Leg 1 remittance for another department',
-          403
-        );
-        return;
-      }
-
-      const eligibleStatuses: PaymentLedgerStatus[] = [
-        PaymentLedgerStatus.APPROVED_FOR_PAYMENT,
-        PaymentLedgerStatus.MATCHED,
-        PaymentLedgerStatus.INVOICE_SUBMITTED,
-      ];
-      if (!eligibleStatuses.includes(existing.status)) {
-        apiError(
-          res,
-          `Invoice in status ${existing.status} cannot record Leg 1 remittance`,
+      await audit(tx, req, 'INVOICE_SUBMITTED', 'Invoice', row.id, {
+        number: row.invoiceNo,
+        usageId: usage.id,
+        gross: row.grossAmount.toString(),
+      });
+      return row;
+    });
+    apiSuccess(res, { invoice }, 201);
+  })
+);
+const decisions = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('CONFIRM_RECEIPT') }),
+  z.object({ action: z.literal('MATCH_RATES') }),
+  z.object({ action: z.literal('APPROVE_DELIVERY') }),
+  z.object({
+    action: z.literal('DISPUTE'),
+    disputeReason: z.string().trim().min(3).max(1000),
+  }),
+  z.object({ action: z.literal('RESUBMIT'), invoiceDocUrl: file }),
+]);
+function actionRoute(
+  path: string,
+  roles: Role[],
+  schema: z.ZodTypeAny,
+  transition: (
+    row: Snapshot,
+    body: unknown,
+    req: import('express').Request
+  ) => Prisma.InvoiceUpdateInput
+) {
+  router.patch(
+    '/:id/' + path,
+    requireAuth,
+    requireRole(roles),
+    endpoint(async (req, res) => {
+      const data = schema.parse(req.body);
+      if (data.action === 'RESUBMIT')
+        check(
+          await ownsFiles(req.user!.sub, [data.invoiceDocUrl]),
+          'Upload the correction first.',
           400
         );
-        return;
-      }
-
-      const deptPaidAmount = parsed.data.deptPaidAmount
-        ? round2(parsed.data.deptPaidAmount).toFixed(2)
-        : round2(existing.grossAmount.toString()).toFixed(2);
-      const deptPaidAt = parsed.data.deptPaidAt
-        ? new Date(parsed.data.deptPaidAt)
-        : new Date();
-
-      const meta = getRequestMetadata(req);
-
-      const updated = await prisma.$transaction(async (tx) => {
-        const invoice = await tx.invoice.update({
-          where: { id },
-          data: {
-            status: PaymentLedgerStatus.DEPT_PAID_TO_MAHAIT,
-            deptPaymentRef: parsed.data.deptPaymentRef,
-            deptPaidAmount,
-            deptPaidAt,
-          },
+      const invoice = await serial(async (tx) => {
+        const row = await tx.invoice.findFirst({
+          where: { id: String(req.params.id), workOrder: scope(req.user!) },
+          include: snapshot,
         });
-
-        await recordAuditLog(tx, {
-          actorId: user.sub,
-          actorEmail: user.email,
-          actorRole: user.role,
-          action: 'INVOICE_LEG1_REMITTANCE_RECORDED',
-          entityType: 'Invoice',
-          entityId: id,
-          previousState: { status: existing.status },
-          newState: {
-            status: invoice.status,
-            deptPaymentRef: invoice.deptPaymentRef,
-            deptPaidAmount,
-            deptPaidAt: deptPaidAt.toISOString(),
-          },
-          ...meta,
+        check(row, 'Unknown invoice', 404);
+        const update = transition(row, data, req);
+        if (typeof update.mahaitDisbursementRef === 'string') {
+          const duplicate = await tx.invoice.findFirst({
+            where: {
+              mahaitDisbursementRef: {
+                equals: update.mahaitDisbursementRef,
+                mode: 'insensitive',
+              },
+            },
+          });
+          check(!duplicate, 'Settlement reference is already in use.');
+        }
+        const result = await tx.invoice.update({
+          where: { id: row.id, status: row.status, updatedAt: row.updatedAt },
+          data: update,
         });
-
-        return invoice;
+        await audit(
+          tx,
+          req,
+          'INVOICE_' + result.status,
+          'Invoice',
+          row.id,
+          {
+            status: result.status,
+            advice: result.adviceNo,
+            reason: result.disputeReason,
+            leg1: result.deptPaymentRef,
+            leg2: result.mahaitDisbursementRef,
+          },
+          { status: row.status, reason: row.disputeReason }
+        );
+        return result;
       });
-
-      apiSuccess(res, { invoice: updated });
-    } catch {
-      apiError(res, 'Failed to record Leg 1 remittance', 500);
+      apiSuccess(res, { invoice });
+    })
+  );
+}
+const snapshot = {
+  usage: true,
+  workOrder: { include: { requisition: true } },
+} as const;
+type Snapshot = Prisma.InvoiceGetPayload<{ include: typeof snapshot }>;
+const {
+  DEPT_NODAL_OFFICER: nodal,
+  DEPT_APPROVING_AUTH: authority,
+  MAHAIT_REVIEWER: reviewer,
+  MAHAIT_FINANCE: finance,
+  CSP_PROVIDER: provider,
+} = Role;
+actionRoute(
+  'verify',
+  [nodal, authority, reviewer, provider],
+  decisions,
+  (row, body, req) => {
+    const d = decisions.parse(body),
+      role = req.user!.role;
+    if (d.action === 'DISPUTE') {
+      check(
+        role !== provider &&
+          [
+            'INVOICE_SUBMITTED',
+            'DELIVERY_CONFIRMED',
+            'MATCHED',
+            'APPROVED_FOR_PAYMENT',
+          ].includes(row.status),
+        'Cannot dispute this invoice.'
+      );
+      return { status: 'DISPUTED', disputeReason: d.disputeReason };
+    }
+    check(
+      row.usage &&
+        row.usage.workOrderId === row.workOrderId &&
+        row.usage.amount.eq(row.baseAmount),
+      'Usage evidence missing or inconsistent. Reconciliation required.'
+    );
+    switch (d.action) {
+      case 'RESUBMIT':
+        check(
+          role === provider && row.status === 'DISPUTED',
+          'Only a disputed invoice can be resubmitted.'
+        );
+        return {
+          status: 'INVOICE_SUBMITTED',
+          invoiceDocUrl: d.invoiceDocUrl,
+          disputeReason: null,
+          adviceNo: null,
+        };
+      case 'CONFIRM_RECEIPT':
+        check(
+          role === nodal && row.status === 'INVOICE_SUBMITTED',
+          'Nodal officer must confirm a submitted invoice.'
+        );
+        return { status: 'DELIVERY_CONFIRMED' };
+      case 'MATCH_RATES': {
+        check(
+          role === reviewer && row.status === 'DELIVERY_CONFIRMED',
+          'Department receipt and technical reviewer required.'
+        );
+        const cost = usageCost(
+          row.workOrder.requisition.lineItems,
+          z.array(usageRow).parse(row.usage.items)
+        );
+        check(
+          row.baseAmount.eq(cost.amount),
+          'Invoice no longer matches contracted rates.'
+        );
+        return { status: 'MATCHED' };
+      }
+      case 'APPROVE_DELIVERY':
+        check(
+          role === authority && row.status === 'MATCHED',
+          'Only the approving authority can approve a matched invoice.'
+        );
+        return {
+          status: row.deptPaymentRef
+            ? 'DEPT_PAID_TO_MAHAIT'
+            : 'APPROVED_FOR_PAYMENT',
+          adviceNo: 'ADV-' + randomUUID().slice(0, 13).toUpperCase(),
+        };
     }
   }
 );
-
-router.patch(
-  '/:id/leg2-disbursement',
-  requireAuth,
-  requireRole([Role.MAHAIT_FINANCE, Role.MAHAIT_ADMIN]),
-  async (req, res) => {
-    try {
-      const user = req.user!;
-      const id = String(req.params.id);
-      const parsed = leg2DisbursementSchema.safeParse(req.body);
-      if (!parsed.success) {
-        apiError(
-          res,
-          'Invalid Leg 2 disbursement payload',
-          400,
-          formatZodError(parsed.error)
-        );
-        return;
-      }
-
-      const existing = await prisma.invoice.findUnique({ where: { id } });
-      if (!existing) {
-        apiError(res, 'Invoice not found', 404);
-        return;
-      }
-
-      const meta = getRequestMetadata(req);
-      const {
-        action,
-        mahaitDisbursementRef,
-        mahaitDisbursedAmount,
-        mahaitDisbursedAt,
-        disputeReason,
-      } = parsed.data;
-
-      if (action === 'DISPUTED_ON_HOLD') {
-        const updated = await prisma.$transaction(async (tx) => {
-          const invoice = await tx.invoice.update({
-            where: { id },
-            data: {
-              status: PaymentLedgerStatus.DISPUTED,
-              disputeReason: disputeReason || 'Placed on hold by MahaIT Finance',
-            },
-          });
-
-          await recordAuditLog(tx, {
-            actorId: user.sub,
-            actorEmail: user.email,
-            actorRole: user.role,
-            action: 'INVOICE_LEG2_DISPUTED_ON_HOLD',
-            entityType: 'Invoice',
-            entityId: id,
-            previousState: { status: existing.status },
-            newState: {
-              status: invoice.status,
-              disputeReason: invoice.disputeReason,
-            },
-            ...meta,
-          });
-
-          return invoice;
-        });
-
-        apiSuccess(res, { invoice: updated });
-        return;
-      }
-
-      if (existing.status !== PaymentLedgerStatus.DEPT_PAID_TO_MAHAIT) {
-        apiError(
-          res,
-          `Leg 2 disbursement requires Leg 1 receipt (DEPT_PAID_TO_MAHAIT). Current status: ${existing.status}`,
-          400
-        );
-        return;
-      }
-
-      if (!mahaitDisbursementRef) {
-        apiError(
-          res,
-          'UTR / disbursement reference (mahaitDisbursementRef) is required',
-          400
-        );
-        return;
-      }
-
-      const financials = calcInvoiceFinancials(existing.baseAmount.toString());
-      const disbursedAmount = mahaitDisbursedAmount
-        ? round2(mahaitDisbursedAmount).toFixed(2)
-        : financials.netPayableToCsp;
-      const disbursedAt = mahaitDisbursedAt
-        ? new Date(mahaitDisbursedAt)
-        : new Date();
-
-      const updated = await prisma.$transaction(async (tx) => {
-        const invoice = await tx.invoice.update({
-          where: { id },
-          data: {
-            gstAmount: financials.gstAmount,
-            grossAmount: financials.grossAmount,
-            itTdsAmount: financials.itTdsAmount,
-            gstTdsAmount: financials.gstTdsAmount,
-            netPayableToCsp: financials.netPayableToCsp,
-            status: PaymentLedgerStatus.MAHAIT_DISBURSED_TO_CSP,
-            mahaitDisbursementRef,
-            mahaitDisbursedAmount: disbursedAmount,
-            mahaitDisbursedAt: disbursedAt,
-          },
-        });
-
-        await recordAuditLog(tx, {
-          actorId: user.sub,
-          actorEmail: user.email,
-          actorRole: user.role,
-          action: 'INVOICE_LEG2_DISBURSED_TO_CSP',
-          entityType: 'Invoice',
-          entityId: id,
-          previousState: { status: existing.status },
-          newState: {
-            status: invoice.status,
-            itTdsAmount: financials.itTdsAmount,
-            gstTdsAmount: financials.gstTdsAmount,
-            netPayableToCsp: financials.netPayableToCsp,
-            mahaitDisbursementRef,
-            mahaitDisbursedAmount: disbursedAmount,
-            mahaitDisbursedAt: disbursedAt.toISOString(),
-          },
-          ...meta,
-        });
-
-        return invoice;
-      });
-
-      apiSuccess(res, { invoice: updated, tdsBreakdown: financials });
-    } catch {
-      apiError(res, 'Failed to record Leg 2 disbursement', 500);
-    }
+actionRoute(
+  'leg1-remittance',
+  [authority],
+  leg1RemittanceSchema,
+  (row, body) => {
+    const d = leg1RemittanceSchema.parse(body);
+    check(
+      row.status === 'APPROVED_FOR_PAYMENT' &&
+        !!row.adviceNo &&
+        !row.deptPaymentRef,
+      'A verified and approved payment advice is required.'
+    );
+    check(
+      !d.deptPaidAmount || row.grossAmount.eq(d.deptPaidAmount),
+      'Expected the approved gross amount.'
+    );
+    return {
+      status: 'DEPT_PAID_TO_MAHAIT',
+      deptPaymentRef: d.deptPaymentRef,
+      deptPaidAmount: row.grossAmount,
+      deptPaidAt: new Date(),
+    };
   }
 );
-
+actionRoute(
+  'leg2-disbursement',
+  [finance],
+  leg2DisbursementSchema,
+  (row, body) => {
+    const d = leg2DisbursementSchema.parse(body);
+    check(
+      row.status === 'DEPT_PAID_TO_MAHAIT' &&
+        row.adviceNo &&
+        row.deptPaymentRef &&
+        row.deptPaidAmount?.eq(row.grossAmount),
+      'Confirmed remittance and approved advice required.'
+    );
+    check(
+      d.action === 'DISBURSE' &&
+        d.mahaitDisbursementRef &&
+        d.mahaitDisbursementRef !== row.deptPaymentRef,
+      'Enter a distinct settlement reference.'
+    );
+    check(
+      !d.mahaitDisbursedAmount ||
+        row.netPayableToCsp.eq(d.mahaitDisbursedAmount),
+      'Expected approved net amount.'
+    );
+    return {
+      status: 'MAHAIT_DISBURSED_TO_CSP',
+      mahaitDisbursementRef: d.mahaitDisbursementRef,
+      mahaitDisbursedAmount: row.netPayableToCsp,
+      mahaitDisbursedAt: new Date(),
+    };
+  }
+);
 export default router;

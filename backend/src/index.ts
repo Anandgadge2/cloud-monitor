@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import operationsRouter from './routes/operations';
 import express, { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
 import cors, { CorsOptions } from 'cors';
@@ -79,6 +80,7 @@ app.use('/api', (_req, res, next) => {
   res.set('Cache-Control', 'private, no-store');
   next();
 });
+app.use('/api', operationsRouter);
 app.use('/api/dashboard', dashboardRouter);
 app.use('/api/health', healthRouter);
 app.use('/api/auth', authRouter);
@@ -106,7 +108,7 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     'code' in err &&
     (err as { code?: string }).code === 'LIMIT_FILE_SIZE'
   ) {
-    apiError(res, 'File size exceeds maximum allowed limit of 10MB', 400);
+    apiError(res, 'File size exceeds maximum allowed limit of 4MB', 400);
     return;
   }
   apiError(res, 'Internal server error', 500);

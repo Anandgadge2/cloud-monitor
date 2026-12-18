@@ -27,6 +27,10 @@ import type { ProjectRecord, RequisitionRecord } from "@/types/portal";
 import { useAppLocale } from "@/i18n/LocaleProvider";
 
 interface DashboardSummary {
+  budgetAlerts?: number;
+  expiryAlerts?: number;
+  overdue?: number;
+  disputes?: number;
   totalSanctionedBudget?: string;
   utilizedBudget?: string;
   activeRequisitions?: number;
@@ -54,9 +58,35 @@ export default function DashboardOverviewPage() {
   const projects = overview.data?.projects ?? [];
   const requisitions = overview.data?.requisitions ?? [];
   const loading = overview.isPending;
+  const mr = locale === "mr";
+  const alerts = [
+    [
+      summary.budgetAlerts,
+      mr ? "प्रकल्प बजेटचा ८०% वापर" : "projects at ≥80% committed budget",
+      "/dashboard/analytics",
+    ],
+    [
+      summary.expiryAlerts,
+      mr ? "कराराची मुदत संपत आहे" : "agreements expired or due within 30 days",
+      "/dashboard/onboarding?tab=csps",
+    ],
+    [
+      summary.overdue,
+      mr ? "३० दिवसांपेक्षा अधिक प्रलंबित" : "invoices outstanding over 30 days",
+      "/dashboard/payments",
+    ],
+    [
+      summary.disputes,
+      mr ? "विवादित चलने" : "disputed invoices",
+      "/dashboard/payments?status=DISPUTED",
+    ],
+  ] as const;
   const kpiCards = [
     {
-      href: "/dashboard/onboarding?tab=departments",
+      href:
+        user.role === "CSP_PROVIDER"
+          ? "/dashboard/operations"
+          : "/dashboard/onboarding?tab=departments",
       label: t("dashboard.totalSanctionedBudget"),
       value: formatINR(summary.totalSanctionedBudget),
       sub: `${t("dashboard.utilizedBudget")}: ${formatINR(summary.utilizedBudget)}`,
@@ -174,6 +204,21 @@ export default function DashboardOverviewPage() {
           );
         })}
       </div>
+      {alerts.some(([n]) => n) && (
+        <div className="flex flex-wrap gap-2">
+          {alerts.map(([count, label, href]) =>
+            count ? (
+              <Link
+                className="text-sm rounded-xl bg-orange-100 text-orange-950 p-3"
+                key={label}
+                href={href}
+              >
+                <b>{count}</b> {label} →
+              </Link>
+            ) : null,
+          )}
+        </div>
+      )}
       {/* Project Budget Utilization & Recent Requisitions */}
       <div className="grid lg:grid-cols-12 gap-6">
         <div className="lg:col-span-6 rounded-2xl bg-white border border-slate-200 p-5 shadow-xs">

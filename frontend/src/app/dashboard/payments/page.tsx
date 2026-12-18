@@ -23,7 +23,7 @@ import {
 } from "@/components/dashboard/queries";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { computeInvoicePreview, formatDate, formatINR } from "@/lib/utils";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, apiUrl, uploadEvidence } from "@/lib/api";
 import { useAppLocale } from "@/i18n/LocaleProvider";
 import type {
   InvoiceRecord,
@@ -35,6 +35,7 @@ type PayTab = "submit" | "ledger";
 const PAY_STATUSES: Array<"ALL" | PaymentLedgerStatus> = [
   "ALL",
   "INVOICE_SUBMITTED",
+  "DELIVERY_CONFIRMED",
   "MATCHED",
   "APPROVED_FOR_PAYMENT",
   "DEPT_PAID_TO_MAHAIT",
@@ -46,6 +47,8 @@ function getProgressPercent(status: PaymentLedgerStatus): number {
   switch (status) {
     case "INVOICE_SUBMITTED":
       return 20;
+    case "DELIVERY_CONFIRMED":
+      return 30;
     case "MATCHED":
       return 40;
     case "APPROVED_FOR_PAYMENT":
@@ -65,21 +68,17 @@ function PaymentsContent() {
   const { locale } = useAppLocale();
   const { user } = useDashboardUser();
 
-  const canSubmitInvoice =
-    user.role === "CSP_PROVIDER" || user.role === "MAHAIT_ADMIN";
-  const canVerifyMatch =
-    user.role === "MAHAIT_FINANCE" || user.role === "MAHAIT_ADMIN";
+  const demo = user.id.startsWith("demo-");
+  const previewAdmin = demo && user.role === "MAHAIT_ADMIN";
+  const canSubmitInvoice = user.role === "CSP_PROVIDER" || previewAdmin;
+  const canVerifyMatch = user.role === "MAHAIT_REVIEWER" || previewAdmin;
+  const canConfirm = user.role === "DEPT_NODAL_OFFICER" || previewAdmin;
   const canApproveDelivery =
-    user.role === "DEPT_APPROVING_AUTH" ||
-    user.role === "DEPT_NODAL_OFFICER" ||
-    user.role === "MAHAIT_FINANCE" ||
-    user.role === "MAHAIT_ADMIN";
-  const canRecordLeg1 =
-    user.role === "DEPT_APPROVING_AUTH" ||
-    user.role === "MAHAIT_FINANCE" ||
-    user.role === "MAHAIT_ADMIN";
-  const canDisburseLeg2 =
-    user.role === "MAHAIT_FINANCE" || user.role === "MAHAIT_ADMIN";
+    user.role === "DEPT_APPROVING_AUTH" || previewAdmin;
+  const canRecordLeg1 = canApproveDelivery;
+  const canDisburseLeg2 = user.role === "MAHAIT_FINANCE" || previewAdmin;
+  const mr = locale === "mr";
+  const [notes, setNotes] = useState<Record<string, string>>({});
 
   const statusParam = searchParams.get("status");
   const initialStatus: "ALL" | PaymentLedgerStatus =
@@ -195,7 +194,12 @@ function PaymentsContent() {
 
   const handleVerifyInvoice = async (
     id: string,
-    action: "MATCH_RATES" | "APPROVE_DELIVERY" | "DISPUTE",
+    action:
+      | "RESUBMIT"
+      | "CONFIRM_RECEIPT"
+      | "MATCH_RATES"
+      | "APPROVE_DELIVERY"
+      | "DISPUTE",
   ) => {
     setBusyKey(`${id}-${action}`);
     setFeedback(null);
@@ -203,7 +207,11 @@ function PaymentsContent() {
       const res = await apiFetch(`/api/invoices/${id}/verify`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action }),
+        body: JSON.stringify({
+          action,
+          disputeReason: notes[id],
+          invoiceDocUrl: notes[id],
+        }),
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
@@ -219,6 +227,35 @@ function PaymentsContent() {
     }
   };
 
+  function printVoucher(inv: InvoiceRecord) {
+    const w = window.open("", "_blank");
+    if (!w) return;
+    w.document.title = inv.adviceNo ?? inv.invoiceNo;
+    const paper = w.document.createElement("main");
+    paper.style.cssText =
+      "font:16px/2 system-ui;max-width:640px;margin:50px auto;white-space:pre-line;border-top:5px solid #b94700";
+    paper.textContent = [
+      "MahaIT Cloud · " +
+        (demo ? "SAMPLE · " : "") +
+        (inv.status === "MAHAIT_DISBURSED_TO_CSP"
+          ? "Settlement record"
+          : "Payment advice"),
+      inv.adviceNo,
+      inv.invoiceNo + " · " + inv.workOrder?.workOrderNo,
+      inv.cloudProvider?.name,
+      "Gross " + formatINR(inv.grossAmount),
+      "IT TDS " + formatINR(inv.itTdsAmount),
+      "GST TDS " + formatINR(inv.gstTdsAmount),
+      "Net " + formatINR(inv.netPayableToCsp),
+      inv.deptPaymentRef,
+      inv.mahaitDisbursementRef,
+      "Portal record only. Verify settlement independently.",
+    ]
+      .filter(Boolean)
+      .join("\n");
+    w.document.body.appendChild(paper);
+    w.print();
+  }
   const handleLeg1 = async (inv: InvoiceRecord) => {
     const ref = legRefMap[inv.id]?.trim();
     if (!ref) {
@@ -247,6 +284,7 @@ function PaymentsContent() {
         });
         return;
       }
+      setLegRefMap((prev) => ({ ...prev, [inv.id]: "" }));
       setFeedback({
         type: "success",
         text: `Leg 1 recorded for ${inv.invoiceNo}`,
@@ -689,10 +727,154 @@ function PaymentsContent() {
                         </div>
                       </div>
 
-                      {/* Role-Gated Payment Actions */}
+                      <div className="text-sm flex flex-wrap gap-3 items-center">
+                        {inv.invoiceDocUrl?.startsWith("/api/upload/") && (
+                          <a
+                            className="underline"
+                            target="_blank"
+                            rel="noreferrer"
+                            href={apiUrl(inv.invoiceDocUrl)}
+                          >
+                            {mr ? "चलन पहा" : "View invoice"}
+                          </a>
+                        )}
+                        {inv.usage && (
+                          <details>
+                            <summary>
+                              {mr ? "वापर" : "Usage"} ·{" "}
+                              {formatINR(inv.usage.amount)}
+                            </summary>
+                            {inv.usage.items.map((i) => (
+                              <p key={i.skuCode}>
+                                {i.skuCode} · {i.quantity} ·{" "}
+                                {formatINR(i.amount)}
+                              </p>
+                            ))}
+                          </details>
+                        )}
+                        {!demo &&
+                          !inv.usage &&
+                          inv.status !== "MAHAIT_DISBURSED_TO_CSP" && (
+                            <p className="text-amber-900">
+                              Legacy invoice · Provider must attach matching
+                              usage in Usage & support, then resubmit the
+                              original document for review.
+                            </p>
+                          )}
+                        {inv.deptPaymentRef && !inv.adviceNo && !demo && (
+                          <p className="text-amber-900">
+                            Remittance already recorded. Do not transfer again.
+                          </p>
+                        )}
+                        {inv.disputeReason && <p>{inv.disputeReason}</p>}
+                        {inv.adviceNo && inv.status !== "DISPUTED" && (
+                          <button
+                            className="underline"
+                            onClick={() => printVoucher(inv)}
+                          >
+                            {inv.adviceNo} ·{" "}
+                            {inv.status === "MAHAIT_DISBURSED_TO_CSP"
+                              ? mr
+                                ? "पावती"
+                                : "Receipt"
+                              : mr
+                                ? "देयक सूचना"
+                                : "Payment advice"}
+                          </button>
+                        )}
+                      </div>
+                      {((inv.status === "DISPUTED" && canSubmitInvoice) ||
+                        ((canApproveDelivery || canConfirm || canVerifyMatch) &&
+                          [
+                            "INVOICE_SUBMITTED",
+                            "DELIVERY_CONFIRMED",
+                            "MATCHED",
+                            "APPROVED_FOR_PAYMENT",
+                          ].includes(inv.status))) && (
+                        <details className="text-sm">
+                          <summary className="cursor-pointer">
+                            {inv.status === "DISPUTED"
+                              ? mr
+                                ? "दुरुस्त चलन"
+                                : "Resubmit corrected invoice"
+                              : mr
+                                ? "आक्षेप नोंदवा"
+                                : "Raise a dispute"}
+                          </summary>
+                          <div className="flex flex-wrap gap-2 py-2">
+                            {inv.status === "DISPUTED" && !demo ? (
+                              <input
+                                type="file"
+                                accept=".pdf,.jpg,.jpeg,.png"
+                                onChange={async (e) => {
+                                  const f = e.target.files?.[0];
+                                  if (!f) return;
+                                  setNotes((prev) => ({
+                                    ...prev,
+                                    [inv.id]: "",
+                                  }));
+                                  try {
+                                    const url = await uploadEvidence(f);
+                                    setNotes((prev) => ({
+                                      ...prev,
+                                      [inv.id]: url,
+                                    }));
+                                  } catch (error) {
+                                    setFeedback({
+                                      type: "error",
+                                      text: String(error),
+                                    });
+                                  }
+                                }}
+                              />
+                            ) : (
+                              <input
+                                className="border rounded-lg px-3 flex-1"
+                                placeholder={
+                                  mr ? "कारण" : "Reason or sample correction"
+                                }
+                                value={notes[inv.id] ?? ""}
+                                onChange={(e) =>
+                                  setNotes({
+                                    ...notes,
+                                    [inv.id]: e.target.value,
+                                  })
+                                }
+                              />
+                            )}
+                            <button
+                              className="pill orange"
+                              disabled={!!busyKey || !notes[inv.id]?.trim()}
+                              onClick={() =>
+                                handleVerifyInvoice(
+                                  inv.id,
+                                  inv.status === "DISPUTED"
+                                    ? "RESUBMIT"
+                                    : "DISPUTE",
+                                )
+                              }
+                            >
+                              {t("common.submit")}
+                            </button>
+                          </div>
+                        </details>
+                      )}
                       <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+                        {canConfirm && inv.status === "INVOICE_SUBMITTED" && (
+                          <button
+                            disabled={!!busyKey}
+                            className="pill orange"
+                            onClick={() =>
+                              handleVerifyInvoice(inv.id, "CONFIRM_RECEIPT")
+                            }
+                          >
+                            {mr
+                              ? "सेवा प्राप्त झाल्याची पुष्टी"
+                              : "Confirm service receipt"}
+                          </button>
+                        )}
                         {canVerifyMatch &&
-                          inv.status === "INVOICE_SUBMITTED" && (
+                          inv.status === "DELIVERY_CONFIRMED" && (
                             <button
                               type="button"
                               disabled={busyKey === `${inv.id}-MATCH_RATES`}
@@ -724,58 +906,59 @@ function PaymentsContent() {
                           </button>
                         )}
 
-                        {((canRecordLeg1 &&
-                          inv.status === "APPROVED_FOR_PAYMENT") ||
-                          (canDisburseLeg2 &&
-                            inv.status === "DEPT_PAID_TO_MAHAIT")) && (
-                          <>
-                            <input
-                              placeholder={
-                                inv.status === "APPROVED_FOR_PAYMENT"
-                                  ? t("payments.leg1Ref")
-                                  : t("payments.leg2Ref")
-                              }
-                              value={legRefMap[inv.id] || ""}
-                              onChange={(e) =>
-                                setLegRefMap((prev) => ({
-                                  ...prev,
-                                  [inv.id]: e.target.value,
-                                }))
-                              }
-                              className="flex-1 min-w-[210px] px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-mono"
-                            />
-                            {inv.status === "APPROVED_FOR_PAYMENT" &&
-                              canRecordLeg1 && (
-                                <button
-                                  type="button"
-                                  disabled={busyKey === `${inv.id}-LEG1`}
-                                  onClick={() => handleLeg1(inv)}
-                                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-600 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
-                                >
-                                  {busyKey === `${inv.id}-LEG1` && (
-                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                  )}
-                                  {t("payments.recordLeg1")}
-                                  <ArrowRight className="w-3.5 h-3.5" />
-                                </button>
-                              )}
-                            {inv.status === "DEPT_PAID_TO_MAHAIT" &&
-                              canDisburseLeg2 && (
-                                <button
-                                  type="button"
-                                  disabled={busyKey === `${inv.id}-LEG2`}
-                                  onClick={() => handleLeg2(inv)}
-                                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
-                                >
-                                  {busyKey === `${inv.id}-LEG2` && (
-                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                  )}
-                                  {t("payments.recordLeg2")}
-                                  <ArrowRight className="w-3.5 h-3.5" />
-                                </button>
-                              )}
-                          </>
-                        )}
+                        {(demo || !!inv.adviceNo) &&
+                          ((canRecordLeg1 &&
+                            inv.status === "APPROVED_FOR_PAYMENT") ||
+                            (canDisburseLeg2 &&
+                              inv.status === "DEPT_PAID_TO_MAHAIT")) && (
+                            <>
+                              <input
+                                placeholder={
+                                  inv.status === "APPROVED_FOR_PAYMENT"
+                                    ? t("payments.leg1Ref")
+                                    : t("payments.leg2Ref")
+                                }
+                                value={legRefMap[inv.id] || ""}
+                                onChange={(e) =>
+                                  setLegRefMap((prev) => ({
+                                    ...prev,
+                                    [inv.id]: e.target.value,
+                                  }))
+                                }
+                                className="flex-1 min-w-[210px] px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-mono"
+                              />
+                              {inv.status === "APPROVED_FOR_PAYMENT" &&
+                                canRecordLeg1 && (
+                                  <button
+                                    type="button"
+                                    disabled={busyKey === `${inv.id}-LEG1`}
+                                    onClick={() => handleLeg1(inv)}
+                                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-600 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                                  >
+                                    {busyKey === `${inv.id}-LEG1` && (
+                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                    )}
+                                    {t("payments.recordLeg1")}
+                                    <ArrowRight className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              {inv.status === "DEPT_PAID_TO_MAHAIT" &&
+                                canDisburseLeg2 && (
+                                  <button
+                                    type="button"
+                                    disabled={busyKey === `${inv.id}-LEG2`}
+                                    onClick={() => handleLeg2(inv)}
+                                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                                  >
+                                    {busyKey === `${inv.id}-LEG2` && (
+                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                    )}
+                                    {t("payments.recordLeg2")}
+                                    <ArrowRight className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                            </>
+                          )}
                       </div>
                     </div>
                   );

@@ -26,27 +26,54 @@ router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
     if (req.query.view === 'options') {
       const workOrders = await prisma.workOrder.findMany({
         where,
-        select: { id: true, workOrderNo: true, totalContractValue: true },
+        select: {
+          id: true,
+          workOrderNo: true,
+          totalContractValue: true,
+          validFrom: true,
+          validTo: true,
+          requisition: { select: { lineItems: true } },
+        },
         orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }],
       });
       apiSuccess(res, { workOrders });
       return;
     }
-    const {match, window, result} = listWindow(req);
-    if (match) where.OR = [{workOrderNo: match}, {requisition: {requisitionNo: match}}, {cloudProvider: {name: match}}];
-    if(req.query.view==='list' && window.take){
-      const rows=await prisma.workOrder.findMany({
-        where,...window,orderBy:[{issuedAt:'desc'},{id:'desc'}],
-        select:{id:true,cloudProvider:{select:{name:true}},workOrderNo:true,totalContractValue:true,validFrom:true,validTo:true,requisition:{select:{requisitionNo:true}}},
+    const { match, window, result } = listWindow(req);
+    if (match)
+      where.OR = [
+        { workOrderNo: match },
+        { requisition: { requisitionNo: match } },
+        { cloudProvider: { name: match } },
+      ];
+    if (req.query.view === 'list' && window.take) {
+      const rows = await prisma.workOrder.findMany({
+        where,
+        ...window,
+        orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }],
+        select: {
+          id: true,
+          cloudProvider: { select: { name: true } },
+          workOrderNo: true,
+          totalContractValue: true,
+          validFrom: true,
+          validTo: true,
+          requisition: { select: { requisitionNo: true } },
+        },
       });
-      apiSuccess(res,result('workOrders',rows));
+      apiSuccess(res, result('workOrders', rows));
       return;
     }
     const workOrders = await prisma.workOrder.findMany({
       where,
       include: {
         cloudProvider: {
-          select: { id: true, code: true, name: true, meityEmpanelmentNo: true },
+          select: {
+            id: true,
+            code: true,
+            name: true,
+            meityEmpanelmentNo: true,
+          },
         },
         requisition: {
           select: {

@@ -1,3 +1,6 @@
+import { hashPassword } from '../lib/auth';
+import { serial, endpoint, audit, check } from '../lib/workflow';
+import { listWindow } from '../lib/pagination';
 import { Router } from 'express';
 import { Role } from '@prisma/client';
 import { z } from 'zod';
@@ -11,7 +14,12 @@ const router = Router();
 
 const updateMeSchema = z
   .object({
-    name: z.string().trim().min(2, 'Name must be at least 2 characters').max(120).optional(),
+    name: z
+      .string()
+      .trim()
+      .min(2, 'Name must be at least 2 characters')
+      .max(120)
+      .optional(),
     phone: z.string().trim().max(30).nullable().optional(),
     designation: z.string().trim().max(150).nullable().optional(),
   })
@@ -29,7 +37,10 @@ router.get(
   requireRole([Role.MAHAIT_ADMIN, Role.AUDITOR]),
   async (_req, res) => {
     try {
+      const { match, window, result } = listWindow(_req);
       const users = await prisma.user.findMany({
+        ...window,
+        where: match ? { OR: [{ name: match }, { email: match }] } : {},
         select: {
           id: true,
           email: true,
@@ -47,7 +58,7 @@ router.get(
         orderBy: { createdAt: 'desc' },
       });
 
-      apiSuccess(res, { users });
+      apiSuccess(res, result('users', users));
     } catch {
       apiError(res, 'Failed to fetch users', 500);
     }
@@ -59,7 +70,12 @@ router.patch('/me', requireAuth, async (req, res) => {
     const sessionUser = req.user!;
     const parsed = updateMeSchema.safeParse(req.body);
     if (!parsed.success) {
-      apiError(res, 'Invalid profile update payload', 400, formatZodError(parsed.error));
+      apiError(
+        res,
+        'Invalid profile update payload',
+        400,
+        formatZodError(parsed.error)
+      );
       return;
     }
 
@@ -153,4 +169,66 @@ router.patch('/me', requireAuth, async (req, res) => {
   }
 });
 
+const account = z.object({
+  name: z.string().trim().min(2).max(120),
+  email: z.string().email().toLowerCase(),
+  role: z.nativeEnum(Role),
+  departmentId: z.string().nullable(),
+  cloudProviderId: z.string().nullable(),
+  isActive: z.boolean(),
+  password: z.string().min(14).max(64).optional(),
+});
+const manage = endpoint(async (req, res) => {
+  const d = account.parse(req.body),
+    id = req.params.id ? String(req.params.id) : undefined;
+  check(id !== req.user!.sub, 'Another administrator must change your access.');
+  check(
+    d.role.startsWith('DEPT_') === !!d.departmentId &&
+      (d.role === 'CSP_PROVIDER') === !!d.cloudProviderId,
+    'Assign exactly the organisation required for this role.'
+  );
+  check(id || d.password, 'Password required.');
+  const { password, ...fields } = d;
+  const data = {
+    ...fields,
+    ...(password ? { passwordHash: await hashPassword(password) } : {}),
+  };
+  const user = await serial(async (tx) => {
+    const select = {
+      id: true,
+      email: true,
+      name: true,
+      role: true,
+      isActive: true,
+      departmentId: true,
+      cloudProviderId: true,
+    };
+    const previous = id
+      ? await tx.user.findUnique({ where: { id }, select })
+      : undefined;
+    const current = id
+      ? await tx.user.update({
+          where: { id },
+          select,
+          data: { ...data, sessionVersion: { increment: 1 } },
+        })
+      : await tx.user.create({
+          select,
+          data: { ...data, passwordHash: data.passwordHash! },
+        });
+    await audit(
+      tx,
+      req,
+      id ? 'ACCESS_UPDATED' : 'USER_CREATED',
+      'User',
+      current.id,
+      current,
+      previous ?? undefined
+    );
+    return current;
+  });
+  apiSuccess(res, { user });
+});
+router.post('/', requireAuth, requireRole([Role.MAHAIT_ADMIN]), manage);
+router.patch('/:id', requireAuth, requireRole([Role.MAHAIT_ADMIN]), manage);
 export default router;

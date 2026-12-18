@@ -1,5 +1,6 @@
 "use client";
 
+import { currentDemo, demoAccounts } from "@/lib/demo";
 import React, { createContext, useContext, useEffect, useState } from "react";
 import Link from "next/link";
 import {
@@ -10,6 +11,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  Users,
+  Database,
   BarChart3,
   Building2,
   CreditCard,
@@ -73,14 +76,7 @@ const NAV_ITEMS: NavItem[] = [
     href: "/dashboard/onboarding",
     labelKey: "onboarding",
     icon: Building2,
-    roles: [
-      "DEPT_NODAL_OFFICER",
-      "DEPT_APPROVING_AUTH",
-      "CSP_PROVIDER",
-      "MAHAIT_ADMIN",
-      "MAHAIT_REVIEWER",
-      "AUDITOR",
-    ],
+    roles: ALL_ROLES,
   },
   {
     href: "/dashboard/requisitions",
@@ -97,29 +93,34 @@ const NAV_ITEMS: NavItem[] = [
     ],
   },
   {
+    href: "/dashboard/operations",
+    labelKey: "operations",
+    icon: Database,
+    roles: ALL_ROLES,
+  },
+  {
     href: "/dashboard/payments",
     labelKey: "payments",
     icon: CreditCard,
-    roles: [
-      "DEPT_NODAL_OFFICER",
-      "DEPT_APPROVING_AUTH",
-      "CSP_PROVIDER",
-      "MAHAIT_FINANCE",
-      "MAHAIT_ADMIN",
-      "AUDITOR",
-    ],
+    roles: ALL_ROLES,
   },
   {
     href: "/dashboard/audit",
     labelKey: "audit",
     icon: ShieldAlert,
-    roles: ["MAHAIT_ADMIN", "MAHAIT_FINANCE", "AUDITOR", "DEPT_APPROVING_AUTH"],
+    roles: ["MAHAIT_ADMIN", "MAHAIT_FINANCE", "AUDITOR", "MAHAIT_REVIEWER"],
   },
   {
     href: "/dashboard/analytics",
     labelKey: "analytics",
     icon: BarChart3,
     roles: ALL_ROLES,
+  },
+  {
+    href: "/dashboard/users",
+    labelKey: "users",
+    icon: Users,
+    roles: ["MAHAIT_ADMIN"],
   },
   {
     href: "/dashboard/profile",
@@ -307,6 +308,27 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
           {user.id.startsWith("demo-") && (
             <div className="bg-orange-100 text-orange-950 py-1 px-4 text-center text-sm">
+              <select
+                aria-label="Demo role"
+                className="max-w-full p-1 font-semibold"
+                value={user.role}
+                onChange={(e) => {
+                  const next = currentDemo()?.switchRole(
+                    e.target.value as Role,
+                  );
+                  if (next) {
+                    setMobileOpen(false);
+                    setUser(next);
+                    router.replace("/dashboard");
+                  }
+                }}
+              >
+                {Object.keys(demoAccounts).map((role) => (
+                  <option key={role} value={role}>
+                    {t("roles." + role)}
+                  </option>
+                ))}
+              </select>{" "}
               {t("dashboard.demoNotice")}
             </div>
           )}
@@ -332,7 +354,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
               onMouseEnter={() => setHovered(true)}
               onMouseLeave={() => setHovered(false)}
-              className="hidden lg:flex flex-col justify-between shrink-0 h-full bg-white/75 backdrop-blur-2xl border-r border-white/60 shadow-[4px_0_24px_rgba(4,57,89,0.06)] py-4 px-3 overflow-hidden select-none z-20"
+              className="hidden lg:flex flex-col justify-between shrink-0 h-full bg-white/75 backdrop-blur-2xl border-r border-white/60 shadow-[4px_0_24px_rgba(4,57,89,0.06)] py-4 px-3 overflow-y-auto select-none z-20"
             >
               <div className="space-y-4">
                 {/* Pin Toggle Row */}
@@ -490,9 +512,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                           )}
                         >
                           <Icon className="w-4 h-4 shrink-0" />
-                          <span>
-                            {t(`nav.${item.labelKey}`)}
-                          </span>
+                          <span>{t(`nav.${item.labelKey}`)}</span>
                         </Link>
                       );
                     })}
@@ -508,7 +528,11 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             </AnimatePresence>
 
             {/* Independent Scrollable Main Content (NO Footer After Login) */}
-            <main key={pathname} inert={mobileOpen} className="flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 lg:p-8">
+            <main
+              key={pathname}
+              inert={mobileOpen}
+              className="flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 lg:p-8"
+            >
               <div className="max-w-7xl mx-auto w-full">
                 <div key={pathname}>
                   {allowed ? (

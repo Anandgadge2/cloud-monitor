@@ -16,7 +16,8 @@ export async function requireAuth(
   res: Response,
   next: NextFunction
 ): Promise<void> {
-  const user = await getSessionUser(req);
+  const user = await getSessionUser(req).catch(next);
+  if (user === undefined) return;
   if (!user) {
     apiError(res, 'Authentication required', 401);
     return;
@@ -35,10 +36,13 @@ export function requireRole(allowedRoles: Role[]): RequestHandler {
     req.user = user;
 
     // A missing tenant must never turn a scoped list into an unfiltered read.
-    const department = user.role === Role.DEPT_NODAL_OFFICER ||
+    const department =
+      user.role === Role.DEPT_NODAL_OFFICER ||
       user.role === Role.DEPT_APPROVING_AUTH;
-    if ((department && !user.departmentId) ||
-        (user.role === Role.CSP_PROVIDER && !user.cloudProviderId)) {
+    if (
+      (department && !user.departmentId) ||
+      (user.role === Role.CSP_PROVIDER && !user.cloudProviderId)
+    ) {
       apiError(res, 'Missing organisation assignment', 403);
       return;
     }

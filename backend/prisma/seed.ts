@@ -13,7 +13,11 @@ const prisma = new PrismaClient();
 async function main() {
   console.log('Seeding MahaIT Cloud Portal database...');
 
-  const passwordHash = await bcrypt.hash('Password@123', 10);
+  const url=new URL(process.env.DATABASE_URL!);
+  if (!['localhost','127.0.0.1'].includes(url.hostname) || process.env.NODE_ENV==='production')throw Error('Pilot fixtures require local PostgreSQL');
+  const credentials=JSON.parse(process.env.PILOT_PASSWORDS||'{}');
+  const passwords=Object.values(Role).map(role=>credentials[role]);
+  if(passwords.some(p=>typeof p!=='string'||p.length<14)||new Set(passwords).size!==passwords.length) throw Error('PILOT_PASSWORDS must provide distinct 14+ character passwords for every role');
 
   // 1. Sample Department
   const department = await prisma.department.upsert({
@@ -195,10 +199,10 @@ async function main() {
   for (const u of demoUsers) {
     const user = await prisma.user.upsert({
       where: { email: u.email },
-      update: { passwordHash, isActive: true },
+      update: {},
       create: {
         email: u.email,
-        passwordHash,
+        passwordHash:await bcrypt.hash(credentials[u.role],12),
         name: u.name,
         designation: u.designation,
         phone: u.phone,

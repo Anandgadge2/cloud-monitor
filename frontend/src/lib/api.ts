@@ -149,3 +149,15 @@ export async function apiFetch(
     if (pending.get(input) === promise) pending.delete(input);
   }
 }
+
+export async function uploadEvidence(file: File) {
+  const form = new FormData();
+  form.append("file", file);
+  const response = await apiFetch("/api/upload", {
+    method: "POST",
+    body: form,
+  });
+  const json = await response.json();
+  if (!response.ok || !json.success) throw Error(json.error || "Upload failed");
+  return String(json.data.url);
+}

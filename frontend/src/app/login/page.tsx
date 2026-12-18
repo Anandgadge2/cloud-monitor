@@ -24,6 +24,7 @@ export default function LoginPage() {
   const t = useTranslations();
   const router = useRouter();
   const interacting = React.useRef(false);
+  const [otp, setOtp] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [demoEmail, setDemoEmail] = useState("");
@@ -75,7 +76,7 @@ export default function LoginPage() {
       const res = await apiFetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim(), password }),
+        body: JSON.stringify({ email: email.trim(), password, otp }),
       });
 
       let json: {
@@ -205,6 +206,25 @@ export default function LoginPage() {
               {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
             </button>
           </div>
+          {!demoEmail && (
+            <>
+              <label htmlFor="otp">
+                {c(
+                  "Authenticator code (if enrolled)",
+                  "प्रमाणीकरण कोड (नोंदणी असल्यास)",
+                )}
+              </label>
+              <input
+                type="text"
+                id="otp"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                value={otp}
+                onChange={(e) => setOtp(e.target.value)}
+              />
+            </>
+          )}
           <button
             disabled={loading}
             className="pill orange disabled:opacity-60"

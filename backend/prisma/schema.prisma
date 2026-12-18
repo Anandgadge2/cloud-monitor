@@ -32,12 +32,14 @@ enum RequisitionStatus {
   SUBMITTED_TO_APPROVING_AUTH
   DEPT_APPROVED
   MAHAIT_SCRUTINY
+  TECH_APPROVED
   FINANCE_SANCTIONED
   WORK_ORDER_ISSUED
   REJECTED
 }
 
 enum PaymentLedgerStatus {
+  DELIVERY_CONFIRMED
   INVOICE_SUBMITTED
   MATCHED
   APPROVED_FOR_PAYMENT
@@ -49,6 +51,7 @@ enum PaymentLedgerStatus {
 model User {
   id              String         @id @default(cuid())
   email           String         @unique
+  sessionVersion  Int            @default(0)
   passwordHash    String
   name            String
   designation     String?
@@ -96,6 +99,10 @@ model Project {
   name             String
   nameMr           String?
   description      String?
+  budgetHead       String?
+  ddoCode          String?
+  validUntil       DateTime?
+  legacyAccount    String?
   departmentId     String
   department       Department       @relation(fields: [departmentId], references: [id], onDelete: Cascade)
   sanctionedBudget Decimal          @db.Decimal(14, 2)
@@ -112,24 +119,30 @@ model Project {
 }
 
 model CloudProvider {
-  id                 String           @id @default(cuid())
-  code               String           @unique
-  name               String
-  meityEmpanelmentNo String           @unique
-  gstin              String?
-  pan                String?
-  contactEmail       String
-  contactPhone       String?
-  meityCertUrl       String?
-  kycDocUrl          String?
-  status             OnboardingStatus @default(PENDING)
-  users              User[]
-  rateCardItems      RateCardItem[]
-  requisitions       Requisition[]
-  workOrders         WorkOrder[]
-  invoices           Invoice[]
-  createdAt          DateTime         @default(now())
-  updatedAt          DateTime         @updatedAt
+  id                   String           @id @default(cuid())
+  code                 String           @unique
+  name                 String
+  meityEmpanelmentNo   String           @unique
+  gstin                String?
+  pan                  String?
+  contactEmail         String
+  contactPhone         String?
+  platform             String?
+  bankEvidence         String?
+  agreement            String?
+  agreementExpiry      DateTime?
+  securityCertificate  String?
+  residencyDeclaration String?
+  meityCertUrl         String?
+  kycDocUrl            String?
+  status               OnboardingStatus @default(PENDING)
+  users                User[]
+  rateCardItems        RateCardItem[]
+  requisitions         Requisition[]
+  workOrders           WorkOrder[]
+  invoices             Invoice[]
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
 
   @@index([status])
 }
@@ -178,6 +191,7 @@ model Requisition {
   deptApprovedBy       String?
   deptApprovedAt       DateTime?
   scrutinyRemarks      String?
+  reviewerId           String?
   scrutinizedAt        DateTime?
   sanctionedAmount     Decimal?          @db.Decimal(14, 2)
   sanctionedAt         DateTime?
@@ -206,6 +220,8 @@ model WorkOrder {
   totalContractValue Decimal       @db.Decimal(14, 2)
   validFrom          DateTime
   validTo            DateTime
+  usage              Usage[]
+  tickets            Ticket[]
   workOrderPdfUrl    String?
   issuedById         String?
   issuedAt           DateTime      @default(now())
@@ -219,31 +235,34 @@ model WorkOrder {
 }
 
 model Invoice {
-  id                     String              @id @default(cuid())
-  invoiceNo              String              @unique
-  workOrderId            String
-  workOrder              WorkOrder           @relation(fields: [workOrderId], references: [id], onDelete: Restrict)
-  cloudProviderId        String
-  cloudProvider          CloudProvider       @relation(fields: [cloudProviderId], references: [id], onDelete: Restrict)
-  billingPeriodStart     DateTime
-  billingPeriodEnd       DateTime
-  baseAmount             Decimal             @db.Decimal(14, 2)
-  gstAmount              Decimal             @db.Decimal(14, 2)
-  grossAmount            Decimal             @db.Decimal(14, 2)
-  itTdsAmount            Decimal             @db.Decimal(14, 2)
-  gstTdsAmount           Decimal             @db.Decimal(14, 2)
-  netPayableToCsp        Decimal             @db.Decimal(14, 2)
-  invoiceDocUrl          String?
-  status                 PaymentLedgerStatus @default(INVOICE_SUBMITTED)
-  deptPaymentRef         String?
-  deptPaidAmount         Decimal?            @db.Decimal(14, 2)
-  deptPaidAt             DateTime?
-  mahaitDisbursementRef  String?
-  mahaitDisbursedAmount  Decimal?            @db.Decimal(14, 2)
-  mahaitDisbursedAt      DateTime?
-  disputeReason          String?
-  createdAt              DateTime            @default(now())
-  updatedAt              DateTime            @updatedAt
+  id                    String              @id @default(cuid())
+  usageId               String?             @unique
+  usage                 Usage?              @relation(fields: [usageId], references: [id])
+  adviceNo              String?             @unique
+  invoiceNo             String              @unique
+  workOrderId           String
+  workOrder             WorkOrder           @relation(fields: [workOrderId], references: [id], onDelete: Restrict)
+  cloudProviderId       String
+  cloudProvider         CloudProvider       @relation(fields: [cloudProviderId], references: [id], onDelete: Restrict)
+  billingPeriodStart    DateTime
+  billingPeriodEnd      DateTime
+  baseAmount            Decimal             @db.Decimal(14, 2)
+  gstAmount             Decimal             @db.Decimal(14, 2)
+  grossAmount           Decimal             @db.Decimal(14, 2)
+  itTdsAmount           Decimal             @db.Decimal(14, 2)
+  gstTdsAmount          Decimal             @db.Decimal(14, 2)
+  netPayableToCsp       Decimal             @db.Decimal(14, 2)
+  invoiceDocUrl         String?
+  status                PaymentLedgerStatus @default(INVOICE_SUBMITTED)
+  deptPaymentRef        String?
+  deptPaidAmount        Decimal?            @db.Decimal(14, 2)
+  deptPaidAt            DateTime?
+  mahaitDisbursementRef String?
+  mahaitDisbursedAmount Decimal?            @db.Decimal(14, 2)
+  mahaitDisbursedAt     DateTime?
+  disputeReason         String?
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
 
   @@index([workOrderId])
   @@index([cloudProviderId])
@@ -271,4 +290,32 @@ model AuditLog {
   @@index([actorId])
   @@index([createdAt])
   @@index([createdAt, id])
+}
+
+model Usage {
+  id          String    @id @default(cuid())
+  workOrderId String
+  workOrder   WorkOrder @relation(fields: [workOrderId], references: [id])
+  start       DateTime
+  end         DateTime
+  items       Json
+  amount      Decimal   @db.Decimal(14, 2)
+  createdAt   DateTime  @default(now())
+  invoice     Invoice?
+
+  @@unique([workOrderId, start])
+  @@index([createdAt, id])
+}
+
+model Ticket {
+  id          String    @id @default(cuid())
+  workOrderId String
+  workOrder   WorkOrder @relation(fields: [workOrderId], references: [id])
+  subject     String
+  description String
+  resolution  String?
+  createdAt   DateTime  @default(now())
+  resolvedAt  DateTime?
+
+  @@index([workOrderId, createdAt])
 }

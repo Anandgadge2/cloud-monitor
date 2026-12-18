@@ -3,7 +3,7 @@
 **Client:** Maharashtra Information Technology Corporation (MahaIT), Government of Maharashtra  
 **Vendor:** PugArch Technology Private Limited  
 
-A centralized, CERT-In & GIGW-aligned cloud governance, requisition, Work Order, and Two-Leg Payment Traceability portal built as a separated **Express + Prisma** backend and **Next.js 15** frontend monorepo.
+A pilot cloud governance, requisition, Work Order, and Two-Leg Payment Traceability portal built as a separated **Express + Prisma** backend and **Next.js 15** frontend monorepo.
 
 ---
 
@@ -50,14 +50,9 @@ cd backend && npm install
 cd ../frontend && npm install
 ```
 
-### 3. Database Setup & Seed
-```bash
-npm run prisma:generate
-# Push schema to Neon PostgreSQL (from backend/)
-cd backend && npx prisma db push
-# Seed 7 demo role accounts + sample department, project, CSP, Work Order & invoice
-npm run prisma:seed
-```
+### 3. Database setup
+
+Follow [the Phase 1 deployment and testing guide](PILOT.md) before starting either service. Existing installations and empty databases have different initialization steps.
 
 ### 4. Run Development Servers
 Start both the Express API (`http://localhost:5000`) and Next.js frontend (`http://localhost:3000`):
@@ -68,7 +63,7 @@ npm run dev:frontend
 
 ---
 
-## Demo Accounts (Seeded Password: `Password@123`)
+## Browser demo accounts (sample password `111111` only)
 
 | Role | Email |
 |---|---|

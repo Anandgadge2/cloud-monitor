@@ -83,7 +83,7 @@ function createSample(role: Role) {
     status: "APPROVED",
     createdAt,
   };
-  const user: AuthUser = {
+  let user: AuthUser = {
     id: "demo-" + role,
     name: "Demo User",
     email: demoAccounts[role],
@@ -128,7 +128,7 @@ function createSample(role: Role) {
     [
       "SUBMITTED_TO_APPROVING_AUTH",
       "DEPT_APPROVED",
-      "FINANCE_SANCTIONED",
+      "TECH_APPROVED",
       "WORK_ORDER_ISSUED",
     ] as const
   ).map((status, i) => ({
@@ -192,6 +192,15 @@ function createSample(role: Role) {
       createdAt,
     },
   ];
+  const tickets: Record<string, unknown>[] = [];
+  const usage: Record<string, unknown>[] = [];
+  const users = Object.entries(demoAccounts).map(([role, email]) => ({
+    id: email,
+    name: "Demo User",
+    email,
+    role,
+    isActive: true,
+  }));
   function respond(input: string, init: RequestInit) {
     const { pathname, searchParams: params } = new URL(
       input,
@@ -216,7 +225,33 @@ function createSample(role: Role) {
           designation: body.designation,
           phone: body.phone,
         });
-      else if (resource === "requisitions" && !id) {
+      else if (resource === "tickets" || resource === "usage") {
+        const rows = resource === "tickets" ? tickets : usage;
+        if (id) {
+          const item = rows.find((x) => x.id === id);
+          if (!item) return unavailable();
+          Object.assign(item, body);
+        } else {
+          const workOrder = workOrders.find((o) => o.id === body.workOrderId);
+          if (!workOrder) return unavailable();
+          const items = body.items?.map(
+            (x: { skuCode: string; quantity: string }) => ({
+              ...x,
+              amount: String(Number(x.quantity) * Number(rate.unitRate)),
+            }),
+          );
+          rows.unshift({
+            ...body,
+            workOrder,
+            items,
+            amount: items?.reduce(
+              (v: number, i: { amount: string }) => v + Number(i.amount),
+              0,
+            ),
+            id: newId,
+          });
+        }
+      } else if (resource === "requisitions" && !id) {
         const monthly = body.lineItems.reduce(
           (sum: number, item: { quantity: number; unitRate: string }) =>
             sum + item.quantity * Number(item.unitRate),
@@ -248,7 +283,7 @@ function createSample(role: Role) {
             DEPT_APPROVE: "DEPT_APPROVED",
             REJECT: "REJECTED",
             REJECTED: "REJECTED",
-            TECH_APPROVED: "FINANCE_SANCTIONED",
+            TECH_APPROVED: "TECH_APPROVED",
             TECH_CLARIFICATION: "MAHAIT_SCRUTINY",
           };
           const next = states[body.action ?? body.decision];
@@ -271,6 +306,8 @@ function createSample(role: Role) {
         const invoice = invoices.find((i) => i.id === id);
         if (!invoice) return unavailable();
         const states: Record<string, InvoiceRecord["status"]> = {
+          CONFIRM_RECEIPT: "DELIVERY_CONFIRMED",
+          RESUBMIT: "INVOICE_SUBMITTED",
           MATCH_RATES: "MATCHED",
           APPROVE_DELIVERY: "APPROVED_FOR_PAYMENT",
           DISPUTE: "DISPUTED",
@@ -279,7 +316,14 @@ function createSample(role: Role) {
         };
         const status = states[body.action ?? step];
         if (!status) return unavailable();
-        Object.assign(invoice, body, { status });
+        Object.assign(
+          invoice,
+          body,
+          { status },
+          status === "APPROVED_FOR_PAYMENT"
+            ? { adviceNo: "ADV-" + invoice.invoiceNo }
+            : {},
+        );
       } else if (step === "verify") {
         const entry = [...departments, ...projects, ...providers].find(
           (v) => v.id === id,
@@ -323,7 +367,7 @@ function createSample(role: Role) {
     );
     if (pathname === "/api/dashboard/summary") {
       const first = pendingInvoices.filter(
-        (i) => i.status !== "DEPT_PAID_TO_MAHAIT" && i.status !== "DISPUTED",
+        (i) => i.status === "APPROVED_FOR_PAYMENT",
       );
       const second = pendingInvoices.filter(
         (i) => i.status === "DEPT_PAID_TO_MAHAIT",
@@ -387,7 +431,33 @@ function createSample(role: Role) {
       return ok({
         rateCards: params.has("approvedOnly") && !rate.isApproved ? [] : [rate],
       });
+    if (pathname === "/api/analytics")
+      return ok({
+        rows: [
+          {
+            project: project.name,
+            code: project.code,
+            provider: cloudProvider.name,
+            department: department.name,
+            committed: workOrders.reduce(
+              (v, o) => v + Number(o.totalContractValue),
+              0,
+            ),
+            used: usage.reduce((v, o) => v + Number(o.amount), 0),
+            billed: invoices.reduce((v, i) => v + Number(i.grossAmount), 0),
+            paid: invoices.reduce(
+              (v, i) => v + Number(i.mahaitDisbursedAmount ?? 0),
+              0,
+            ),
+            pending: pendingInvoices.length,
+            idle: usage.filter((r) => !r.amount).length,
+          },
+        ],
+      });
     const lists = {
+      usage,
+      tickets,
+      users,
       departments,
       projects,
       providers,
@@ -424,5 +494,16 @@ function createSample(role: Role) {
       },
     });
   }
-  return { user, respond };
+  return {
+    get user() {
+      return user;
+    },
+    respond,
+    switchRole(next: Role) {
+      role = next;
+      user = { ...createSample(next).user };
+      sessionStorage.setItem(storageKey, next);
+      return user;
+    },
+  };
 }

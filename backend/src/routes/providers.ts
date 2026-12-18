@@ -1,3 +1,5 @@
+import { endpoint, check } from '../lib/workflow';
+import { ownsFiles } from '../lib/workflow';
 import { listWindow } from '../lib/pagination';
 import { Router } from 'express';
 import multer from 'multer';
@@ -67,6 +69,22 @@ router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
           code: true,
           name: true,
           status: true,
+          platform: true,
+          agreementExpiry: true,
+          ...((user.role === Role.MAHAIT_REVIEWER ||
+            user.role === Role.MAHAIT_ADMIN) &&
+          req.query.view !== 'options'
+            ? {
+                bankEvidence: true,
+                agreement: true,
+                securityCertificate: true,
+                residencyDeclaration: true,
+                meityCertUrl: true,
+                kycDocUrl: true,
+                pan: true,
+                gstin: true,
+              }
+            : {}),
           meityEmpanelmentNo: true,
           contactEmail: true,
         },
@@ -79,7 +97,13 @@ router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
 
     const providers = await prisma.cloudProvider.findMany({
       where,
-      include: {
+      select: {
+        id: true,
+        name: true,
+        code: true,
+        status: true,
+        meityEmpanelmentNo: true,
+        contactEmail: true,
         _count: {
           select: {
             rateCardItems: true,
@@ -106,7 +130,12 @@ router.post(
       const user = req.user!;
       const parsed = createProviderSchema.safeParse(req.body);
       if (!parsed.success) {
-        apiError(res, 'Invalid provider payload', 400, formatZodError(parsed.error));
+        apiError(
+          res,
+          'Invalid provider payload',
+          400,
+          formatZodError(parsed.error)
+        );
         return;
       }
 
@@ -163,7 +192,11 @@ router.post(
         'code' in err &&
         (err as { code?: string }).code === 'P2002'
       ) {
-        apiError(res, 'Provider code or MeitY empanelment number already exists', 409);
+        apiError(
+          res,
+          'Provider code or MeitY empanelment number already exists',
+          409
+        );
         return;
       }
       apiError(res, 'Failed to create cloud provider', 500);
@@ -192,6 +225,34 @@ router.post(
       const data = parsed.data;
       const meta = getRequestMetadata(req);
 
+      if (
+        !data.pan ||
+        !data.gstin ||
+        !data.meityCertUrl ||
+        !(await ownsFiles(user.sub, [
+          data.meityCertUrl,
+          data.kycDocUrl,
+          data.agreement,
+          data.securityCertificate,
+          data.bankEvidence,
+          data.residencyDeclaration,
+        ]))
+      ) {
+        apiError(
+          res,
+          'PAN, GSTIN and six separate uploaded documents required',
+          400
+        );
+        return;
+      }
+      const evidence = {
+        platform: data.platform,
+        bankEvidence: data.bankEvidence,
+        agreement: data.agreement,
+        agreementExpiry: data.agreementExpiry,
+        securityCertificate: data.securityCertificate,
+        residencyDeclaration: data.residencyDeclaration,
+      };
       const result = await prisma.$transaction(async (tx) => {
         if (user.cloudProviderId) {
           const existing = await tx.cloudProvider.findUnique({
@@ -209,10 +270,8 @@ router.post(
                 contactPhone: data.contactPhone ?? existing.contactPhone,
                 meityCertUrl: data.meityCertUrl ?? existing.meityCertUrl,
                 kycDocUrl: data.kycDocUrl ?? existing.kycDocUrl,
-                status:
-                  existing.status === OnboardingStatus.APPROVED
-                    ? OnboardingStatus.APPROVED
-                    : OnboardingStatus.UNDER_REVIEW,
+                ...evidence,
+                status: OnboardingStatus.UNDER_REVIEW,
               },
             });
 
@@ -240,7 +299,10 @@ router.post(
 
         const generatedCode =
           data.code ||
-          `CSP-${data.name.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 6)}-${Date.now().toString().slice(-4)}`;
+          `CSP-${data.name
+            .replace(/[^a-zA-Z0-9]/g, '')
+            .toUpperCase()
+            .slice(0, 6)}-${Date.now().toString().slice(-4)}`;
 
         const created = await tx.cloudProvider.create({
           data: {
@@ -253,6 +315,7 @@ router.post(
             contactPhone: data.contactPhone,
             meityCertUrl: data.meityCertUrl,
             kycDocUrl: data.kycDocUrl,
+            ...evidence,
             status: OnboardingStatus.UNDER_REVIEW,
           },
         });
@@ -289,7 +352,11 @@ router.post(
         'code' in err &&
         (err as { code?: string }).code === 'P2002'
       ) {
-        apiError(res, 'Provider code or MeitY empanelment number already exists', 409);
+        apiError(
+          res,
+          'Provider code or MeitY empanelment number already exists',
+          409
+        );
         return;
       }
       apiError(res, 'Failed to onboard cloud provider', 500);
@@ -325,8 +392,22 @@ router.patch(
       const meta = getRequestMetadata(req);
 
       const updated = await prisma.$transaction(async (tx) => {
+        if (
+          parsed.data.status === 'APPROVED' &&
+          (!existing.bankEvidence ||
+            !existing.kycDocUrl ||
+            !existing.meityCertUrl ||
+            !existing.agreement ||
+            !existing.agreementExpiry ||
+            existing.agreementExpiry < new Date() ||
+            !existing.securityCertificate ||
+            !existing.residencyDeclaration ||
+            !existing.pan ||
+            !existing.gstin)
+        )
+          throw new Error('Incomplete KYC');
         const provider = await tx.cloudProvider.update({
-          where: { id },
+          where: { id, updatedAt: existing.updatedAt },
           data: { status: parsed.data.status },
         });
 
@@ -349,7 +430,11 @@ router.patch(
       });
 
       apiSuccess(res, { provider: updated });
-    } catch {
+    } catch (error) {
+      if (error instanceof Error && error.message === 'Incomplete KYC') {
+        apiError(res, 'Missing or expired provider evidence', 409);
+        return;
+      }
       apiError(res, 'Failed to verify cloud provider', 500);
     }
   }
@@ -362,7 +447,15 @@ router.get(
   async (req, res) => {
     try {
       const id = String(req.params.id);
-      const approvedOnly = req.query.approvedOnly === 'true';
+      if (
+        req.user!.role === 'CSP_PROVIDER' &&
+        req.user!.cloudProviderId !== id
+      ) {
+        apiError(res, 'Forbidden', 403);
+        return;
+      }
+      const approvedOnly =
+        req.query.approvedOnly === 'true' || req.user!.role.startsWith('DEPT_');
 
       const provider = await prisma.cloudProvider.findUnique({
         where: { id },
@@ -378,7 +471,18 @@ router.get(
         ...window,
         where: {
           cloudProviderId: id,
-          ...(approvedOnly ? { isApproved: true } : {}),
+          ...(approvedOnly
+            ? {
+                isApproved: true,
+                currency: 'INR',
+                gstPercent: 18,
+                effectiveFrom: { lte: new Date() },
+                OR: [
+                  { effectiveTo: null },
+                  { effectiveTo: { gte: new Date() } },
+                ],
+              }
+            : {}),
         },
         orderBy: [{ serviceCategory: 'asc' }, { skuCode: 'asc' }],
       });
@@ -405,7 +509,11 @@ router.post(
         user.cloudProviderId &&
         user.cloudProviderId !== id
       ) {
-        apiError(res, 'Forbidden: cannot upload rate cards for another CSP', 403);
+        apiError(
+          res,
+          'Forbidden: cannot upload rate cards for another CSP',
+          403
+        );
         return;
       }
 
@@ -422,7 +530,9 @@ router.post(
         const csvText = req.file.buffer.toString('utf-8');
         const parsedCsv = parseRateCardCsv(csvText);
         if (parsedCsv.errors.length > 0) {
-          apiError(res, 'CSV validation failed', 400, { errors: parsedCsv.errors });
+          apiError(res, 'CSV validation failed', 400, {
+            errors: parsedCsv.errors,
+          });
           return;
         }
         itemsToUpsert = parsedCsv.items;
@@ -435,7 +545,9 @@ router.post(
         }
         const parsedCsv = parseRateCardCsv(csvTextField);
         if (parsedCsv.errors.length > 0) {
-          apiError(res, 'CSV validation failed', 400, { errors: parsedCsv.errors });
+          apiError(res, 'CSV validation failed', 400, {
+            errors: parsedCsv.errors,
+          });
           return;
         }
         itemsToUpsert = parsedCsv.items;
@@ -443,16 +555,25 @@ router.post(
         const csvText = typeof req.body === 'string' ? req.body : '';
         const parsedCsv = parseRateCardCsv(csvText);
         if (parsedCsv.errors.length > 0) {
-          apiError(res, 'CSV validation failed', 400, { errors: parsedCsv.errors });
+          apiError(res, 'CSV validation failed', 400, {
+            errors: parsedCsv.errors,
+          });
           return;
         }
         itemsToUpsert = parsedCsv.items;
       } else {
         const body = req.body;
-        if (body && typeof body === 'object' && 'csv' in body && typeof body.csv === 'string') {
+        if (
+          body &&
+          typeof body === 'object' &&
+          'csv' in body &&
+          typeof body.csv === 'string'
+        ) {
           const parsedCsv = parseRateCardCsv(body.csv);
           if (parsedCsv.errors.length > 0) {
-            apiError(res, 'CSV validation failed', 400, { errors: parsedCsv.errors });
+            apiError(res, 'CSV validation failed', 400, {
+              errors: parsedCsv.errors,
+            });
             return;
           }
           itemsToUpsert = parsedCsv.items;
@@ -619,4 +740,26 @@ router.patch(
   }
 );
 
+router.get(
+  '/:id/history',
+  requireAuth,
+  requireRole([
+    Role.MAHAIT_REVIEWER,
+    Role.MAHAIT_ADMIN,
+    Role.AUDITOR,
+    Role.CSP_PROVIDER,
+  ]),
+  endpoint(async (req, res) => {
+    const id = String(req.params.id),
+      sku = String(req.query.sku);
+    check(
+      req.user!.role !== 'CSP_PROVIDER' || req.user!.cloudProviderId === id,
+      'Forbidden',
+      403
+    );
+    const rows =
+      await prisma.$queryRaw`SELECT "savedAt",snapshot->>'unitRate' AS rate, snapshot->>'isApproved' AS approved FROM "RateHistory" WHERE "providerId"=${id} AND sku=${sku} ORDER BY id DESC LIMIT 25`;
+    apiSuccess(res, { rows });
+  })
+);
 export default router;

@@ -1,3 +1,4 @@
+import { prisma } from './prisma';
 import jwt, { JwtPayload } from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { Request, Response } from 'express';
@@ -8,10 +9,12 @@ const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24; // 24 hours
 const SESSION_MAX_AGE_MS = SESSION_MAX_AGE_SECONDS * 1000;
 
 function getJwtSecret(): string {
-  return process.env.JWT_SECRET || 'dev-mahait-secret-change-in-prod';
+  if (!process.env.JWT_SECRET) throw new Error('Missing JWT_SECRET');
+  return process.env.JWT_SECRET;
 }
 
 export interface SessionPayload {
+  version?: number;
   sub: string;
   email: string;
   name: string;
@@ -31,9 +34,12 @@ export async function verifyPassword(
   return bcrypt.compare(password, passwordHash);
 }
 
-export async function signSessionToken(payload: SessionPayload): Promise<string> {
+export async function signSessionToken(
+  payload: SessionPayload
+): Promise<string> {
   return jwt.sign(
     {
+      version: payload.version ?? 0,
       email: payload.email,
       name: payload.name,
       role: payload.role,
@@ -73,6 +79,7 @@ export async function verifySessionToken(
     }
 
     return {
+      version: Number(payload.version ?? 0),
       sub: payload.sub,
       email: payload.email,
       name: payload.name,
@@ -96,7 +103,27 @@ export async function getSessionUser(
   if (!token) {
     return null;
   }
-  return verifySessionToken(token);
+  const session = await verifySessionToken(token);
+  if (!session) return null;
+  const live = await prisma.user.findUnique({
+    where: { id: session.sub },
+    select: {
+      isActive: true,
+      sessionVersion: true,
+      role: true,
+      departmentId: true,
+      cloudProviderId: true,
+    },
+  });
+  if (
+    !live?.isActive ||
+    live.sessionVersion !== session.version ||
+    live.role !== session.role ||
+    live.departmentId !== session.departmentId ||
+    live.cloudProviderId !== session.cloudProviderId
+  )
+    return null;
+  return session;
 }
 
 export function attachSessionCookie(res: Response, token: string): void {

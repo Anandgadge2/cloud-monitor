@@ -67,6 +67,10 @@ router.get(
             status: true,
             departmentId: true,
             sanctionedBudget: true,
+            ddoCode: true,
+            budgetHead: true,
+            legacyAccount: true,
+            validUntil: true,
             utilizedBudget: true,
           },
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -117,7 +121,12 @@ router.post(
       const user = req.user!;
       const parsed = createProjectSchema.safeParse(req.body);
       if (!parsed.success) {
-        apiError(res, 'Invalid project payload', 400, formatZodError(parsed.error));
+        apiError(
+          res,
+          'Invalid project payload',
+          400,
+          formatZodError(parsed.error)
+        );
         return;
       }
 
@@ -129,7 +138,11 @@ router.post(
         user.departmentId &&
         user.departmentId !== data.departmentId
       ) {
-        apiError(res, 'Forbidden: cannot create project for another department', 403);
+        apiError(
+          res,
+          'Forbidden: cannot create project for another department',
+          403
+        );
         return;
       }
 
@@ -150,6 +163,10 @@ router.post(
             name: data.name,
             nameMr: data.nameMr,
             description: data.description,
+            ddoCode: data.ddoCode,
+            budgetHead: data.budgetHead,
+            legacyAccount: data.legacyAccount,
+            validUntil: data.validUntil,
             departmentId: data.departmentId,
             sanctionedBudget: round2(data.sanctionedBudget).toFixed(2),
             utilizedBudget: '0.00',
@@ -195,6 +212,10 @@ router.post(
         201
       );
     } catch (err: unknown) {
+      if (String(err).includes('Department allocation exceeded')) {
+        apiError(res, 'Department allocation exceeded', 409);
+        return;
+      }
       if (
         typeof err === 'object' &&
         err !== null &&
@@ -212,7 +233,11 @@ router.post(
 router.patch(
   '/:id/verify',
   requireAuth,
-  requireRole([Role.DEPT_APPROVING_AUTH, Role.MAHAIT_ADMIN]),
+  requireRole([
+    Role.DEPT_APPROVING_AUTH,
+    Role.MAHAIT_ADMIN,
+    Role.MAHAIT_REVIEWER,
+  ]),
   async (req, res) => {
     try {
       const user = req.user!;
@@ -274,7 +299,11 @@ router.patch(
       });
 
       apiSuccess(res, { project: updated });
-    } catch {
+    } catch (err) {
+      if (String(err).includes('Department allocation exceeded')) {
+        apiError(res, 'Department allocation exceeded', 409);
+        return;
+      }
       apiError(res, 'Failed to verify project budget', 500);
     }
   }
