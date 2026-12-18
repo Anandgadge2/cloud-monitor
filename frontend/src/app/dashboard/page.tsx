@@ -19,12 +19,7 @@ import { PortalLoader } from "@/components/ui/PortalLoader";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { formatDate, formatINR } from "@/lib/utils";
 import { apiFetch } from "@/lib/api";
-import type {
-  InvoiceRecord,
-  ProjectRecord,
-  RequisitionRecord,
-  WorkOrderRecord,
-} from "@/types/portal";
+import type { ProjectRecord, RequisitionRecord } from "@/types/portal";
 import { useAppLocale } from "@/i18n/LocaleProvider";
 
 interface DashboardSummary {
@@ -49,91 +44,37 @@ export default function DashboardOverviewPage() {
   const [summary, setSummary] = useState<DashboardSummary>({});
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
   const [requisitions, setRequisitions] = useState<RequisitionRecord[]>([]);
-  const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
-
+  const [error, setError] = useState(false);
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
     let active = true;
-    async function load() {
-      setLoading(true);
-      try {
-        const [sumRes, projRes, reqRes, invRes, woRes] = await Promise.all([
-          apiFetch("/api/dashboard/summary").catch(() => null),
-          apiFetch("/api/projects").catch(() => null),
-          apiFetch("/api/requisitions").catch(() => null),
-          apiFetch("/api/invoices").catch(() => null),
-          apiFetch("/api/work-orders").catch(() => null),
-        ]);
-
+    setLoading(true);
+    setError(false);
+    apiFetch("/api/dashboard/summary")
+      .then(async (res) => {
+        if (!res.ok) throw Error();
+        const { data } = await res.json();
         if (!active) return;
-
-        const projList: ProjectRecord[] =
-          projRes && projRes.ok ? (await projRes.json()).data?.projects ?? [] : [];
-        const reqList: RequisitionRecord[] =
-          reqRes && reqRes.ok ? (await reqRes.json()).data?.requisitions ?? [] : [];
-        const invList: InvoiceRecord[] =
-          invRes && invRes.ok ? (await invRes.json()).data?.invoices ?? [] : [];
-        const woList: WorkOrderRecord[] =
-          woRes && woRes.ok ? (await woRes.json()).data?.workOrders ?? [] : [];
-
-        setProjects(projList);
-        setRequisitions(reqList);
-        setInvoices(invList);
-
-        if (sumRes && sumRes.ok) {
-          const sumJson = await sumRes.json();
-          if (sumJson.success && sumJson.data) {
-            setSummary(sumJson.data);
-            setLoading(false);
-            return;
-          }
-        }
-
-        const totalSanctioned = projList.reduce(
-          (acc, p) => acc + Number(p.sanctionedBudget || 0),
-          0
-        );
-        const totalUtilized = projList.reduce(
-          (acc, p) => acc + Number(p.utilizedBudget || 0),
-          0
-        );
-        const leg1Pending = invList.filter((i) =>
-          ["INVOICE_SUBMITTED", "MATCHED", "APPROVED_FOR_PAYMENT"].includes(i.status)
-        );
-        const leg2Pending = invList.filter(
-          (i) => i.status === "DEPT_PAID_TO_MAHAIT"
-        );
-        const disbursed = invList.filter(
-          (i) => i.status === "MAHAIT_DISBURSED_TO_CSP"
-        );
-
-        setSummary({
-          totalSanctionedBudget: totalSanctioned.toFixed(2),
-          utilizedBudget: totalUtilized.toFixed(2),
-          activeRequisitions: reqList.filter((r) => r.status !== "REJECTED").length,
-          issuedWorkOrders: woList.length,
-          pendingLeg1Amount: leg1Pending
-            .reduce((a, i) => a + Number(i.grossAmount || 0), 0)
-            .toFixed(2),
-          pendingLeg1Count: leg1Pending.length,
-          pendingLeg2Amount: leg2Pending
-            .reduce((a, i) => a + Number(i.netPayableToCsp || 0), 0)
-            .toFixed(2),
-          pendingLeg2Count: leg2Pending.length,
-          totalDisbursed: disbursed
-            .reduce((a, i) => a + Number(i.mahaitDisbursedAmount || i.netPayableToCsp || 0), 0)
-            .toFixed(2),
-          avgAgingDays: 0,
-        });
-      } finally {
+        setSummary(data);
+        setProjects(data.projects);
+        setRequisitions(data.requisitions);
+      })
+      .catch(() => {
+        if (active) setError(true);
+      })
+      .finally(() => {
         if (active) setLoading(false);
-      }
-    }
-    load();
+      });
     return () => {
       active = false;
     };
-  }, []);
-
+  }, [retry]);
+  if (error)
+    return (
+      <button className="pill orange" onClick={() => setRetry((v) => v + 1)}>
+        {locale === "mr" ? "पुन्हा प्रयत्न करा" : "Dashboard unavailable. Retry"}
+      </button>
+    );
   const kpiCards = [
     {
       href: "/dashboard/onboarding?tab=departments",
@@ -265,7 +206,7 @@ export default function DashboardOverviewPage() {
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
-          {projects.length === 0 ? (
+          {loading ? null : projects.length === 0 ? (
             <p className="text-sm text-slate-500 py-6 text-center">
               {t("common.noRecords")}
             </p>
@@ -314,7 +255,7 @@ export default function DashboardOverviewPage() {
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
-          {requisitions.length === 0 && invoices.length === 0 ? (
+          {loading ? null : requisitions.length === 0 ? (
             <p className="text-sm text-slate-500 py-6 text-center">
               {t("common.noRecords")}
             </p>
@@ -331,7 +272,8 @@ export default function DashboardOverviewPage() {
                       {r.requisitionNo} — {r.title}
                     </div>
                     <div className="text-slate-500 mt-0.5">
-                      {formatINR(r.grandTotal)} · {formatDate(r.createdAt, locale)}
+                      {formatINR(r.grandTotal)} ·{" "}
+                      {formatDate(r.createdAt, locale)}
                     </div>
                   </div>
                   <StatusBadge status={r.status} />

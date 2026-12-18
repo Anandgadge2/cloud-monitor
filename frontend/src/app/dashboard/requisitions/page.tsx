@@ -1,5 +1,6 @@
 "use client";
 
+import { usePagedList } from "@/components/dashboard/PagedList";
 import React, { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -73,9 +74,9 @@ function RequisitionsContent() {
       : "ALL";
 
   const [activeTab, setActiveTab] = useState<ReqTab>(
-    statusParam ? "workflow" : canBuild ? "builder" : "workflow"
+    statusParam ? "workflow" : canBuild ? "builder" : "workflow",
   );
-  const [loading, setLoading] = useState(true);
+  const [optionsLoading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
@@ -85,14 +86,12 @@ function RequisitionsContent() {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | RequisitionStatus>(
-    initialStatus
+    initialStatus,
   );
 
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
   const [providers, setProviders] = useState<CloudProviderRecord[]>([]);
   const [rateCards, setRateCards] = useState<RateCardItemRecord[]>([]);
-  const [requisitions, setRequisitions] = useState<RequisitionRecord[]>([]);
-  const [workOrders, setWorkOrders] = useState<WorkOrderRecord[]>([]);
 
   const [projectId, setProjectId] = useState("");
   const [cloudProviderId, setCloudProviderId] = useState("");
@@ -111,34 +110,44 @@ function RequisitionsContent() {
     }
   }, [searchParams]);
 
-  const loadAll = async () => {
+  const requests = usePagedList<RequisitionRecord>(
+    activeTab === "workflow" ? "/api/requisitions" : null,
+    "requisitions",
+    searchQuery,
+    statusFilter,
+  );
+  const orders = usePagedList<WorkOrderRecord>(
+    activeTab === "workorders" ? "/api/work-orders" : null,
+    "workOrders",
+    searchQuery,
+  );
+  const filteredRequisitions = requests.items,
+    filteredWorkOrders = orders.items;
+  const loading =
+    activeTab === "builder"
+      ? optionsLoading
+      : requests.loading || orders.loading;
+  const loadOptions = async () => {
     setLoading(true);
     try {
-      const [pRes, cRes, rRes, wRes] = await Promise.all([
+      const [pRes, cRes] = await Promise.all([
         apiFetch("/api/projects").catch(() => null),
         apiFetch("/api/providers").catch(() => null),
-        apiFetch("/api/requisitions").catch(() => null),
-        apiFetch("/api/work-orders").catch(() => null),
       ]);
 
       const pList: ProjectRecord[] =
-        pRes && pRes.ok ? (await pRes.json()).data?.projects ?? [] : [];
+        pRes && pRes.ok ? ((await pRes.json()).data?.projects ?? []) : [];
       const cList: CloudProviderRecord[] =
-        cRes && cRes.ok ? (await cRes.json()).data?.providers ?? [] : [];
-      const rList: RequisitionRecord[] =
-        rRes && rRes.ok ? (await rRes.json()).data?.requisitions ?? [] : [];
-      const wList: WorkOrderRecord[] =
-        wRes && wRes.ok ? (await wRes.json()).data?.workOrders ?? [] : [];
-
+        cRes && cRes.ok ? ((await cRes.json()).data?.providers ?? []) : [];
       setProjects(pList);
       setProviders(cList);
-      setRequisitions(rList);
-      setWorkOrders(wList);
 
-      const approvedProj = pList.find((p) => p.status === "APPROVED") || pList[0];
+      const approvedProj =
+        pList.find((p) => p.status === "APPROVED") || pList[0];
       if (!projectId && approvedProj) setProjectId(approvedProj.id);
 
-      const approvedCsp = cList.find((c) => c.status === "APPROVED") || cList[0];
+      const approvedCsp =
+        cList.find((c) => c.status === "APPROVED") || cList[0];
       if (!cloudProviderId && approvedCsp) setCloudProviderId(approvedCsp.id);
     } finally {
       setLoading(false);
@@ -146,62 +155,43 @@ function RequisitionsContent() {
   };
 
   useEffect(() => {
-    loadAll();
+    if (activeTab === "builder") void loadOptions();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [activeTab]);
 
   useEffect(() => {
     if (!cloudProviderId) {
       setRateCards([]);
       return;
     }
+    let active = true;
+    setRateCards([]);
     apiFetch(`/api/providers/${cloudProviderId}/rate-cards?approvedOnly=true`)
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => {
-        if (j?.success) {
+        if (active && j?.success) {
           const items: RateCardItemRecord[] = j.data?.rateCards ?? [];
           setRateCards(items);
           setSelectedSku(items[0]?.id || "");
         }
       })
-      .catch(() => setRateCards([]));
+      .catch(() => {
+        if (active) setRateCards([]);
+      });
+    return () => {
+      active = false;
+    };
   }, [cloudProviderId]);
-
-  const filteredRequisitions = useMemo(() => {
-    return requisitions.filter((r) => {
-      if (statusFilter !== "ALL" && r.status !== statusFilter) return false;
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        return (
-          r.requisitionNo.toLowerCase().includes(q) ||
-          r.title.toLowerCase().includes(q) ||
-          (r.department?.name || "").toLowerCase().includes(q)
-        );
-      }
-      return true;
-    });
-  }, [requisitions, statusFilter, searchQuery]);
-
-  const filteredWorkOrders = useMemo(() => {
-    if (!searchQuery.trim()) return workOrders;
-    const q = searchQuery.toLowerCase();
-    return workOrders.filter(
-      (wo) =>
-        wo.workOrderNo.toLowerCase().includes(q) ||
-        (wo.requisition?.requisitionNo || "").toLowerCase().includes(q) ||
-        (wo.cloudProvider?.name || "").toLowerCase().includes(q)
-    );
-  }, [workOrders, searchQuery]);
 
   const selectedProject = useMemo(
     () => projects.find((p) => p.id === projectId) || null,
-    [projects, projectId]
+    [projects, projectId],
   );
 
   const remainingBudget = useMemo(() => {
     if (!selectedProject) return new Decimal(0);
     return new Decimal(selectedProject.sanctionedBudget || 0).minus(
-      selectedProject.utilizedBudget || 0
+      selectedProject.utilizedBudget || 0,
     );
   }, [selectedProject]);
 
@@ -209,7 +199,7 @@ function RequisitionsContent() {
     let monthly = new Decimal(0);
     for (const item of lineItems) {
       monthly = monthly.plus(
-        new Decimal(item.unitRate).mul(item.quantity || 0)
+        new Decimal(item.unitRate).mul(item.quantity || 0),
       );
     }
     const monthlyRounded = monthly.toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
@@ -240,7 +230,7 @@ function RequisitionsContent() {
       const existing = prev.find((i) => i.skuCode === rc.skuCode);
       if (existing) {
         return prev.map((i) =>
-          i.skuCode === rc.skuCode ? { ...i, quantity: i.quantity + 1 } : i
+          i.skuCode === rc.skuCode ? { ...i, quantity: i.quantity + 1 } : i,
         );
       }
       return [
@@ -281,7 +271,10 @@ function RequisitionsContent() {
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        setFeedback({ type: "error", text: json.error || "Failed to create requisition" });
+        setFeedback({
+          type: "error",
+          text: json.error || "Failed to create requisition",
+        });
         return;
       }
       setFeedback({
@@ -292,7 +285,7 @@ function RequisitionsContent() {
       setJustification("");
       setLineItems([]);
       setActiveTab("workflow");
-      await loadAll();
+      requests.refresh();
     } finally {
       setSubmitting(false);
     }
@@ -300,7 +293,7 @@ function RequisitionsContent() {
 
   const handleMahaitReview = async (
     id: string,
-    decision: "TECH_APPROVED" | "TECH_CLARIFICATION" | "REJECTED"
+    decision: "TECH_APPROVED" | "TECH_CLARIFICATION" | "REJECTED",
   ) => {
     setBusyKey(`${id}-${decision}`);
     setFeedback(null);
@@ -320,8 +313,11 @@ function RequisitionsContent() {
         setFeedback({ type: "error", text: json.error || "Review failed" });
         return;
       }
-      setFeedback({ type: "success", text: `Updated requisition (${decision})` });
-      await loadAll();
+      setFeedback({
+        type: "success",
+        text: `Updated requisition (${decision})`,
+      });
+      requests.refresh();
     } finally {
       setBusyKey(null);
     }
@@ -329,7 +325,7 @@ function RequisitionsContent() {
 
   const handleRequisitionAction = async (
     id: string,
-    action: "SUBMIT" | "DEPT_APPROVE" | "REJECT"
+    action: "SUBMIT" | "DEPT_APPROVE" | "REJECT",
   ) => {
     setBusyKey(`${id}-${action}`);
     setFeedback(null);
@@ -348,7 +344,7 @@ function RequisitionsContent() {
         return;
       }
       setFeedback({ type: "success", text: `Requisition updated (${action})` });
-      await loadAll();
+      requests.refresh();
     } finally {
       setBusyKey(null);
     }
@@ -371,7 +367,7 @@ function RequisitionsContent() {
         return;
       }
       setFeedback({ type: "success", text: "Work Order issued successfully" });
-      await loadAll();
+      requests.refresh();
     } finally {
       setBusyKey(null);
     }
@@ -383,7 +379,9 @@ function RequisitionsContent() {
         <h1 className="text-xl sm:text-2xl font-bold text-slate-900">
           {t("requisitions.title")}
         </h1>
-        <p className="text-sm text-slate-500 mt-1">{t("requisitions.subtitle")}</p>
+        <p className="text-sm text-slate-500 mt-1">
+          {t("requisitions.subtitle")}
+        </p>
       </div>
 
       <AnimatePresence mode="wait">
@@ -408,10 +406,24 @@ function RequisitionsContent() {
       <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
         {[
           ...(canBuild
-            ? [{ key: "builder" as ReqTab, label: t("requisitions.tabBuilder"), icon: FilePlus2 }]
+            ? [
+                {
+                  key: "builder" as ReqTab,
+                  label: t("requisitions.tabBuilder"),
+                  icon: FilePlus2,
+                },
+              ]
             : []),
-          { key: "workflow" as ReqTab, label: t("requisitions.tabWorkflow"), icon: FileSpreadsheet },
-          { key: "workorders" as ReqTab, label: t("requisitions.tabWorkOrders"), icon: FileCheck2 },
+          {
+            key: "workflow" as ReqTab,
+            label: t("requisitions.tabWorkflow"),
+            icon: FileSpreadsheet,
+          },
+          {
+            key: "workorders" as ReqTab,
+            label: t("requisitions.tabWorkOrders"),
+            icon: FileCheck2,
+          },
         ].map((tab) => {
           const Icon = tab.icon;
           return (
@@ -481,7 +493,9 @@ function RequisitionsContent() {
                       onChange={(e) => setProjectId(e.target.value)}
                       className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
                     >
-                      <option value="">{t("requisitions.selectProject")}</option>
+                      <option value="">
+                        {t("requisitions.selectProject")}
+                      </option>
                       {projects.map((p) => (
                         <option key={p.id} value={p.id}>
                           {p.code} — {p.name}
@@ -533,7 +547,9 @@ function RequisitionsContent() {
                       min={1}
                       max={120}
                       value={durationMonths}
-                      onChange={(e) => setDurationMonths(Number(e.target.value) || 1)}
+                      onChange={(e) =>
+                        setDurationMonths(Number(e.target.value) || 1)
+                      }
                       className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
                     />
                   </div>
@@ -560,7 +576,8 @@ function RequisitionsContent() {
                     >
                       {rateCards.map((rc) => (
                         <option key={rc.id} value={rc.id}>
-                          {rc.skuCode} · {rc.serviceName} ({formatINR(rc.unitRate)} / {rc.unit})
+                          {rc.skuCode} · {rc.serviceName} (
+                          {formatINR(rc.unitRate)} / {rc.unit})
                         </option>
                       ))}
                     </select>
@@ -580,25 +597,37 @@ function RequisitionsContent() {
                       <table className="w-full text-left text-xs">
                         <thead className="text-slate-500 border-b border-slate-200 whitespace-nowrap">
                           <tr>
-                            <th className="py-2 pr-3">{t("onboarding.skuCode")}</th>
-                            <th className="py-2 pr-3">{t("onboarding.serviceName")}</th>
-                            <th className="py-2 pr-3">{t("onboarding.unitRate")}</th>
-                            <th className="py-2 pr-3">{t("requisitions.quantity")}</th>
-                            <th className="py-2 pr-3">{t("requisitions.monthlyCost")}</th>
+                            <th className="py-2 pr-3">
+                              {t("onboarding.skuCode")}
+                            </th>
+                            <th className="py-2 pr-3">
+                              {t("onboarding.serviceName")}
+                            </th>
+                            <th className="py-2 pr-3">
+                              {t("onboarding.unitRate")}
+                            </th>
+                            <th className="py-2 pr-3">
+                              {t("requisitions.quantity")}
+                            </th>
+                            <th className="py-2 pr-3">
+                              {t("requisitions.monthlyCost")}
+                            </th>
                             <th className="py-2"></th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
                           {lineItems.map((item) => {
                             const rowMonthly = new Decimal(item.unitRate).mul(
-                              item.quantity || 0
+                              item.quantity || 0,
                             );
                             return (
                               <tr key={item.skuCode}>
                                 <td className="py-2 pr-3 font-mono font-semibold">
                                   {item.skuCode}
                                 </td>
-                                <td className="py-2 pr-3">{item.serviceName}</td>
+                                <td className="py-2 pr-3">
+                                  {item.serviceName}
+                                </td>
                                 <td className="py-2 pr-3 font-mono">
                                   {formatINR(item.unitRate)}
                                 </td>
@@ -608,13 +637,16 @@ function RequisitionsContent() {
                                     min={1}
                                     value={item.quantity}
                                     onChange={(e) => {
-                                      const qty = Math.max(1, Number(e.target.value) || 1);
+                                      const qty = Math.max(
+                                        1,
+                                        Number(e.target.value) || 1,
+                                      );
                                       setLineItems((prev) =>
                                         prev.map((x) =>
                                           x.skuCode === item.skuCode
                                             ? { ...x, quantity: qty }
-                                            : x
-                                        )
+                                            : x,
+                                        ),
                                       );
                                     }}
                                     className="w-20 px-2 py-1 rounded border border-slate-200 text-xs"
@@ -628,7 +660,9 @@ function RequisitionsContent() {
                                     type="button"
                                     onClick={() =>
                                       setLineItems((prev) =>
-                                        prev.filter((x) => x.skuCode !== item.skuCode)
+                                        prev.filter(
+                                          (x) => x.skuCode !== item.skuCode,
+                                        ),
                                       )
                                     }
                                     className="text-rose-500 hover:text-rose-700 cursor-pointer"
@@ -653,7 +687,9 @@ function RequisitionsContent() {
                 </h2>
                 {selectedProject && (
                   <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
-                    <div className="text-slate-500">{t("dashboard.remainingBudget")}</div>
+                    <div className="text-slate-500">
+                      {t("dashboard.remainingBudget")}
+                    </div>
                     <div className="text-base font-bold text-slate-900 font-mono">
                       {formatINR(remainingBudget)}
                     </div>
@@ -662,22 +698,34 @@ function RequisitionsContent() {
 
                 <div className="space-y-2 text-xs border-t border-slate-100 pt-3">
                   <div className="flex justify-between">
-                    <span className="text-slate-500">{t("requisitions.estimatedMonthly")}</span>
-                    <span className="font-mono font-semibold">{formatINR(totals.monthly)}</span>
+                    <span className="text-slate-500">
+                      {t("requisitions.estimatedMonthly")}
+                    </span>
+                    <span className="font-mono font-semibold">
+                      {formatINR(totals.monthly)}
+                    </span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-500">{t("requisitions.totalEstimated")}</span>
+                    <span className="text-slate-500">
+                      {t("requisitions.totalEstimated")}
+                    </span>
                     <span className="font-mono font-semibold">
                       {formatINR(totals.totalEstimated)}
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-500">{t("requisitions.gst18")}</span>
-                    <span className="font-mono font-semibold">{formatINR(totals.gstAmount)}</span>
+                    <span className="text-slate-500">
+                      {t("requisitions.gst18")}
+                    </span>
+                    <span className="font-mono font-semibold">
+                      {formatINR(totals.gstAmount)}
+                    </span>
                   </div>
                   <div className="flex justify-between text-sm font-bold text-slate-900 border-t border-slate-200 pt-2">
                     <span>{t("requisitions.grandTotal")}</span>
-                    <span className="font-mono">{formatINR(totals.grandTotal)}</span>
+                    <span className="font-mono">
+                      {formatINR(totals.grandTotal)}
+                    </span>
                   </div>
                 </div>
 
@@ -705,7 +753,9 @@ function RequisitionsContent() {
                     onClick={() => handleCreateRequisition(true)}
                     className="w-full py-2.5 rounded-full bg-[#b94700] hover:bg-[#8f3800] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
                   >
-                    {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    {submitting && (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    )}
                     {t("requisitions.submitForApproval")}
                   </button>
                   <button
@@ -719,7 +769,9 @@ function RequisitionsContent() {
                     onClick={() => handleCreateRequisition(false)}
                     className="w-full py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
                   >
-                    {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    {submitting && (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    )}
                     {t("requisitions.createDraft")}
                   </button>
                 </div>
@@ -794,7 +846,9 @@ function RequisitionsContent() {
                         <button
                           type="button"
                           disabled={busyKey === `${req.id}-SUBMIT`}
-                          onClick={() => handleRequisitionAction(req.id, "SUBMIT")}
+                          onClick={() =>
+                            handleRequisitionAction(req.id, "SUBMIT")
+                          }
                           className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-blue-700 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
                         >
                           {busyKey === `${req.id}-SUBMIT` && (
@@ -856,7 +910,9 @@ function RequisitionsContent() {
                             </button>
                             <button
                               type="button"
-                              disabled={busyKey === `${req.id}-TECH_CLARIFICATION`}
+                              disabled={
+                                busyKey === `${req.id}-TECH_CLARIFICATION`
+                              }
                               onClick={() =>
                                 handleMahaitReview(req.id, "TECH_CLARIFICATION")
                               }
@@ -870,7 +926,9 @@ function RequisitionsContent() {
                             <button
                               type="button"
                               disabled={busyKey === `${req.id}-REJECTED`}
-                              onClick={() => handleMahaitReview(req.id, "REJECTED")}
+                              onClick={() =>
+                                handleMahaitReview(req.id, "REJECTED")
+                              }
                               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-rose-600 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
                             >
                               {busyKey === `${req.id}-REJECTED` && (
@@ -907,10 +965,14 @@ function RequisitionsContent() {
               <table className="w-full text-left text-xs">
                 <thead className="text-slate-500 border-b border-slate-200 whitespace-nowrap">
                   <tr>
-                    <th className="py-2 pr-3">{t("requisitions.workOrderNo")}</th>
+                    <th className="py-2 pr-3">
+                      {t("requisitions.workOrderNo")}
+                    </th>
                     <th className="py-2 pr-3">{t("requisitions.reqNo")}</th>
                     <th className="py-2 pr-3">{t("onboarding.cspName")}</th>
-                    <th className="py-2 pr-3">{t("requisitions.contractValue")}</th>
+                    <th className="py-2 pr-3">
+                      {t("requisitions.contractValue")}
+                    </th>
                     <th className="py-2 pr-3">{t("requisitions.validity")}</th>
                     <th className="py-2">{t("common.actions")}</th>
                   </tr>
@@ -918,7 +980,10 @@ function RequisitionsContent() {
                 <tbody className="divide-y divide-slate-100">
                   {filteredWorkOrders.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="py-8 text-center text-slate-500">
+                      <td
+                        colSpan={6}
+                        className="py-8 text-center text-slate-500"
+                      >
                         {t("common.noRecords")}
                       </td>
                     </tr>
@@ -931,7 +996,9 @@ function RequisitionsContent() {
                         <td className="py-3 pr-3 font-mono">
                           {wo.requisition?.requisitionNo || "—"}
                         </td>
-                        <td className="py-3 pr-3">{wo.cloudProvider?.name || "—"}</td>
+                        <td className="py-3 pr-3">
+                          {wo.cloudProvider?.name || "—"}
+                        </td>
                         <td className="py-3 pr-3 font-mono font-semibold">
                           {formatINR(wo.totalContractValue)}
                         </td>
@@ -959,6 +1026,8 @@ function RequisitionsContent() {
           )}
         </>
       )}
+      {requests.controls}
+      {orders.controls}
     </div>
   );
 }

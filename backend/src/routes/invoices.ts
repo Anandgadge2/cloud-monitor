@@ -1,3 +1,4 @@
+import { listWindow } from '../lib/pagination';
 import { Router } from 'express';
 import { PaymentLedgerStatus, Role } from '@prisma/client';
 import { prisma } from '../lib/prisma';
@@ -40,6 +41,8 @@ router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
       where.status = statusParam;
     }
 
+    const {match, window, result} = listWindow(req);
+    if (match) where.OR = [{invoiceNo: match}, {workOrder: {workOrderNo: match}}, {cloudProvider: {name: match}}];
     const invoices = await prisma.invoice.findMany({
       where,
       include: {
@@ -61,10 +64,11 @@ router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
           },
         },
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      ...window,
     });
 
-    apiSuccess(res, { invoices });
+    apiSuccess(res, result('invoices', invoices));
   } catch {
     apiError(res, 'Failed to fetch invoices', 500);
   }

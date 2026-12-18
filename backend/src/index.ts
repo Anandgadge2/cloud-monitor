@@ -13,6 +13,7 @@ import providersRouter from './routes/providers';
 import requisitionsRouter from './routes/requisitions';
 import workOrdersRouter from './routes/workOrders';
 import invoicesRouter from './routes/invoices';
+import dashboardRouter from './routes/dashboard';
 import reportsRouter from './routes/reports';
 import auditLogsRouter from './routes/auditLogs';
 import usersRouter from './routes/users';
@@ -74,7 +75,11 @@ app.use(cookieParser());
 app.use(express.json({ limit: '10mb' }));
 app.use(express.text({ type: 'text/csv', limit: '10mb' }));
 
-// Mount API routers
+app.use('/api', (_req, res, next) => {
+  res.set('Cache-Control', 'private, no-store');
+  next();
+});
+app.use('/api/dashboard', dashboardRouter);
 app.use('/api/health', healthRouter);
 app.use('/api/auth', authRouter);
 app.use('/api/upload', uploadRouter);

@@ -27,9 +27,87 @@ export function apiUrl(path: string): string {
   return API_BASE ? `${API_BASE}${normalized}` : normalized;
 }
 
-export function apiFetch(input: string, init: RequestInit = {}): Promise<Response> {
-  return fetch(apiUrl(input), {
-    ...init,
-    credentials: "include",
-  });
+// Keep short-lived reads in this tab only. Session checks always go to the server.
+const pending = new Map<string, Promise<Response>>();
+const cache = new Map<string, { expires: number; body: string }>();
+let revision = 0;
+
+function clearReads() {
+  revision++;
+  pending.clear();
+  cache.clear();
+}
+const changes =
+  typeof window !== "undefined" && typeof BroadcastChannel !== "undefined"
+    ? new BroadcastChannel("mahait-data")
+    : null;
+if (changes)
+  changes.onmessage = ({ data }) => {
+    clearReads();
+    if (data === "session" && location.pathname.startsWith("/dashboard"))
+      location.reload();
+  };
+
+export async function apiFetch(
+  input: string,
+  init: RequestInit = {},
+): Promise<Response> {
+  const get = (init.method ?? "GET").toUpperCase() === "GET";
+  const session = input.startsWith("/api/auth/");
+  const request = () =>
+    fetch(apiUrl(input), {
+      ...init,
+      credentials: "include",
+      cache: "no-store",
+    });
+  if (!get) {
+    clearReads();
+    try {
+      return await request();
+    } finally {
+      clearReads();
+      changes?.postMessage(session ? "session" : "write");
+    }
+  }
+  if (init.headers || init.signal || typeof window === "undefined")
+    return request();
+  if (session && !pending.has(input)) clearReads();
+  const reuse =
+    !session &&
+    !init.cache &&
+    /^\/api\/(dashboard\/summary|providers|projects|departments|invoices|requisitions|work-orders)(?:[?\/]|$)/.test(
+      input,
+    );
+  const hit = reuse && cache.get(input);
+  if (hit && hit.expires > Date.now())
+    return new Response(hit.body, {
+      headers: { "Content-Type": "application/json" },
+    });
+  const inflight = pending.get(input);
+  if (inflight) return (await inflight).clone();
+  const generation = revision;
+  const promise = request();
+  pending.set(input, promise);
+  try {
+    const response = await promise;
+    if (response.status === 401 || response.status === 403) clearReads();
+    if (
+      reuse &&
+      response.status === 200 &&
+      response.headers.get("content-type")?.includes("application/json")
+    ) {
+      void response
+        .clone()
+        .text()
+        .then((body) => {
+          if (generation !== revision || body.length > 512000) return;
+          if (cache.size >= 24) cache.delete(cache.keys().next().value!);
+          cache.set(input, { expires: Date.now() + 10000, body });
+        })
+        .catch(() => {});
+    }
+    return response.clone();
+  } finally {
+    if (pending.get(input) === promise) pending.delete(input);
+  }
 }

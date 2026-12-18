@@ -463,27 +463,19 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           {/* Independent Scrollable Main Content (NO Footer After Login) */}
           <main className="flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 lg:p-8">
             <div className="max-w-7xl mx-auto w-full">
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={pathname}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -4 }}
-                  transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-                >
-                  {allowed ? (
-                    children
-                  ) : (
-                    <div className="p-8">
-                      <h1 className="text-2xl">{t("common.portalShort")}</h1>
-                      <p className="my-4">{t("dashboard.roleRestricted")}</p>
-                      <Link className="pill orange" href="/dashboard">
-                        {t("common.dashboard")}
-                      </Link>
-                    </div>
-                  )}
-                </motion.div>
-              </AnimatePresence>
+              <div key={pathname}>
+                {allowed ? (
+                  children
+                ) : (
+                  <div className="p-8">
+                    <h1 className="text-2xl">{t("common.portalShort")}</h1>
+                    <p className="my-4">{t("dashboard.roleRestricted")}</p>
+                    <Link className="pill orange" href="/dashboard">
+                      {t("common.dashboard")}
+                    </Link>
+                  </div>
+                )}
+              </div>
             </div>
           </main>
         </div>

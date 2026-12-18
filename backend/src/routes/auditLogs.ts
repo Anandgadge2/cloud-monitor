@@ -30,11 +30,24 @@ router.get(
           ? req.query.action
           : undefined;
 
-      const page = Math.max(1, Number(req.query.page || '1'));
-      const limit = Math.min(100, Math.max(1, Number(req.query.limit || '50')));
+      const page = Math.min(
+        1000000,
+        Math.max(1, Math.trunc(Number(req.query.page)) || 1),
+      );
+      const limit = Math.min(
+        100,
+        Math.max(1, Math.trunc(Number(req.query.limit)) || 50),
+      );
       const skip = (page - 1) * limit;
 
+      const search =
+        typeof req.query.entitySearch === 'string'
+          ? req.query.entitySearch.slice(0, 128)
+          : '';
       const where = {
+        ...(search
+          ? { entityType: { contains: search, mode: 'insensitive' as const } }
+          : {}),
         ...(entityType ? { entityType } : {}),
         ...(entityId ? { entityId } : {}),
         ...(action
@@ -45,12 +58,28 @@ router.get(
       const [logs, total] = await Promise.all([
         prisma.auditLog.findMany({
           where,
-          include: {
-            actor: {
-              select: { id: true, name: true, email: true, role: true },
-            },
+          select: {
+            id: true,
+            actorEmail: true,
+            actorRole: true,
+            action: true,
+            entityType: true,
+            entityId: true,
+            ipAddress: true,
+            createdAt: true,
+            ...(req.query.view === 'list'
+              ? {}
+              : {
+                  actorId: true,
+                  previousState: true,
+                  newState: true,
+                  userAgent: true,
+                  actor: {
+                    select: { id: true, name: true, email: true, role: true },
+                  },
+                }),
           },
-          orderBy: { createdAt: 'desc' },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           skip,
           take: limit,
         }),
@@ -69,7 +98,7 @@ router.get(
     } catch {
       apiError(res, 'Failed to fetch audit logs', 500);
     }
-  }
+  },
 );
 
 export default router;

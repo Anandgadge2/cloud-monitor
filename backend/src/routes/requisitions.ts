@@ -1,3 +1,4 @@
+import { listWindow } from '../lib/pagination';
 import { Router } from 'express';
 import { Prisma, RequisitionStatus, Role } from '@prisma/client';
 import { z } from 'zod';
@@ -45,6 +46,8 @@ router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
       where.status = statusParam;
     }
 
+    const {match, window, result} = listWindow(req);
+    if (match) where.OR = [{requisitionNo: match}, {title: match}, {department: {name: match}}];
     const requisitions = await prisma.requisition.findMany({
       where,
       include: {
@@ -71,10 +74,11 @@ router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
           },
         },
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      ...window,
     });
 
-    apiSuccess(res, { requisitions });
+    apiSuccess(res, result('requisitions', requisitions));
   } catch {
     apiError(res, 'Failed to fetch requisitions', 500);
   }

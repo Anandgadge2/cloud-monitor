@@ -107,6 +107,8 @@ model Project {
 
   @@index([departmentId])
   @@index([status])
+  @@index([createdAt, id])
+  @@index([departmentId, createdAt, id])
 }
 
 model CloudProvider {
@@ -187,6 +189,9 @@ model Requisition {
   @@index([projectId])
   @@index([cloudProviderId])
   @@index([status])
+  @@index([createdAt, id])
+  @@index([departmentId, createdAt, id])
+  @@index([cloudProviderId, createdAt, id])
 }
 
 model WorkOrder {
@@ -209,6 +214,8 @@ model WorkOrder {
   updatedAt          DateTime      @updatedAt
 
   @@index([cloudProviderId])
+  @@index([issuedAt, id])
+  @@index([cloudProviderId, issuedAt, id])
 }
 
 model Invoice {
@@ -241,6 +248,8 @@ model Invoice {
   @@index([workOrderId])
   @@index([cloudProviderId])
   @@index([status])
+  @@index([createdAt, id])
+  @@index([cloudProviderId, createdAt, id])
 }
 
 model AuditLog {
@@ -261,4 +270,5 @@ model AuditLog {
   @@index([entityType, entityId])
   @@index([actorId])
   @@index([createdAt])
+  @@index([createdAt, id])
 }

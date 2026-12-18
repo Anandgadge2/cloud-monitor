@@ -28,6 +28,7 @@ export default function LoginPage() {
 
   useEffect(() => {
     let active = true;
+    router.prefetch(destination());
     apiFetch("/api/auth/me", { cache: "no-store" })
       .then(async (res) => {
         if (!active || !res.ok) return;
@@ -71,8 +72,7 @@ export default function LoginPage() {
         return;
       }
 
-      router.push(destination());
-      router.refresh();
+      router.replace(destination());
     } catch {
       setError(t("login.backendUnavailable"));
       setLoading(false);

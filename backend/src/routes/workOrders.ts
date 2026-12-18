@@ -1,3 +1,4 @@
+import { listWindow } from '../lib/pagination';
 import { Router } from 'express';
 import { Role } from '@prisma/client';
 import { prisma } from '../lib/prisma';
@@ -22,6 +23,16 @@ router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
       where.requisition = { departmentId: user.departmentId };
     }
 
+    if (req.query.view === 'options') {
+      const workOrders = await prisma.workOrder.findMany({
+        where, select: { id: true, workOrderNo: true, totalContractValue: true },
+        orderBy: [{issuedAt:'desc'}, {id:'desc'}],
+      });
+      apiSuccess(res, {workOrders});
+      return;
+    }
+    const {match, window, result} = listWindow(req);
+    if (match) where.OR = [{workOrderNo: match}, {requisition: {requisitionNo: match}}, {cloudProvider: {name: match}}];
     const workOrders = await prisma.workOrder.findMany({
       where,
       include: {
@@ -42,10 +53,11 @@ router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
           select: { invoices: true },
         },
       },
-      orderBy: { issuedAt: 'desc' },
+      orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }],
+      ...window,
     });
 
-    apiSuccess(res, { workOrders });
+    apiSuccess(res, result('workOrders', workOrders));
   } catch {
     apiError(res, 'Failed to fetch work orders', 500);
   }

@@ -16,7 +16,7 @@ export function FadeInSection({
 }) {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 16 }}
+      initial={{ opacity: 0, y: 4 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: "-40px" }}
       transition={{ duration: 0.5, delay, ease: EASE_CIVIC }}
@@ -65,12 +65,12 @@ export function StaggerCard({
 }) {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 16 }}
+      initial={{ opacity: 0.8, y: 4 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: "-30px" }}
       transition={{
-        duration: 0.5,
-        delay: Math.min(index * 0.08, 0.32),
+        duration: 0.13,
+        delay: Math.min(index * 0.015, 0.06),
         ease: EASE_CIVIC,
       }}
       whileHover={{ y: -3, transition: { duration: 0.2, ease: "easeOut" } }}

@@ -1,5 +1,6 @@
 "use client";
 
+import { usePagedList } from "@/components/dashboard/PagedList";
 import React, { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -83,9 +84,9 @@ function PaymentsContent() {
       : "ALL";
 
   const [activeTab, setActiveTab] = useState<PayTab>(
-    statusParam ? "ledger" : canSubmitInvoice ? "submit" : "ledger"
+    statusParam ? "ledger" : canSubmitInvoice ? "submit" : "ledger",
   );
-  const [loading, setLoading] = useState(true);
+  const [optionsLoading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
@@ -95,11 +96,10 @@ function PaymentsContent() {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | PaymentLedgerStatus>(
-    initialStatus
+    initialStatus,
   );
 
   const [workOrders, setWorkOrders] = useState<WorkOrderRecord[]>([]);
-  const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
 
   const [workOrderId, setWorkOrderId] = useState("");
   const [invoiceNo, setInvoiceNo] = useState("");
@@ -119,22 +119,29 @@ function PaymentsContent() {
     }
   }, [searchParams]);
 
-  const preview = useMemo(() => computeInvoicePreview(baseAmount), [baseAmount]);
+  const preview = useMemo(
+    () => computeInvoicePreview(baseAmount),
+    [baseAmount],
+  );
 
-  const loadData = async () => {
+  const ledger = usePagedList<InvoiceRecord>(
+    activeTab === "ledger" ? "/api/invoices" : null,
+    "invoices",
+    searchQuery,
+    statusFilter,
+  );
+  const filteredInvoices = ledger.items;
+  const loading = activeTab === "submit" ? optionsLoading : ledger.loading;
+  const loadOptions = async () => {
     setLoading(true);
     try {
-      const [woRes, invRes] = await Promise.all([
-        apiFetch("/api/work-orders").catch(() => null),
-        apiFetch("/api/invoices").catch(() => null),
-      ]);
+      const woRes = await apiFetch("/api/work-orders?view=options").catch(
+        () => null,
+      );
       const woList: WorkOrderRecord[] =
-        woRes && woRes.ok ? (await woRes.json()).data?.workOrders ?? [] : [];
-      const invList: InvoiceRecord[] =
-        invRes && invRes.ok ? (await invRes.json()).data?.invoices ?? [] : [];
-
+        woRes && woRes.ok ? ((await woRes.json()).data?.workOrders ?? []) : [];
       setWorkOrders(woList);
-      setInvoices(invList);
+
       if (!workOrderId && woList[0]) setWorkOrderId(woList[0].id);
     } finally {
       setLoading(false);
@@ -142,24 +149,9 @@ function PaymentsContent() {
   };
 
   useEffect(() => {
-    loadData();
+    if (activeTab === "submit") void loadOptions();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const filteredInvoices = useMemo(() => {
-    return invoices.filter((inv) => {
-      if (statusFilter !== "ALL" && inv.status !== statusFilter) return false;
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        return (
-          inv.invoiceNo.toLowerCase().includes(q) ||
-          (inv.workOrder?.workOrderNo || "").toLowerCase().includes(q) ||
-          (inv.cloudProvider?.name || "").toLowerCase().includes(q)
-        );
-      }
-      return true;
-    });
-  }, [invoices, statusFilter, searchQuery]);
+  }, [activeTab]);
 
   const handleInvoiceDocUpload = async (file: File) => {
     setUploadingDoc(true);
@@ -199,7 +191,10 @@ function PaymentsContent() {
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        setFeedback({ type: "error", text: json.error || "Invoice submission failed" });
+        setFeedback({
+          type: "error",
+          text: json.error || "Invoice submission failed",
+        });
         return;
       }
       setFeedback({ type: "success", text: `Invoice ${invoiceNo} submitted` });
@@ -207,7 +202,7 @@ function PaymentsContent() {
       setBaseAmount("");
       setInvoiceDocUrl("");
       setActiveTab("ledger");
-      await loadData();
+      ledger.refresh();
     } finally {
       setSubmitting(false);
     }
@@ -215,7 +210,7 @@ function PaymentsContent() {
 
   const handleVerifyInvoice = async (
     id: string,
-    action: "MATCH_RATES" | "APPROVE_DELIVERY" | "DISPUTE"
+    action: "MATCH_RATES" | "APPROVE_DELIVERY" | "DISPUTE",
   ) => {
     setBusyKey(`${id}-${action}`);
     setFeedback(null);
@@ -227,11 +222,14 @@ function PaymentsContent() {
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        setFeedback({ type: "error", text: json.error || "Verification failed" });
+        setFeedback({
+          type: "error",
+          text: json.error || "Verification failed",
+        });
         return;
       }
       setFeedback({ type: "success", text: `Invoice updated (${action})` });
-      await loadData();
+      ledger.refresh();
     } finally {
       setBusyKey(null);
     }
@@ -240,7 +238,10 @@ function PaymentsContent() {
   const handleLeg1 = async (inv: InvoiceRecord) => {
     const ref = legRefMap[inv.id]?.trim();
     if (!ref) {
-      setFeedback({ type: "error", text: "Please enter Dept Challan / UTR reference" });
+      setFeedback({
+        type: "error",
+        text: "Please enter Dept Challan / UTR reference",
+      });
       return;
     }
     setBusyKey(`${inv.id}-LEG1`);
@@ -256,11 +257,17 @@ function PaymentsContent() {
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        setFeedback({ type: "error", text: json.error || "Leg 1 update failed" });
+        setFeedback({
+          type: "error",
+          text: json.error || "Leg 1 update failed",
+        });
         return;
       }
-      setFeedback({ type: "success", text: `Leg 1 recorded for ${inv.invoiceNo}` });
-      await loadData();
+      setFeedback({
+        type: "success",
+        text: `Leg 1 recorded for ${inv.invoiceNo}`,
+      });
+      ledger.refresh();
     } finally {
       setBusyKey(null);
     }
@@ -269,7 +276,10 @@ function PaymentsContent() {
   const handleLeg2 = async (inv: InvoiceRecord) => {
     const ref = legRefMap[inv.id]?.trim();
     if (!ref) {
-      setFeedback({ type: "error", text: "Please enter MahaIT Bank UTR reference" });
+      setFeedback({
+        type: "error",
+        text: "Please enter MahaIT Bank UTR reference",
+      });
       return;
     }
     setBusyKey(`${inv.id}-LEG2`);
@@ -286,11 +296,17 @@ function PaymentsContent() {
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        setFeedback({ type: "error", text: json.error || "Leg 2 disbursement failed" });
+        setFeedback({
+          type: "error",
+          text: json.error || "Leg 2 disbursement failed",
+        });
         return;
       }
-      setFeedback({ type: "success", text: `Leg 2 disbursed for ${inv.invoiceNo}` });
-      await loadData();
+      setFeedback({
+        type: "success",
+        text: `Leg 2 disbursed for ${inv.invoiceNo}`,
+      });
+      ledger.refresh();
     } finally {
       setBusyKey(null);
     }
@@ -327,9 +343,19 @@ function PaymentsContent() {
       <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
         {[
           ...(canSubmitInvoice
-            ? [{ key: "submit" as PayTab, label: t("payments.tabSubmit"), icon: FilePlus2 }]
+            ? [
+                {
+                  key: "submit" as PayTab,
+                  label: t("payments.tabSubmit"),
+                  icon: FilePlus2,
+                },
+              ]
             : []),
-          { key: "ledger" as PayTab, label: t("payments.tabLedger"), icon: CreditCard },
+          {
+            key: "ledger" as PayTab,
+            label: t("payments.tabLedger"),
+            icon: CreditCard,
+          },
         ].map((tab) => {
           const Icon = tab.icon;
           return (
@@ -483,7 +509,9 @@ function PaymentsContent() {
                     </div>
                   )}
                   {invoiceDocUrl && (
-                    <div className="text-xs text-emerald-700 truncate">✓ {invoiceDocUrl}</div>
+                    <div className="text-xs text-emerald-700 truncate">
+                      ✓ {invoiceDocUrl}
+                    </div>
                   )}
                 </div>
 
@@ -492,7 +520,9 @@ function PaymentsContent() {
                   disabled={submitting || !workOrderId || !baseAmount}
                   className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#b94700] hover:bg-[#8f3800] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
                 >
-                  {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  {submitting && (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  )}
                   {t("payments.submitInvoice")}
                 </button>
               </form>
@@ -506,30 +536,46 @@ function PaymentsContent() {
 
                 <div className="space-y-2.5 text-xs">
                   <div className="flex justify-between">
-                    <span className="text-slate-600">{t("payments.baseAmount")}</span>
-                    <span className="font-mono font-semibold text-slate-900">{formatINR(preview.baseAmount)}</span>
+                    <span className="text-slate-600">
+                      {t("payments.baseAmount")}
+                    </span>
+                    <span className="font-mono font-semibold text-slate-900">
+                      {formatINR(preview.baseAmount)}
+                    </span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-600">{t("payments.gst18")}</span>
-                    <span className="font-mono font-semibold text-slate-900">{formatINR(preview.gstAmount)}</span>
+                    <span className="text-slate-600">
+                      {t("payments.gst18")}
+                    </span>
+                    <span className="font-mono font-semibold text-slate-900">
+                      {formatINR(preview.gstAmount)}
+                    </span>
                   </div>
                   <div className="flex justify-between border-t border-slate-200 pt-2 text-sm font-bold">
-                    <span className="text-slate-900">{t("payments.grossAmount")}</span>
+                    <span className="text-slate-900">
+                      {t("payments.grossAmount")}
+                    </span>
                     <span className="font-mono text-amber-700">
                       {formatINR(preview.grossAmount)}
                     </span>
                   </div>
                   <div className="flex justify-between text-rose-700">
                     <span>{t("payments.itTds2")}</span>
-                    <span className="font-mono">- {formatINR(preview.itTdsAmount)}</span>
+                    <span className="font-mono">
+                      - {formatINR(preview.itTdsAmount)}
+                    </span>
                   </div>
                   <div className="flex justify-between text-rose-700">
                     <span>{t("payments.gstTds2")}</span>
-                    <span className="font-mono">- {formatINR(preview.gstTdsAmount)}</span>
+                    <span className="font-mono">
+                      - {formatINR(preview.gstTdsAmount)}
+                    </span>
                   </div>
                   <div className="flex justify-between border-t border-blue-200 pt-3 text-base font-bold text-emerald-700">
                     <span>{t("payments.netPayable")}</span>
-                    <span className="font-mono">{formatINR(preview.netPayableToCsp)}</span>
+                    <span className="font-mono">
+                      {formatINR(preview.netPayableToCsp)}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -560,14 +606,17 @@ function PaymentsContent() {
                             <StatusBadge status={inv.status} />
                           </div>
                           <div className="text-xs text-slate-500 mt-1">
-                            {inv.workOrder?.workOrderNo} · {inv.cloudProvider?.name} ·{" "}
+                            {inv.workOrder?.workOrderNo} ·{" "}
+                            {inv.cloudProvider?.name} ·{" "}
                             {formatDate(inv.billingPeriodStart, locale)} →{" "}
                             {formatDate(inv.billingPeriodEnd, locale)}
                           </div>
                         </div>
                         <div className="text-right text-xs space-y-0.5">
                           <div>
-                            <span className="text-slate-500">{t("payments.grossAmount")}: </span>
+                            <span className="text-slate-500">
+                              {t("payments.grossAmount")}:{" "}
+                            </span>
                             <span className="font-mono font-bold text-slate-900">
                               {formatINR(inv.grossAmount)}
                             </span>
@@ -576,13 +625,16 @@ function PaymentsContent() {
                             TDS (2% IT + 2% GST):{" "}
                             <span className="font-mono">
                               {formatINR(
-                                Number(inv.itTdsAmount) + Number(inv.gstTdsAmount)
+                                Number(inv.itTdsAmount) +
+                                  Number(inv.gstTdsAmount),
                               )}
                             </span>
                           </div>
                           <div className="text-emerald-700 font-bold">
                             {t("payments.netPayable")}:{" "}
-                            <span className="font-mono">{formatINR(inv.netPayableToCsp)}</span>
+                            <span className="font-mono">
+                              {formatINR(inv.netPayableToCsp)}
+                            </span>
                           </div>
                         </div>
                       </div>
@@ -611,7 +663,10 @@ function PaymentsContent() {
                           {inv.deptPaymentRef ? (
                             <div className="text-amber-800 space-y-0.5">
                               <div>
-                                Ref: <span className="font-mono font-semibold">{inv.deptPaymentRef}</span>
+                                Ref:{" "}
+                                <span className="font-mono font-semibold">
+                                  {inv.deptPaymentRef}
+                                </span>
                               </div>
                               <div>
                                 {formatINR(inv.deptPaidAmount)} ·{" "}
@@ -619,7 +674,9 @@ function PaymentsContent() {
                               </div>
                             </div>
                           ) : (
-                            <div className="text-amber-700/80">{t("payments.pendingLeg1")}</div>
+                            <div className="text-amber-700/80">
+                              {t("payments.pendingLeg1")}
+                            </div>
                           )}
                         </div>
 
@@ -642,32 +699,39 @@ function PaymentsContent() {
                               </div>
                             </div>
                           ) : (
-                            <div className="text-emerald-700/80">{t("payments.pendingLeg2")}</div>
+                            <div className="text-emerald-700/80">
+                              {t("payments.pendingLeg2")}
+                            </div>
                           )}
                         </div>
                       </div>
 
                       {/* Role-Gated Payment Actions */}
                       <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
-                        {canVerifyMatch && inv.status === "INVOICE_SUBMITTED" && (
-                          <button
-                            type="button"
-                            disabled={busyKey === `${inv.id}-MATCH_RATES`}
-                            onClick={() => handleVerifyInvoice(inv.id, "MATCH_RATES")}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#190e09] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
-                          >
-                            {busyKey === `${inv.id}-MATCH_RATES` && (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            )}
-                            {t("payments.markMatched")}
-                          </button>
-                        )}
+                        {canVerifyMatch &&
+                          inv.status === "INVOICE_SUBMITTED" && (
+                            <button
+                              type="button"
+                              disabled={busyKey === `${inv.id}-MATCH_RATES`}
+                              onClick={() =>
+                                handleVerifyInvoice(inv.id, "MATCH_RATES")
+                              }
+                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#190e09] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                            >
+                              {busyKey === `${inv.id}-MATCH_RATES` && (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              )}
+                              {t("payments.markMatched")}
+                            </button>
+                          )}
 
                         {canApproveDelivery && inv.status === "MATCHED" && (
                           <button
                             type="button"
                             disabled={busyKey === `${inv.id}-APPROVE_DELIVERY`}
-                            onClick={() => handleVerifyInvoice(inv.id, "APPROVE_DELIVERY")}
+                            onClick={() =>
+                              handleVerifyInvoice(inv.id, "APPROVE_DELIVERY")
+                            }
                             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-indigo-600 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
                           >
                             {busyKey === `${inv.id}-APPROVE_DELIVERY` && (
@@ -677,8 +741,10 @@ function PaymentsContent() {
                           </button>
                         )}
 
-                        {((canRecordLeg1 && inv.status === "APPROVED_FOR_PAYMENT") ||
-                          (canDisburseLeg2 && inv.status === "DEPT_PAID_TO_MAHAIT")) && (
+                        {((canRecordLeg1 &&
+                          inv.status === "APPROVED_FOR_PAYMENT") ||
+                          (canDisburseLeg2 &&
+                            inv.status === "DEPT_PAID_TO_MAHAIT")) && (
                           <>
                             <input
                               placeholder={
@@ -695,34 +761,36 @@ function PaymentsContent() {
                               }
                               className="flex-1 min-w-[210px] px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-mono"
                             />
-                            {inv.status === "APPROVED_FOR_PAYMENT" && canRecordLeg1 && (
-                              <button
-                                type="button"
-                                disabled={busyKey === `${inv.id}-LEG1`}
-                                onClick={() => handleLeg1(inv)}
-                                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-600 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
-                              >
-                                {busyKey === `${inv.id}-LEG1` && (
-                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                )}
-                                {t("payments.recordLeg1")}
-                                <ArrowRight className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                            {inv.status === "DEPT_PAID_TO_MAHAIT" && canDisburseLeg2 && (
-                              <button
-                                type="button"
-                                disabled={busyKey === `${inv.id}-LEG2`}
-                                onClick={() => handleLeg2(inv)}
-                                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
-                              >
-                                {busyKey === `${inv.id}-LEG2` && (
-                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                )}
-                                {t("payments.recordLeg2")}
-                                <ArrowRight className="w-3.5 h-3.5" />
-                              </button>
-                            )}
+                            {inv.status === "APPROVED_FOR_PAYMENT" &&
+                              canRecordLeg1 && (
+                                <button
+                                  type="button"
+                                  disabled={busyKey === `${inv.id}-LEG1`}
+                                  onClick={() => handleLeg1(inv)}
+                                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-600 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                                >
+                                  {busyKey === `${inv.id}-LEG1` && (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  )}
+                                  {t("payments.recordLeg1")}
+                                  <ArrowRight className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            {inv.status === "DEPT_PAID_TO_MAHAIT" &&
+                              canDisburseLeg2 && (
+                                <button
+                                  type="button"
+                                  disabled={busyKey === `${inv.id}-LEG2`}
+                                  onClick={() => handleLeg2(inv)}
+                                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                                >
+                                  {busyKey === `${inv.id}-LEG2` && (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  )}
+                                  {t("payments.recordLeg2")}
+                                  <ArrowRight className="w-3.5 h-3.5" />
+                                </button>
+                              )}
                           </>
                         )}
                       </div>
@@ -734,6 +802,7 @@ function PaymentsContent() {
           )}
         </>
       )}
+      {ledger.controls}
     </div>
   );
 }

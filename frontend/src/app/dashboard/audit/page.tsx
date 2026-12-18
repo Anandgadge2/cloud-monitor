@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
-import * as XLSX from "xlsx";
+import { usePagedList } from "@/components/dashboard/PagedList";
 import {
   Clock,
   Download,
@@ -37,8 +37,8 @@ export default function AuditPage() {
   const [activeTab, setActiveTab] = useState<AuditTab>("aging");
   const [loading, setLoading] = useState(true);
   const [pendingInvoices, setPendingInvoices] = useState<InvoiceRecord[]>([]);
-  const [auditLogs, setAuditLogs] = useState<AuditLogRecord[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
+  const [agingPage, setAgingPage] = useState(1);
   const [bucketFilter, setBucketFilter] = useState<AgingBucket>("ALL");
   const [actionFilter, setActionFilter] = useState("");
   const [entityFilter, setEntityFilter] = useState("");
@@ -48,10 +48,9 @@ export default function AuditPage() {
     async function load() {
       setLoading(true);
       try {
-        const [repRes, logRes] = await Promise.all([
-          apiFetch("/api/reports/pending-payments").catch(() => null),
-          apiFetch("/api/audit-logs?limit=100").catch(() => null),
-        ]);
+        const repRes = await apiFetch("/api/reports/pending-payments").catch(
+          () => null,
+        );
         if (!active) return;
 
         if (repRes && repRes.ok) {
@@ -63,14 +62,9 @@ export default function AuditPage() {
             const j = await invRes.json();
             const list: InvoiceRecord[] = j.data?.invoices ?? [];
             setPendingInvoices(
-              list.filter((i) => i.status !== "MAHAIT_DISBURSED_TO_CSP")
+              list.filter((i) => i.status !== "MAHAIT_DISBURSED_TO_CSP"),
             );
           }
-        }
-
-        if (logRes && logRes.ok) {
-          const j = await logRes.json();
-          setAuditLogs(j.data?.auditLogs ?? []);
         }
       } finally {
         if (active) setLoading(false);
@@ -110,55 +104,72 @@ export default function AuditPage() {
     });
   }, [pendingInvoices, bucketFilter, searchQuery]);
 
-  const filteredLogs = useMemo(() => {
-    return auditLogs.filter((l) => {
-      if (
-        actionFilter &&
-        !l.action.toLowerCase().includes(actionFilter.toLowerCase())
-      ) {
-        return false;
+  const logs = usePagedList<AuditLogRecord>(
+    activeTab === "logs" ? "/api/audit-logs" : null,
+    "auditLogs",
+    actionFilter,
+    "ALL",
+    entityFilter,
+  );
+  const filteredLogs = logs.items;
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState(false);
+  const exportExcel = async () => {
+    setExporting(true);
+    setExportError(false);
+    try {
+      const XLSX = await import("xlsx");
+      if (activeTab === "aging") {
+        const rows = filteredPending.map((inv) => ({
+          InvoiceNo: inv.invoiceNo,
+          WorkOrderNo: inv.workOrder?.workOrderNo || "",
+          CSP: inv.cloudProvider?.name || "",
+          GrossAmountINR: inv.grossAmount,
+          NetPayableINR: inv.netPayableToCsp,
+          Status: inv.status,
+          AgingDays: daysSince(inv.createdAt),
+          Leg1Ref: inv.deptPaymentRef || "",
+          Leg2Ref: inv.mahaitDisbursementRef || "",
+        }));
+        const ws = XLSX.utils.json_to_sheet(rows);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "Pending_Payment_Aging");
+        XLSX.writeFile(wb, "mahait-pending-payment-aging.xlsx");
+      } else {
+        const all: AuditLogRecord[] = [];
+        const params = new URLSearchParams({
+          view: "list",
+          limit: "100",
+          action: actionFilter.trim(),
+          entitySearch: entityFilter.trim(),
+        });
+        let pages = 1;
+        for (let page = 1; page <= pages; page++) {
+          params.set("page", String(page));
+          const res = await apiFetch("/api/audit-logs?" + params);
+          if (!res.ok) throw Error();
+          const { data } = await res.json();
+          if (page === 1) pages = data.pagination.totalPages;
+          all.push(...data.auditLogs);
+        }
+        const rows = all.map((l) => ({
+          Timestamp: l.createdAt,
+          ActorEmail: l.actorEmail || "",
+          ActorRole: l.actorRole || "",
+          Action: l.action,
+          EntityType: l.entityType,
+          EntityId: l.entityId,
+          IPAddress: l.ipAddress || "",
+        }));
+        const ws = XLSX.utils.json_to_sheet(rows);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "AuditLogs");
+        XLSX.writeFile(wb, "mahait-immutable-audit-logs.xlsx");
       }
-      if (
-        entityFilter &&
-        !l.entityType.toLowerCase().includes(entityFilter.toLowerCase())
-      ) {
-        return false;
-      }
-      return true;
-    });
-  }, [auditLogs, actionFilter, entityFilter]);
-
-  const exportExcel = () => {
-    if (activeTab === "aging") {
-      const rows = filteredPending.map((inv) => ({
-        InvoiceNo: inv.invoiceNo,
-        WorkOrderNo: inv.workOrder?.workOrderNo || "",
-        CSP: inv.cloudProvider?.name || "",
-        GrossAmountINR: inv.grossAmount,
-        NetPayableINR: inv.netPayableToCsp,
-        Status: inv.status,
-        AgingDays: daysSince(inv.createdAt),
-        Leg1Ref: inv.deptPaymentRef || "",
-        Leg2Ref: inv.mahaitDisbursementRef || "",
-      }));
-      const ws = XLSX.utils.json_to_sheet(rows);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, "Pending_Payment_Aging");
-      XLSX.writeFile(wb, "mahait-pending-payment-aging.xlsx");
-    } else {
-      const rows = filteredLogs.map((l) => ({
-        Timestamp: l.createdAt,
-        ActorEmail: l.actorEmail || "",
-        ActorRole: l.actorRole || "",
-        Action: l.action,
-        EntityType: l.entityType,
-        EntityId: l.entityId,
-        IPAddress: l.ipAddress || "",
-      }));
-      const ws = XLSX.utils.json_to_sheet(rows);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, "AuditLogs");
-      XLSX.writeFile(wb, "mahait-immutable-audit-logs.xlsx");
+    } catch {
+      setExportError(true);
+    } finally {
+      setExporting(false);
     }
   };
 
@@ -174,14 +185,23 @@ export default function AuditPage() {
 
         <button
           type="button"
+          disabled={
+            exporting ||
+            (activeTab === "aging" ? loading : logs.loading || logs.failed)
+          }
           onClick={exportExcel}
           className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[#b94700] hover:bg-[#8f3800] text-white text-xs font-semibold cursor-pointer shadow-xs"
         >
           <Download className="w-4 h-4" />
-          {t("common.exportExcel")}
+          {exporting ? t("common.loading") : t("common.exportExcel")}
         </button>
       </div>
 
+      {exportError && (
+        <p role="alert">
+          {locale === "mr" ? "निर्यात अयशस्वी" : "Export failed. Please retry."}
+        </p>
+      )}
       {user.role === "AUDITOR" && (
         <div className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-xs font-semibold text-indigo-800 flex items-center gap-2">
           <ShieldCheck className="w-4 h-4 shrink-0" />
@@ -203,21 +223,23 @@ export default function AuditPage() {
           <Clock className="w-4 h-4" />
           {t("audit.tabAging")}
         </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab("logs")}
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer ${
-            activeTab === "logs"
-              ? "bg-[#190e09] text-white shadow-sm"
-              : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-100"
-          }`}
-        >
-          <ShieldAlert className="w-4 h-4" />
-          {t("audit.tabAuditLogs")}
-        </button>
+        {user.role !== "DEPT_APPROVING_AUTH" && (
+          <button
+            type="button"
+            onClick={() => setActiveTab("logs")}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer ${
+              activeTab === "logs"
+                ? "bg-[#190e09] text-white shadow-sm"
+                : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-100"
+            }`}
+          >
+            <ShieldAlert className="w-4 h-4" />
+            {t("audit.tabAuditLogs")}
+          </button>
+        )}
       </div>
 
-      {loading ? (
+      {loading && activeTab === "aging" ? (
         <PortalLoader />
       ) : (
         <>
@@ -226,24 +248,49 @@ export default function AuditPage() {
               {/* Clickable Aging Buckets */}
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                 {[
-                  { key: "0_15" as AgingBucket, label: t("audit.aging0to15"), count: agingBuckets.d0_15, cls: "border-emerald-200 bg-emerald-50 text-emerald-900" },
-                  { key: "16_30" as AgingBucket, label: t("audit.aging16to30"), count: agingBuckets.d16_30, cls: "border-sky-200 bg-sky-50 text-sky-900" },
-                  { key: "31_60" as AgingBucket, label: t("audit.aging31to60"), count: agingBuckets.d31_60, cls: "border-amber-200 bg-amber-50 text-amber-900" },
-                  { key: "60_PLUS" as AgingBucket, label: t("audit.aging60Plus"), count: agingBuckets.d60Plus, cls: "border-rose-200 bg-rose-50 text-rose-900" },
+                  {
+                    key: "0_15" as AgingBucket,
+                    label: t("audit.aging0to15"),
+                    count: agingBuckets.d0_15,
+                    cls: "border-emerald-200 bg-emerald-50 text-emerald-900",
+                  },
+                  {
+                    key: "16_30" as AgingBucket,
+                    label: t("audit.aging16to30"),
+                    count: agingBuckets.d16_30,
+                    cls: "border-sky-200 bg-sky-50 text-sky-900",
+                  },
+                  {
+                    key: "31_60" as AgingBucket,
+                    label: t("audit.aging31to60"),
+                    count: agingBuckets.d31_60,
+                    cls: "border-amber-200 bg-amber-50 text-amber-900",
+                  },
+                  {
+                    key: "60_PLUS" as AgingBucket,
+                    label: t("audit.aging60Plus"),
+                    count: agingBuckets.d60Plus,
+                    cls: "border-rose-200 bg-rose-50 text-rose-900",
+                  },
                 ].map((b) => {
                   const selected = bucketFilter === b.key;
                   return (
                     <button
                       key={b.key}
                       type="button"
-                      onClick={() =>
-                        setBucketFilter(selected ? "ALL" : b.key)
-                      }
+                      onClick={() => {
+                        setAgingPage(1);
+                        setBucketFilter(selected ? "ALL" : b.key);
+                      }}
                       className={`text-left rounded-2xl border p-4 transition-all cursor-pointer ${b.cls} ${
-                        selected ? "ring-2 ring-blue-600 shadow-sm" : "hover:shadow-xs"
+                        selected
+                          ? "ring-2 ring-blue-600 shadow-sm"
+                          : "hover:shadow-xs"
                       }`}
                     >
-                      <div className="text-xs font-semibold opacity-80">{b.label}</div>
+                      <div className="text-xs font-semibold opacity-80">
+                        {b.label}
+                      </div>
                       <div className="text-2xl font-bold mt-1">{b.count}</div>
                     </button>
                   );
@@ -257,7 +304,10 @@ export default function AuditPage() {
                   <input
                     type="search"
                     value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onChange={(e) => {
+                      setAgingPage(1);
+                      setSearchQuery(e.target.value);
+                    }}
                     placeholder={t("common.searchPlaceholder")}
                     className="w-full h-10 pl-9 pr-3 rounded-xl border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#b94700]"
                   />
@@ -265,7 +315,10 @@ export default function AuditPage() {
                 {bucketFilter !== "ALL" && (
                   <button
                     type="button"
-                    onClick={() => setBucketFilter("ALL")}
+                    onClick={() => {
+                      setAgingPage(1);
+                      setBucketFilter("ALL");
+                    }}
                     className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                   >
                     {t("common.all")}
@@ -279,45 +332,79 @@ export default function AuditPage() {
                   <thead className="text-slate-500 border-b border-slate-200 whitespace-nowrap">
                     <tr>
                       <th className="py-2 pr-3">{t("payments.invoiceNo")}</th>
-                      <th className="py-2 pr-3">{t("requisitions.workOrderNo")}</th>
+                      <th className="py-2 pr-3">
+                        {t("requisitions.workOrderNo")}
+                      </th>
                       <th className="py-2 pr-3">{t("onboarding.cspName")}</th>
                       <th className="py-2 pr-3">{t("payments.grossAmount")}</th>
                       <th className="py-2 pr-3">{t("payments.netPayable")}</th>
-                      <th className="py-2 pr-3">{t("dashboard.avgAgingDays")}</th>
+                      <th className="py-2 pr-3">
+                        {t("dashboard.avgAgingDays")}
+                      </th>
                       <th className="py-2">{t("common.status")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {filteredPending.length === 0 ? (
                       <tr>
-                        <td colSpan={7} className="py-8 text-center text-slate-500">
+                        <td
+                          colSpan={7}
+                          className="py-8 text-center text-slate-500"
+                        >
                           {t("common.noRecords")}
                         </td>
                       </tr>
                     ) : (
-                      filteredPending.map((inv) => (
-                        <tr key={inv.id}>
-                          <td className="py-3 pr-3 font-mono font-bold">{inv.invoiceNo}</td>
-                          <td className="py-3 pr-3 font-mono">
-                            {inv.workOrder?.workOrderNo || "—"}
-                          </td>
-                          <td className="py-3 pr-3">{inv.cloudProvider?.name || "—"}</td>
-                          <td className="py-3 pr-3 font-mono">{formatINR(inv.grossAmount)}</td>
-                          <td className="py-3 pr-3 font-mono font-semibold">
-                            {formatINR(inv.netPayableToCsp)}
-                          </td>
-                          <td className="py-3 pr-3 font-mono">
-                            {daysSince(inv.createdAt)} {t("common.days")}
-                          </td>
-                          <td className="py-3">
-                            <StatusBadge status={inv.status} />
-                          </td>
-                        </tr>
-                      ))
+                      filteredPending
+                        .slice((agingPage - 1) * 25, agingPage * 25)
+                        .map((inv) => (
+                          <tr key={inv.id}>
+                            <td className="py-3 pr-3 font-mono font-bold">
+                              {inv.invoiceNo}
+                            </td>
+                            <td className="py-3 pr-3 font-mono">
+                              {inv.workOrder?.workOrderNo || "—"}
+                            </td>
+                            <td className="py-3 pr-3">
+                              {inv.cloudProvider?.name || "—"}
+                            </td>
+                            <td className="py-3 pr-3 font-mono">
+                              {formatINR(inv.grossAmount)}
+                            </td>
+                            <td className="py-3 pr-3 font-mono font-semibold">
+                              {formatINR(inv.netPayableToCsp)}
+                            </td>
+                            <td className="py-3 pr-3 font-mono">
+                              {daysSince(inv.createdAt)} {t("common.days")}
+                            </td>
+                            <td className="py-3">
+                              <StatusBadge status={inv.status} />
+                            </td>
+                          </tr>
+                        ))
                     )}
                   </tbody>
                 </table>
               </div>
+              {filteredPending.length > 25 && (
+                <div className="flex gap-3 justify-end items-center">
+                  <button
+                    className="pill"
+                    disabled={agingPage === 1}
+                    onClick={() => setAgingPage(agingPage - 1)}
+                  >
+                    {t("common.back")}
+                  </button>
+                  {agingPage}
+                  <button
+                    className="pill"
+                    disabled={agingPage * 25 >= filteredPending.length}
+                    onClick={() => setAgingPage(agingPage + 1)}
+                  >
+                    {t("common.next")}
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
@@ -351,9 +438,16 @@ export default function AuditPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {filteredLogs.length === 0 ? (
+                    {logs.loading ? (
                       <tr>
-                        <td colSpan={6} className="py-8 text-center text-slate-500">
+                        <td colSpan={6}>{t("common.loading")}</td>
+                      </tr>
+                    ) : filteredLogs.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={6}
+                          className="py-8 text-center text-slate-500"
+                        >
                           {t("common.noRecords")}
                         </td>
                       </tr>
@@ -384,6 +478,7 @@ export default function AuditPage() {
                   </tbody>
                 </table>
               </div>
+              {logs.controls}
             </div>
           )}
         </>
