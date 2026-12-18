@@ -16,24 +16,31 @@ import {
 import { LanguageSwitcher } from "@/components/ui/LanguageSwitcher";
 import { cn } from "@/lib/utils";
 
+type DropdownKey = "services" | "governance" | "resources" | null;
+
 export function LandingNavbar() {
   const t = useTranslations();
   const pathname = usePathname();
-  const [openDropdown, setOpenDropdown] = useState<boolean>(false);
+  const [openDropdown, setOpenDropdown] = useState<DropdownKey>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const moduleLinks = [
+  const servicesLinks = [
     { href: "/dashboard/onboarding", label: t("nav.onboarding") },
     { href: "/dashboard/requisitions", label: t("nav.requisitions") },
     { href: "/dashboard/payments", label: t("nav.payments") },
     { href: "/dashboard/audit", label: t("nav.audit") },
   ];
 
-  const topLinks = [
-    { href: "/", label: t("footer.home") },
+  const governanceLinks = [
     { href: "/about", label: t("landing.aboutNav") },
     { href: "/workflow", label: t("landing.navWorkflow") },
     { href: "/compliance", label: t("landing.navCompliance") },
+  ];
+
+  const resourceLinks = [
+    { href: "/#rate-comparison", label: t("landing.rateTableTitle") },
+    { href: "/#how-it-works", label: t("landing.howItWorksTitle") },
+    { href: "/#faq", label: t("landing.faqTitle") },
   ];
 
   return (
@@ -41,78 +48,93 @@ export function LandingNavbar() {
       {/* Subtle Tricolor Micro-Strip */}
       <div className="h-1 w-full bg-gradient-to-r from-[#FF9933] via-white to-[#138808]" />
 
-      {/* Main Deep Marine Navbar */}
-      <header className="bg-[#043959]/95 backdrop-blur-md border-b border-white/10 text-white shadow-md">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 sm:gap-4">
+      {/* Main Institutional #0B3B60 Navbar */}
+      <header className="bg-[#0B3B60]/95 backdrop-blur-md border-b border-white/10 text-white shadow-md">
+        <div className="max-w-[1240px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           {/* Brand */}
           <Link href="/" className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#00B388] flex items-center justify-center shadow-lg shadow-[#00B388]/25 shrink-0">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#00A884] flex items-center justify-center shadow-lg shadow-[#00A884]/25 shrink-0">
               <Landmark className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
             </div>
             <div className="min-w-0">
               <div className="text-xs sm:text-base font-bold tracking-tight text-white truncate">
                 {t("common.portalShort")}
               </div>
-              <div className="text-[11px] text-[#38BDF8] hidden sm:block font-medium truncate">
+              <div className="text-[11px] text-sky-300 hidden sm:block font-medium truncate">
                 {t("common.govtOfMaharashtra")} · MahaIT
               </div>
             </div>
           </Link>
 
-          {/* Desktop Navigation */}
-          <nav className="hidden lg:flex items-center gap-6 text-sm font-medium text-slate-200">
-            {topLinks.map((lnk) => (
-              <Link
-                key={lnk.href}
-                href={lnk.href}
-                className={cn(
-                  "transition-colors hover:text-[#00B388]",
-                  pathname === lnk.href && "text-[#00B388] font-semibold"
-                )}
-              >
-                {lnk.label}
-              </Link>
-            ))}
-
-            {/* Modules Dropdown */}
-            <div
-              className="relative"
-              onMouseEnter={() => setOpenDropdown(true)}
-              onMouseLeave={() => setOpenDropdown(false)}
+          {/* Desktop Navigation with Accessible Dropdowns */}
+          <nav
+            aria-label="Primary Navigation"
+            className="hidden lg:flex items-center gap-6 text-sm font-medium text-slate-200"
+          >
+            <Link
+              href="/"
+              className={cn(
+                "transition-colors duration-180 hover:text-[#00A884]",
+                pathname === "/" && "text-[#00A884] font-semibold"
+              )}
             >
-              <button
-                type="button"
-                onClick={() => setOpenDropdown((p) => !p)}
-                className="inline-flex items-center gap-1 hover:text-[#00B388] transition-colors py-2 cursor-pointer"
-              >
-                <span>{t("landing.navModules")}</span>
-                <ChevronDown className="w-3.5 h-3.5 opacity-80" />
-              </button>
-              <AnimatePresence>
-                {openDropdown && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: 4 }}
-                    transition={{ duration: 0.16 }}
-                    className="absolute left-0 top-full pt-1 w-64"
+              {t("footer.home")}
+            </Link>
+
+            {[
+              { key: "services" as const, label: t("landing.navServices"), items: servicesLinks },
+              { key: "governance" as const, label: t("landing.navGovernance"), items: governanceLinks },
+              { key: "resources" as const, label: t("landing.navResources"), items: resourceLinks },
+            ].map((menu) => {
+              const isOpen = openDropdown === menu.key;
+              return (
+                <div
+                  key={menu.key}
+                  className="relative"
+                  onMouseEnter={() => setOpenDropdown(menu.key)}
+                  onMouseLeave={() => setOpenDropdown(null)}
+                >
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    onClick={() => setOpenDropdown(isOpen ? null : menu.key)}
+                    className="inline-flex items-center gap-1 hover:text-[#00A884] transition-colors duration-180 py-2 cursor-pointer"
                   >
-                    <div className="rounded-xl bg-white text-slate-800 border border-slate-200 shadow-xl p-2 space-y-1">
-                      {moduleLinks.map((m) => (
-                        <Link
-                          key={m.href}
-                          href={m.href}
-                          onClick={() => setOpenDropdown(false)}
-                          className="block px-3 py-2 rounded-lg text-xs font-semibold hover:bg-[#F3F6FA] hover:text-[#043959] transition-colors"
-                        >
-                          {m.label}
-                        </Link>
-                      ))}
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
+                    <span>{menu.label}</span>
+                    <ChevronDown
+                      className={cn(
+                        "w-3.5 h-3.5 opacity-80 transition-transform duration-200",
+                        isOpen && "rotate-180"
+                      )}
+                    />
+                  </button>
+                  <AnimatePresence>
+                    {isOpen && (
+                      <motion.div
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: 4 }}
+                        transition={{ duration: 0.25, ease: "easeInOut" }}
+                        className="absolute left-0 top-full pt-1 w-64"
+                      >
+                        <div className="rounded-xl bg-white text-[#0F172A] border border-[#E2E8F0] shadow-xl p-2 space-y-1">
+                          {menu.items.map((item) => (
+                            <Link
+                              key={item.href}
+                              href={item.href}
+                              onClick={() => setOpenDropdown(null)}
+                              className="block px-3 py-2 rounded-lg text-xs font-semibold hover:bg-[#F6F8FB] hover:text-[#0B3B60] transition-colors"
+                            >
+                              {item.label}
+                            </Link>
+                          ))}
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+              );
+            })}
           </nav>
 
           {/* Right Actions */}
@@ -122,15 +144,13 @@ export function LandingNavbar() {
               {t("common.certInAligned")}
             </span>
             <LanguageSwitcher variant="dark" />
-            <motion.div whileHover={{ y: -1 }} whileTap={{ scale: 0.97 }}>
-              <Link
-                href="/login"
-                className="hidden sm:inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[#00B388] hover:bg-[#009973] text-white text-xs sm:text-sm font-semibold transition-all shadow-md shadow-[#00B388]/25"
-              >
-                <Lock className="w-3.5 h-3.5" />
-                {t("landing.navSignIn")}
-              </Link>
-            </motion.div>
+            <Link
+              href="/login"
+              className="hidden sm:inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[#00A884] hover:bg-[#009474] text-white text-xs sm:text-sm font-semibold transition-colors duration-180 shadow-md shadow-[#00A884]/25"
+            >
+              <Lock className="w-3.5 h-3.5" />
+              {t("landing.navSignIn")}
+            </Link>
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
@@ -159,13 +179,13 @@ export function LandingNavbar() {
               initial={{ x: "-100%" }}
               animate={{ x: 0 }}
               exit={{ x: "-100%" }}
-              transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
-              className="fixed inset-y-0 left-0 w-72 z-50 bg-[#043959]/95 backdrop-blur-2xl border-r border-white/15 text-white p-5 flex flex-col justify-between shadow-2xl lg:hidden overflow-y-auto"
+              transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+              className="fixed inset-y-0 left-0 w-72 z-50 bg-[#0B3B60]/95 backdrop-blur-2xl border-r border-white/15 text-white p-5 flex flex-col justify-between shadow-2xl lg:hidden overflow-y-auto"
             >
               <div className="space-y-6">
                 <div className="flex items-center justify-between gap-2 pb-4 border-b border-white/10">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-9 h-9 rounded-xl bg-[#00B388] flex items-center justify-center shrink-0">
+                    <div className="w-9 h-9 rounded-xl bg-[#00A884] flex items-center justify-center shrink-0">
                       <Landmark className="w-4 h-4 text-white" />
                     </div>
                     <span className="text-sm font-bold truncate">
@@ -182,12 +202,24 @@ export function LandingNavbar() {
                   </button>
                 </div>
 
-                {/* Section 1: Navigation */}
+                {/* Navigation */}
                 <div className="space-y-1.5">
-                  <div className="px-3 text-[10px] font-bold uppercase tracking-wider text-[#00B388]">
+                  <div className="px-3 text-[10px] font-bold uppercase tracking-wider text-[#00A884]">
                     {t("landing.drawerNavTitle")}
                   </div>
-                  {topLinks.map((lnk) => (
+                  <Link
+                    href="/"
+                    onClick={() => setMobileOpen(false)}
+                    className={cn(
+                      "block px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors",
+                      pathname === "/"
+                        ? "bg-[#00A884] text-white"
+                        : "text-slate-200 hover:bg-white/10"
+                    )}
+                  >
+                    {t("footer.home")}
+                  </Link>
+                  {governanceLinks.map((lnk) => (
                     <Link
                       key={lnk.href}
                       href={lnk.href}
@@ -195,7 +227,7 @@ export function LandingNavbar() {
                       className={cn(
                         "block px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors",
                         pathname === lnk.href
-                          ? "bg-[#00B388] text-white"
+                          ? "bg-[#00A884] text-white"
                           : "text-slate-200 hover:bg-white/10"
                       )}
                     >
@@ -204,12 +236,12 @@ export function LandingNavbar() {
                   ))}
                 </div>
 
-                {/* Section 2: Portal Modules */}
+                {/* Portal Modules */}
                 <div className="space-y-1.5 pt-2 border-t border-white/10">
-                  <div className="px-3 text-[10px] font-bold uppercase tracking-wider text-[#38BDF8]">
+                  <div className="px-3 text-[10px] font-bold uppercase tracking-wider text-sky-300">
                     {t("landing.drawerModulesTitle")}
                   </div>
-                  {moduleLinks.map((m) => (
+                  {servicesLinks.map((m) => (
                     <Link
                       key={m.href}
                       href={m.href}
@@ -230,7 +262,7 @@ export function LandingNavbar() {
                 <Link
                   href="/login"
                   onClick={() => setMobileOpen(false)}
-                  className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-[#00B388] hover:bg-[#009973] text-white text-xs font-bold shadow-lg"
+                  className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-[#00A884] hover:bg-[#009474] text-white text-xs font-bold shadow-lg"
                 >
                   <Lock className="w-3.5 h-3.5" />
                   {t("landing.navSignIn")}

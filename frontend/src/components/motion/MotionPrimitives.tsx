@@ -3,8 +3,7 @@
 import React from "react";
 import { motion } from "framer-motion";
 
-const EASE_DECEL: [number, number, number, number] = [0.22, 1, 0.36, 1];
-const EASE_OUT: [number, number, number, number] = [0.25, 1, 0.5, 1];
+const EASE_CIVIC: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
 export function FadeInSection({
   children,
@@ -17,10 +16,10 @@ export function FadeInSection({
 }) {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 18 }}
+      initial={{ opacity: 0, y: 16 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: "-40px" }}
-      transition={{ duration: 0.45, delay, ease: EASE_DECEL }}
+      transition={{ duration: 0.5, delay, ease: EASE_CIVIC }}
       className={className}
     >
       {children}
@@ -38,12 +37,13 @@ export function StaggerList({
   return (
     <motion.div
       initial="hidden"
-      animate="visible"
+      whileInView="visible"
+      viewport={{ once: true, margin: "-40px" }}
       variants={{
         hidden: {},
         visible: {
           transition: {
-            staggerChildren: 0.05,
+            staggerChildren: 0.08,
           },
         },
       }}
@@ -65,15 +65,15 @@ export function StaggerCard({
 }) {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 14 }}
-      animate={{ opacity: 1, y: 0 }}
+      initial={{ opacity: 0, y: 16 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: "-30px" }}
       transition={{
-        duration: 0.35,
-        delay: Math.min(index * 0.045, 0.28),
-        ease: EASE_DECEL,
+        duration: 0.5,
+        delay: Math.min(index * 0.08, 0.32),
+        ease: EASE_CIVIC,
       }}
-      whileHover={{ y: -3, transition: { duration: 0.18, ease: EASE_OUT } }}
-      whileTap={{ scale: 0.985, transition: { duration: 0.12, ease: EASE_OUT } }}
+      whileHover={{ y: -3, transition: { duration: 0.2, ease: "easeOut" } }}
       className={className}
     >
       {children}
@@ -93,7 +93,7 @@ export function PageTransition({
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -6 }}
-      transition={{ duration: 0.26, ease: EASE_DECEL }}
+      transition={{ duration: 0.25, ease: EASE_CIVIC }}
       className={className}
     >
       {children}

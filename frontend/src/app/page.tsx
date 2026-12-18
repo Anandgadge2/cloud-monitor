@@ -6,135 +6,37 @@ import { useTranslations } from "next-intl";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowRight,
+  BellRing,
   Building2,
   Calculator,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Cloud,
   FileCheck2,
   Globe,
-  Landmark,
+  Headphones,
   Layers,
-  Server,
+  MapPin,
   ShieldCheck,
   Sparkles,
   Users,
 } from "lucide-react";
 import { LandingNavbar } from "@/components/layout/LandingNavbar";
 import { PortalFooter } from "@/components/layout/PortalFooter";
-import { FadeInSection } from "@/components/motion/MotionPrimitives";
-import { RoleBadge } from "@/components/ui/StatusBadge";
-import type { Role } from "@/types/portal";
-
-const RBAC_ROLES: Array<{ role: Role; color: string; scope: string }> = [
-  {
-    role: "DEPT_NODAL_OFFICER",
-    color: "border-amber-200 bg-amber-50/60",
-    scope: "Dept & Project Onboarding, BoQ Requisition Draft & Submission",
-  },
-  {
-    role: "DEPT_APPROVING_AUTH",
-    color: "border-orange-200 bg-orange-50/60",
-    scope: "Administrative & Budget Approval, Leg 1 Dept Remittance",
-  },
-  {
-    role: "CSP_PROVIDER",
-    color: "border-emerald-200 bg-emerald-50/60",
-    scope: "MeitY KYC, SKU Rate Cards, Monthly/Milestone Invoices",
-  },
-  {
-    role: "MAHAIT_REVIEWER",
-    color: "border-sky-200 bg-sky-50/60",
-    scope: "Technical Scrutiny against Approved Rate Cards & BoQ Validation",
-  },
-  {
-    role: "MAHAIT_FINANCE",
-    color: "border-indigo-200 bg-indigo-50/60",
-    scope: "Financial Sanction, PDF Work Orders, Leg 1 Receipt & Leg 2 TDS Disbursement",
-  },
-  {
-    role: "MAHAIT_ADMIN",
-    color: "border-purple-200 bg-purple-50/60",
-    scope: "Dept/CSP Verification Queue, Rate Card SKU Approval, Platform Governance",
-  },
-  {
-    role: "AUDITOR",
-    color: "border-slate-200 bg-[#F3F6FA]",
-    scope: "Read-Only Aging Reports, Two-Leg Ledger & Immutable AuditLog Exports",
-  },
-];
-
-function CircularRing({
-  percent,
-  valueText,
-  label,
-}: {
-  percent: number;
-  valueText: string;
-  label: string;
-}) {
-  const radius = 38;
-  const circumference = 2 * Math.PI * radius;
-  const offset = circumference - (percent / 100) * circumference;
-
-  return (
-    <div className="flex flex-col items-center text-center p-5 rounded-2xl bg-white border border-slate-200 shadow-xs">
-      <div className="relative w-24 h-24 flex items-center justify-center">
-        <svg className="w-24 h-24 -rotate-90" viewBox="0 0 96 96">
-          <circle
-            cx="48"
-            cy="48"
-            r={radius}
-            fill="none"
-            stroke="#E2E8F0"
-            strokeWidth="7"
-          />
-          <motion.circle
-            cx="48"
-            cy="48"
-            r={radius}
-            fill="none"
-            stroke="#00B388"
-            strokeWidth="7"
-            strokeLinecap="round"
-            strokeDasharray={circumference}
-            initial={{ strokeDashoffset: circumference }}
-            whileInView={{ strokeDashoffset: offset }}
-            viewport={{ once: true }}
-            transition={{ duration: 1.0, ease: [0.22, 1, 0.36, 1] }}
-          />
-        </svg>
-        <span className="absolute text-sm font-extrabold text-[#043959]">
-          {valueText}
-        </span>
-      </div>
-      <span className="mt-3 text-xs font-bold text-[#043959]">{label}</span>
-    </div>
-  );
-}
+import { FadeInSection, StaggerCard } from "@/components/motion/MotionPrimitives";
 
 export default function LandingPage() {
   const t = useTranslations();
 
   const [heroIndex, setHeroIndex] = useState(0);
   const [heroPaused, setHeroPaused] = useState(false);
-  const [ecoStart, setEcoStart] = useState(0);
   const [activeQuarter, setActiveQuarter] = useState(3);
-
-  const quarterData = [
-    { q: "Q1 FY26", leg1: 18.4, leg2: 17.66, tds: 0.74 },
-    { q: "Q2 FY26", leg1: 24.8, leg2: 23.81, tds: 0.99 },
-    { q: "Q3 FY26", leg1: 31.2, leg2: 29.95, tds: 1.25 },
-    { q: "Q4 FY26", leg1: 38.6, leg2: 37.06, tds: 1.54 },
-  ];
-
-  const spendSegments = [
-    { label: "Compute & Kubernetes", pct: 44, color: "#043959" },
-    { label: "Managed PostgreSQL", pct: 28, color: "#00B388" },
-    { label: "Object & Block Storage", pct: 16, color: "#F59E0B" },
-    { label: "Security, WAF & KMS", pct: 12, color: "#4F46E5" },
-  ];
+  const [alertContact, setAlertContact] = useState("");
+  const [alertSubmitted, setAlertSubmitted] = useState<string | null>(null);
+  const [openFaq, setOpenFaq] = useState<number | null>(0);
 
   const heroSlides = [
     {
@@ -165,778 +67,772 @@ export default function LandingPage() {
     return () => clearInterval(timer);
   }, [heroPaused, heroSlides.length]);
 
-  const ecosystemItems = [
+  const popularServices = [
     {
-      icon: Server,
-      title: t("landing.eco1Title"),
-      tag: t("landing.eco1Tag"),
-      desc: t("landing.eco1Desc"),
-      metric: t("landing.eco1Metric"),
-      accent: "bg-amber-500",
-      image: "/images/cloud-datacenter.jpg",
-    },
-    {
-      icon: Globe,
-      title: t("landing.eco2Title"),
-      tag: t("landing.eco2Tag"),
-      desc: t("landing.eco2Desc"),
-      metric: t("landing.eco2Metric"),
-      accent: "bg-[#043959]",
-      image: "/images/gov-command-center.jpg",
-    },
-    {
-      icon: Landmark,
-      title: t("landing.eco3Title"),
-      tag: t("landing.eco3Tag"),
-      desc: t("landing.eco3Desc"),
-      metric: t("landing.eco3Metric"),
-      accent: "bg-indigo-600",
-      image: "/images/cloud-datacenter.jpg",
+      icon: Building2,
+      title: "Department & Project Onboarding",
+      desc: "Register DDO codes, TAN/GSTIN, and sanctioned project budgets with live utilization tracking.",
+      sla: t("landing.slaSameDay"),
+      tag: "Onboarding",
+      href: "/dashboard/onboarding?tab=departments",
     },
     {
       icon: Cloud,
-      title: t("landing.eco4Title"),
-      tag: t("landing.eco4Tag"),
-      desc: t("landing.eco4Desc"),
-      metric: t("landing.eco4Metric"),
-      accent: "bg-[#00B388]",
-      image: "/images/two-leg-ledger.jpg",
-    },
-  ];
-
-  const orderedEcosystem = [
-    ...ecosystemItems.slice(ecoStart),
-    ...ecosystemItems.slice(0, ecoStart),
-  ];
-
-  const metrics = [
-    {
-      value: t("landing.metric1Value"),
-      label: t("landing.metric1Label"),
-      accent: "border-t-4 border-t-[#043959]",
-    },
-    {
-      value: t("landing.metric2Value"),
-      label: t("landing.metric2Label"),
-      accent: "border-t-4 border-t-[#00B388]",
-    },
-    {
-      value: t("landing.metric3Value"),
-      label: t("landing.metric3Label"),
-      accent: "border-t-4 border-t-amber-500",
-    },
-  ];
-
-  const modules = [
-    {
-      icon: Building2,
-      title: t("landing.stage1Title"),
-      desc: t("landing.stage1Desc"),
-      accent: "bg-amber-500",
-      href: "/dashboard/onboarding",
+      title: "CSP MeitY Empanelment & KYC",
+      desc: "Upload MeitY certificates, bank mandates, and SKU rate cards for MahaIT Admin verification.",
+      sla: t("landing.sla2Days"),
+      tag: "CSP Portal",
+      href: "/dashboard/onboarding?tab=csps",
     },
     {
       icon: Layers,
-      title: t("landing.stage2Title"),
-      desc: t("landing.stage2Desc"),
-      accent: "bg-[#043959]",
+      title: "BoQ Cloud Requisition Builder",
+      desc: "Compose compute, DB, and storage BoQs from approved CSP rate cards with budget validation.",
+      sla: t("landing.slaInstant"),
+      tag: "Procurement",
       href: "/dashboard/requisitions",
     },
     {
       icon: FileCheck2,
-      title: t("landing.stage3Title"),
-      desc: t("landing.stage3Desc"),
-      accent: "bg-indigo-600",
+      title: "Technical Scrutiny & Work Orders",
+      desc: "MahaIT technical review followed by ACID financial sanction and pdf-lib Work Order PDF.",
+      sla: t("landing.sla5Days"),
+      tag: "Work Order",
       href: "/dashboard/requisitions",
     },
     {
-      icon: Landmark,
-      title: t("landing.stage4Title"),
-      desc: t("landing.stage4Desc"),
-      accent: "bg-[#00B388]",
+      icon: Calculator,
+      title: "Two-Leg Payment & TDS Ledger",
+      desc: "Track Leg 1 Department remittance and Leg 2 CSP UTR disbursement with 2% IT + 2% GST TDS.",
+      sla: t("landing.sla2Days"),
+      tag: "Finance",
       href: "/dashboard/payments",
+    },
+    {
+      icon: ShieldCheck,
+      title: "Aging Reports & Immutable AuditLog",
+      desc: "Read-only CAG/statutory audit workbench with aging buckets and one-click Excel (.xlsx) export.",
+      sla: t("landing.slaInstant"),
+      tag: "Audit",
+      href: "/dashboard/audit",
     },
   ];
 
-  const pillars = [
-    {
-      icon: ShieldCheck,
-      title: t("landing.pillar1Title"),
-      desc: t("landing.pillar1Desc"),
-    },
+  const channels = [
     {
       icon: Globe,
-      title: t("landing.pillar2Title"),
-      desc: t("landing.pillar2Desc"),
+      title: "Online GovPortal 24×7",
+      desc: "Submit BoQ requisitions, upload signed invoices, and download PDF Work Orders anytime.",
     },
     {
-      icon: Calculator,
-      title: t("landing.pillar3Title"),
-      desc: t("landing.pillar3Desc"),
+      icon: Headphones,
+      title: "MahaIT Technical Desk",
+      desc: "Dedicated technical reviewers validate SKU sizing, MeitY compliance, and rate card parity.",
     },
     {
-      icon: CheckCircle2,
-      title: t("landing.pillar4Title"),
-      desc: t("landing.pillar4Desc"),
+      icon: MapPin,
+      title: "Mantralaya / SDC In-Person",
+      desc: "Coordinated treasury challan reconciliation and quarterly review at MahaIT Mumbai HQ.",
     },
   ];
+
+  const audiences = [
+    {
+      icon: Building2,
+      title: "Government Departments",
+      desc: "Nodal Officers & Approving Authorities manage project budgets, requisitions, and Leg 1 remittances.",
+      href: "/dashboard/onboarding",
+    },
+    {
+      icon: Cloud,
+      title: "Empanelled CSPs",
+      desc: "MeitY-empaneled providers publish SKU rate cards, receive Work Orders, and track Leg 2 UTRs.",
+      href: "/dashboard/payments",
+    },
+    {
+      icon: Users,
+      title: "Reviewers & Auditors",
+      desc: "MahaIT Reviewers, Finance Officers, and CAG Auditors enforce scrutiny, TDS, and audit trails.",
+      href: "/dashboard/audit",
+    },
+  ];
+
+  const rateRows = [
+    {
+      feature: "Compute & Managed Kubernetes",
+      standard: "MeitY Empanelled SKU Rate Card",
+      sdc: "Maharashtra SDC Concession (-12%)",
+      rule: "18% GST Included in Sanction",
+    },
+    {
+      feature: "Managed PostgreSQL & Storage",
+      standard: "Monthly Per-vCPU / GB-Month",
+      sdc: "Reserved Annual Gov Tier (-15%)",
+      rule: "Budget Locked on Work Order",
+    },
+    {
+      feature: "Leg 1: Dept → MahaIT Remittance",
+      standard: "Gross Invoice (Base + 18% GST)",
+      sdc: "Treasury / Challan / Voucher Ref",
+      rule: "Mandatory Before Leg 2",
+    },
+    {
+      feature: "Leg 2: MahaIT → CSP Disbursement",
+      standard: "Net Payable = Gross - 4% TDS",
+      sdc: "Bank UTR + Timestamp Recorded",
+      rule: "2% IT TDS + 2% GST TDS",
+    },
+  ];
+
+  const quarterData = [
+    { q: "Q1 FY26", leg1: 18.4, leg2: 17.66, tds: 0.74 },
+    { q: "Q2 FY26", leg1: 24.8, leg2: 23.81, tds: 0.99 },
+    { q: "Q3 FY26", leg1: 31.2, leg2: 29.95, tds: 1.25 },
+    { q: "Q4 FY26", leg1: 38.6, leg2: 37.06, tds: 1.54 },
+  ];
+
+  const spendSegments = [
+    { label: "Compute & Kubernetes", pct: 44, color: "#0B3B60" },
+    { label: "Managed PostgreSQL", pct: 28, color: "#00A884" },
+    { label: "Object & Block Storage", pct: 16, color: "#F59E0B" },
+    { label: "Security, WAF & KMS", pct: 12, color: "#4F46E5" },
+  ];
+
+  const howItWorks = [
+    {
+      step: "01",
+      title: "Onboard & Verify",
+      desc: "Departments register project budgets; CSPs upload MeitY KYC & SKU rate cards for MahaIT Admin approval.",
+    },
+    {
+      step: "02",
+      title: "Requisition & Work Order",
+      desc: "Nodal Officer builds BoQ -> Approving Auth & MahaIT Review -> Finance issues PDF Work Order.",
+    },
+    {
+      step: "03",
+      title: "Two-Leg Payment Settlement",
+      desc: "Leg 1 records Dept remittance to MahaIT; Leg 2 deducts 2% IT + 2% GST TDS and disburses CSP UTR.",
+    },
+  ];
+
+  const testimonials = [
+    {
+      quote:
+        "Real-time project budget checks and automated PDF Work Orders cut our cloud procurement cycle from weeks to days.",
+      name: "Rajesh Kulkarni",
+      role: "Department Nodal Officer",
+      dept: "Directorate of Information Technology (DIT)",
+    },
+    {
+      quote:
+        "Leg 1 to Leg 2 traceability with automatic 2% IT and 2% GST TDS calculation gives our finance desk 100% reconciliation clarity.",
+      name: "Sneha Deshmukh",
+      role: "Finance Controller",
+      dept: "MahaIT Finance Division",
+    },
+    {
+      quote:
+        "Every state transition writes an immutable AuditLog with actor, role, and timestamp — statutory inspection is effortless.",
+      name: "Vikram Joshi",
+      role: "Statutory / CAG Auditor",
+      dept: "Audit & Governance Wing",
+    },
+  ];
+
+  const faqs = [
+    {
+      q: "How does the Two-Leg Payment Traceability Ledger work?",
+      a: "Leg 1 records the Department's treasury/challan remittance of the gross invoice amount (Base + 18% GST) to MahaIT. Only after Leg 1 is confirmed can MahaIT Finance execute Leg 2, automatically deducting 2% Income Tax TDS and 2% GST TDS and recording the bank UTR paid to the CSP.",
+    },
+    {
+      q: "How is financial precision guaranteed without floating-point errors?",
+      a: "All monetary columns use PostgreSQL Decimal(14,2) (and Decimal(12,2) for SKU unit rates), and all calculations are performed with decimal.js using ROUND_HALF_UP.",
+    },
+    {
+      q: "Can Departments exceed their sanctioned project budget?",
+      a: "No. Both the Requisition Builder UI and the server-side ACID transaction validate grandTotal against remaining project budget before issuing a Work Order.",
+    },
+    {
+      q: "Does the portal support Marathi (मराठी) and GIGW 3.0 accessibility?",
+      a: "Yes. Every label, status badge, form, and report supports instant EN / मराठी switching persisted in cookies/localStorage, alongside reduced-motion and keyboard accessibility.",
+    },
+  ];
+
+  const handleAlertSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!alertContact.trim()) return;
+    setAlertSubmitted(alertContact.trim());
+    setAlertContact("");
+  };
 
   const activeSlide = heroSlides[heroIndex];
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F3F6FA] text-[#043959] overflow-x-hidden">
+    <div className="min-h-screen flex flex-col bg-[#F6F8FB] text-[#0F172A] overflow-x-hidden">
+      {/* 1. Sticky Navbar */}
       <LandingNavbar />
 
-      {/* Hero: Townora-style Full-Bleed Edge-to-Edge Image Carousel */}
-      <section
-        onMouseEnter={() => setHeroPaused(true)}
-        onMouseLeave={() => setHeroPaused(false)}
-        className="relative min-h-[560px] sm:min-h-[640px] flex items-center overflow-hidden bg-[#04233B] text-white"
-      >
-        {/* Full-Bleed Background Image Layer with Ken Burns Scale */}
-        <div className="absolute inset-0 z-0">
-          <AnimatePresence mode="sync">
-            <motion.img
-              key={activeSlide.image}
-              src={activeSlide.image}
-              alt={activeSlide.title}
-              initial={{ opacity: 0, scale: 1.06 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
-              className="absolute inset-0 w-full h-full object-cover"
-            />
-          </AnimatePresence>
-          <div className="absolute inset-0 bg-gradient-to-r from-[#04233B]/92 via-[#043959]/78 to-[#043959]/45 pointer-events-none" />
-        </div>
-
-        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-24 w-full">
-          <div className="max-w-3xl space-y-5 sm:space-y-6">
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={heroIndex}
-                initial={{ opacity: 0, y: 14 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-                className="space-y-4 sm:space-y-5"
-              >
-                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#00B388]/20 border border-[#00B388]/45 text-emerald-200 text-[11px] sm:text-xs font-semibold backdrop-blur-xs">
-                  <Sparkles className="w-3.5 h-3.5 text-[#00B388] shrink-0" />
-                  <span>{activeSlide.badge}</span>
-                </div>
-
-                <h1 className="text-2xl sm:text-4xl lg:text-[3.25rem] font-extrabold tracking-tight text-white leading-tight">
-                  {activeSlide.title}
-                </h1>
-
-                <p className="text-sm sm:text-lg text-slate-200 max-w-2xl leading-relaxed">
-                  {activeSlide.subtitle}
-                </p>
-              </motion.div>
+      <main>
+        {/* 2. Full-Bleed Hero Image Carousel */}
+        <section
+          onMouseEnter={() => setHeroPaused(true)}
+          onMouseLeave={() => setHeroPaused(false)}
+          className="relative min-h-[560px] sm:min-h-[640px] flex items-center overflow-hidden bg-[#072A46] text-white"
+        >
+          <div className="absolute inset-0 z-0">
+            <AnimatePresence mode="sync">
+              <motion.img
+                key={activeSlide.image}
+                src={activeSlide.image}
+                alt={activeSlide.title}
+                initial={{ opacity: 0, scale: 1.06 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
+                className="absolute inset-0 w-full h-full object-cover"
+              />
             </AnimatePresence>
+            <div className="absolute inset-0 bg-gradient-to-r from-[#072A46]/92 via-[#0B3B60]/78 to-[#0B3B60]/45 pointer-events-none" />
+          </div>
 
-            <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 sm:gap-4 pt-1">
-              <motion.div whileHover={{ y: -2 }} whileTap={{ scale: 0.97 }} className="w-full sm:w-auto">
+          <div className="relative z-10 max-w-[1240px] mx-auto px-4 sm:px-6 py-16 sm:py-24 w-full">
+            <div className="max-w-3xl space-y-5 sm:space-y-6">
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={heroIndex}
+                  initial={{ opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -10 }}
+                  transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+                  className="space-y-4 sm:space-y-5"
+                >
+                  <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#00A884]/20 border border-[#00A884]/45 text-emerald-200 text-[11px] sm:text-xs font-semibold backdrop-blur-xs">
+                    <Sparkles className="w-3.5 h-3.5 text-[#00A884] shrink-0" />
+                    <span>{activeSlide.badge}</span>
+                  </div>
+
+                  <h1 className="text-2xl sm:text-4xl lg:text-[3.25rem] font-extrabold tracking-tight text-white leading-tight">
+                    {activeSlide.title}
+                  </h1>
+
+                  <p className="text-sm sm:text-lg text-slate-200 max-w-2xl leading-relaxed">
+                    {activeSlide.subtitle}
+                  </p>
+                </motion.div>
+              </AnimatePresence>
+
+              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 sm:gap-4 pt-1">
                 <Link
                   href="/login"
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full bg-[#00B388] hover:bg-[#009973] text-white font-semibold text-sm sm:text-base shadow-xl shadow-[#00B388]/30 transition-all"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full bg-[#00A884] hover:bg-[#009474] text-white font-semibold text-sm sm:text-base shadow-xl shadow-[#00A884]/30 transition-colors duration-180"
                 >
                   {t("landing.ctaLogin")}
                   <ArrowRight className="w-4 h-4" />
                 </Link>
-              </motion.div>
-              <motion.div whileHover={{ y: -2 }} whileTap={{ scale: 0.97 }} className="w-full sm:w-auto">
                 <a
-                  href="#lifecycle"
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full border border-white/30 bg-white/10 hover:bg-white/20 text-white font-semibold text-sm sm:text-base transition-all backdrop-blur-xs"
+                  href="#popular-services"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full border border-white/30 bg-white/10 hover:bg-white/20 text-white font-semibold text-sm sm:text-base transition-colors duration-180 backdrop-blur-xs"
                 >
                   {t("landing.ctaExplore")}
                 </a>
-              </motion.div>
-            </div>
-
-            {/* Carousel Controls & Indicator Pills */}
-            <div className="flex items-center gap-4 pt-3">
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setHeroIndex(
-                      (prev) => (prev - 1 + heroSlides.length) % heroSlides.length
-                    )
-                  }
-                  aria-label="Previous slide"
-                  className="w-9 h-9 rounded-full border border-white/25 bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors cursor-pointer backdrop-blur-xs"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setHeroIndex((prev) => (prev + 1) % heroSlides.length)
-                  }
-                  aria-label="Next slide"
-                  className="w-9 h-9 rounded-full border border-white/25 bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors cursor-pointer backdrop-blur-xs"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
               </div>
-              <div className="flex items-center gap-2">
-                {heroSlides.map((s, i) => (
+
+              <div className="flex items-center gap-4 pt-3">
+                <div className="flex items-center gap-1.5">
                   <button
-                    key={s.badge}
                     type="button"
-                    onClick={() => setHeroIndex(i)}
-                    aria-label={`Slide ${i + 1}`}
-                    className="relative h-2.5 px-1 flex items-center cursor-pointer"
+                    onClick={() =>
+                      setHeroIndex(
+                        (prev) => (prev - 1 + heroSlides.length) % heroSlides.length
+                      )
+                    }
+                    aria-label="Previous slide"
+                    className="w-9 h-9 rounded-full border border-white/25 bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors cursor-pointer backdrop-blur-xs"
                   >
-                    <span
-                      className={`block h-2 rounded-full transition-all ${
-                        i === heroIndex
-                          ? "w-8 bg-[#00B388]"
-                          : "w-2 bg-white/40 hover:bg-white/70"
-                      }`}
-                    />
+                    <ChevronLeft className="w-4 h-4" />
                   </button>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Section 1 (bg-[#F3F6FA]): 3-Column Key Portal Metrics */}
-      <section className="py-16 bg-[#F3F6FA]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid md:grid-cols-3 gap-6">
-            {metrics.map((m, idx) => (
-              <FadeInSection key={m.label} delay={idx * 0.06}>
-                <motion.div
-                  whileHover={{ y: -3 }}
-                  className={`rounded-2xl bg-white border border-slate-200 p-6 shadow-xs ${m.accent}`}
-                >
-                  <div className="text-3xl sm:text-4xl font-extrabold text-[#043959]">
-                    {m.value}
-                  </div>
-                  <div className="mt-2 text-sm font-medium text-slate-600">
-                    {m.label}
-                  </div>
-                </motion.div>
-              </FadeInSection>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Section 2 (bg-white): 4-Column Colorful Module Cards */}
-      <section id="lifecycle" className="py-16 sm:py-20 bg-white border-y border-slate-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <FadeInSection className="max-w-3xl mb-12">
-            <div className="text-xs font-bold uppercase tracking-wider text-[#00B388] mb-2">
-              {t("landing.navWorkflow")}
-            </div>
-            <h2 className="text-2xl sm:text-4xl font-extrabold text-[#043959]">
-              {t("landing.modulesTitle")}
-            </h2>
-            <p className="mt-3 text-slate-600 text-base sm:text-lg">
-              {t("landing.modulesSubtitle")}
-            </p>
-          </FadeInSection>
-
-          <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
-            {modules.map((mod, idx) => {
-              const Icon = mod.icon;
-              return (
-                <FadeInSection key={mod.title} delay={idx * 0.07}>
-                  <motion.div
-                    whileHover={{ y: -4 }}
-                    className="h-full rounded-2xl border border-slate-200 bg-[#F3F6FA]/60 hover:bg-white p-6 hover:border-[#00B388] hover:shadow-md transition-all flex flex-col"
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setHeroIndex((prev) => (prev + 1) % heroSlides.length)
+                    }
+                    aria-label="Next slide"
+                    className="w-9 h-9 rounded-full border border-white/25 bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors cursor-pointer backdrop-blur-xs"
                   >
-                    <div
-                      className={`w-12 h-12 rounded-xl ${mod.accent} flex items-center justify-center text-white mb-5 shadow-md`}
-                    >
-                      <Icon className="w-5 h-5" />
-                    </div>
-                    <h3 className="text-base font-bold text-[#043959] mb-2">
-                      {mod.title}
-                    </h3>
-                    <p className="text-xs sm:text-sm text-slate-600 leading-relaxed flex-1">
-                      {mod.desc}
-                    </p>
-                    <Link
-                      href={mod.href}
-                      className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-[#00B388] hover:text-[#009973]"
-                    >
-                      {t("common.viewDetails")}
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </Link>
-                  </motion.div>
-                </FadeInSection>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* Section 3 (bg-[#043959] text-white): 4-Column Teal-Icon Governance Pillars */}
-      <section id="pillars" className="py-16 sm:py-20 bg-[#043959] text-white">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <FadeInSection className="max-w-3xl mb-12">
-            <div className="text-xs font-bold uppercase tracking-wider text-[#00B388] mb-2">
-              {t("landing.navGovernance")}
-            </div>
-            <h2 className="text-2xl sm:text-4xl font-extrabold text-white">
-              {t("landing.statsTitle")}
-            </h2>
-          </FadeInSection>
-
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {pillars.map((p, idx) => {
-              const Icon = p.icon;
-              return (
-                <FadeInSection key={p.title} delay={idx * 0.07}>
-                  <div className="h-full rounded-2xl border border-white/10 bg-white/5 p-6 space-y-3 hover:bg-white/10 transition-colors">
-                    <div className="w-11 h-11 rounded-xl bg-[#00B388]/20 border border-[#00B388]/40 flex items-center justify-center text-[#00B388]">
-                      <Icon className="w-5 h-5" />
-                    </div>
-                    <h3 className="text-base font-bold text-white">{p.title}</h3>
-                    <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                      {p.desc}
-                    </p>
-                  </div>
-                </FadeInSection>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* Section 4 (bg-[#F3F6FA]): About MahaIT Governance + 3 SVG Circular Rings */}
-      <section id="about" className="py-16 sm:py-20 bg-[#F3F6FA]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid lg:grid-cols-12 gap-10 items-center">
-          <FadeInSection className="lg:col-span-6 space-y-5">
-            <div className="text-xs font-bold uppercase tracking-wider text-[#00B388]">
-              {t("landing.aboutNav")}
-            </div>
-            <h2 className="text-2xl sm:text-4xl font-extrabold text-[#043959]">
-              {t("landing.aboutTitle")}
-            </h2>
-            <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
-              {t("landing.aboutSubtitle")}
-            </p>
-            <div className="rounded-2xl bg-white border border-slate-200 p-5 space-y-2.5 shadow-xs text-xs">
-              <div className="font-bold text-[#043959] uppercase tracking-wider">
-                {t("landing.networkLegendTitle")}
-              </div>
-              <div className="flex flex-wrap items-center gap-2 font-mono">
-                <span className="px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 font-semibold">
-                  1. Dept Challan / UTR
-                </span>
-                <span className="text-slate-400">→</span>
-                <span className="px-3 py-1 rounded-full bg-sky-50 border border-sky-200 text-[#043959] font-semibold">
-                  MahaIT Core Hub
-                </span>
-                <span className="text-slate-400">→</span>
-                <span className="px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold">
-                  2. CSP UTR (-4% TDS)
-                </span>
-              </div>
-            </div>
-          </FadeInSection>
-
-          <div className="lg:col-span-6 grid sm:grid-cols-3 gap-4">
-            <CircularRing
-              percent={100}
-              valueText="100%"
-              label={t("landing.ring1Label")}
-            />
-            <CircularRing
-              percent={100}
-              valueText="2-Leg"
-              label={t("landing.ring2Label")}
-            />
-            <CircularRing
-              percent={100}
-              valueText="24x7"
-              label={t("landing.ring3Label")}
-            />
-          </div>
-        </div>
-      </section>
-
-      {/* Section 4B (bg-white): Cloud Spend & Two-Leg Payment Analytics (Animated SVG Graphics) */}
-      <section className="py-16 sm:py-20 bg-white border-t border-slate-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
-          <FadeInSection className="max-w-3xl">
-            <div className="text-xs font-bold uppercase tracking-wider text-[#00B388] mb-2">
-              {t("landing.analyticsEyebrow")}
-            </div>
-            <h2 className="text-2xl sm:text-4xl font-extrabold text-[#043959]">
-              {t("landing.analyticsTitle")}
-            </h2>
-            <p className="mt-3 text-sm sm:text-base text-slate-600 leading-relaxed">
-              {t("landing.analyticsSubtitle")}
-            </p>
-          </FadeInSection>
-
-          <div className="grid lg:grid-cols-12 gap-6">
-            {/* Animated Bar Velocity Chart */}
-            <div className="lg:col-span-7 rounded-2xl border border-slate-200 bg-[#F3F6FA]/70 p-5 sm:p-6 space-y-5 shadow-xs">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-bold text-[#043959]">
-                  {t("landing.analyticsVelocityTitle")}
-                </h3>
-                <div className="flex items-center gap-3 text-[11px] font-semibold">
-                  <span className="inline-flex items-center gap-1.5 text-[#043959]">
-                    <span className="w-2.5 h-2.5 rounded-sm bg-[#043959]" />
-                    {t("landing.analyticsLeg1Label")}
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 text-[#00B388]">
-                    <span className="w-2.5 h-2.5 rounded-sm bg-[#00B388]" />
-                    {t("landing.analyticsLeg2Label")}
-                  </span>
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
                 </div>
-              </div>
-
-              <div className="grid grid-cols-4 gap-3 sm:gap-5 items-end h-48 pt-4 border-b border-slate-200 pb-2">
-                {quarterData.map((qd, idx) => {
-                  const h1 = Math.round((qd.leg1 / 42) * 100);
-                  const h2 = Math.round((qd.leg2 / 42) * 100);
-                  const isActive = activeQuarter === idx;
-                  return (
+                <div className="flex items-center gap-2">
+                  {heroSlides.map((s, i) => (
                     <button
-                      key={qd.q}
+                      key={s.badge}
                       type="button"
-                      onClick={() => setActiveQuarter(idx)}
-                      onMouseEnter={() => setActiveQuarter(idx)}
-                      className={`flex flex-col items-center gap-2 h-full justify-end rounded-xl p-1.5 transition-colors cursor-pointer ${
-                        isActive ? "bg-white shadow-xs ring-1 ring-[#00B388]/40" : ""
-                      }`}
+                      onClick={() => setHeroIndex(i)}
+                      aria-label={`Slide ${i + 1}`}
+                      className="relative h-2.5 px-1 flex items-center cursor-pointer"
                     >
-                      <div className="flex items-end gap-1.5 sm:gap-2 w-full justify-center h-36">
-                        <motion.div
-                          initial={{ height: 0 }}
-                          whileInView={{ height: `${h1}%` }}
-                          viewport={{ once: true }}
-                          transition={{ duration: 0.6, delay: idx * 0.08, ease: [0.22, 1, 0.36, 1] }}
-                          className="w-4 sm:w-6 rounded-t-md bg-[#043959]"
-                        />
-                        <motion.div
-                          initial={{ height: 0 }}
-                          whileInView={{ height: `${h2}%` }}
-                          viewport={{ once: true }}
-                          transition={{ duration: 0.6, delay: idx * 0.08 + 0.1, ease: [0.22, 1, 0.36, 1] }}
-                          className="w-4 sm:w-6 rounded-t-md bg-[#00B388]"
-                        />
-                      </div>
-                      <span className="text-[11px] font-bold text-[#043959]">
-                        {qd.q}
-                      </span>
+                      <span
+                        className={`block h-2 rounded-full transition-all ${
+                          i === heroIndex
+                            ? "w-8 bg-[#00A884]"
+                            : "w-2 bg-white/40 hover:bg-white/70"
+                        }`}
+                      />
                     </button>
-                  );
-                })}
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs bg-white rounded-xl border border-slate-200 px-4 py-2.5">
-                <span className="font-bold text-[#043959]">
-                  {quarterData[activeQuarter].q}
-                </span>
-                <span className="font-mono text-[#043959]">
-                  Leg 1: <strong>₹{quarterData[activeQuarter].leg1} Cr</strong>
-                </span>
-                <span className="font-mono text-[#00B388]">
-                  Leg 2: <strong>₹{quarterData[activeQuarter].leg2} Cr</strong>
-                </span>
-                <span className="font-mono text-amber-700">
-                  TDS (4%): <strong>₹{quarterData[activeQuarter].tds} Cr</strong>
-                </span>
-              </div>
-            </div>
-
-            {/* Animated SVG Spend Breakdown Donut */}
-            <div className="lg:col-span-5 rounded-2xl border border-slate-200 bg-[#F3F6FA]/70 p-5 sm:p-6 flex flex-col justify-between shadow-xs">
-              <h3 className="text-sm font-bold text-[#043959]">
-                {t("landing.analyticsDonutTitle")}
-              </h3>
-
-              <div className="flex flex-col sm:flex-row items-center gap-6 my-4">
-                <div className="relative w-36 h-36 shrink-0 flex items-center justify-center">
-                  <svg className="w-36 h-36 -rotate-90" viewBox="0 0 120 120">
-                    {(() => {
-                      const r = 46;
-                      const circ = 2 * Math.PI * r;
-                      let acc = 0;
-                      return spendSegments.map((seg) => {
-                        const dash = (seg.pct / 100) * circ;
-                        const offset = -acc;
-                        acc += dash;
-                        return (
-                          <motion.circle
-                            key={seg.label}
-                            cx="60"
-                            cy="60"
-                            r={r}
-                            fill="none"
-                            stroke={seg.color}
-                            strokeWidth="14"
-                            strokeDasharray={`${dash} ${circ - dash}`}
-                            strokeDashoffset={offset}
-                            initial={{ opacity: 0 }}
-                            whileInView={{ opacity: 1 }}
-                            viewport={{ once: true }}
-                            transition={{ duration: 0.6 }}
-                          />
-                        );
-                      });
-                    })()}
-                  </svg>
-                  <div className="absolute text-center">
-                    <div className="text-base font-extrabold text-[#043959]">
-                      100%
-                    </div>
-                    <div className="text-[10px] font-semibold text-slate-500">
-                      MeitY SKUs
-                    </div>
-                  </div>
-                </div>
-
-                <div className="space-y-2.5 w-full">
-                  {spendSegments.map((seg) => (
-                    <div
-                      key={seg.label}
-                      className="flex items-center justify-between gap-2 text-xs bg-white rounded-lg px-3 py-2 border border-slate-200"
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span
-                          className="w-2.5 h-2.5 rounded-full shrink-0"
-                          style={{ backgroundColor: seg.color }}
-                        />
-                        <span className="font-medium text-slate-700 truncate">
-                          {seg.label}
-                        </span>
-                      </div>
-                      <span className="font-mono font-bold text-[#043959]">
-                        {seg.pct}%
-                      </span>
-                    </div>
                   ))}
                 </div>
               </div>
             </div>
           </div>
+        </section>
 
-          {/* Animated Two-Leg Conduit SVG Graphic */}
-          <div className="rounded-2xl border border-slate-200 bg-gradient-to-r from-[#043959] to-[#064E6B] text-white p-5 sm:p-6 shadow-sm">
-            <div className="text-xs font-bold uppercase tracking-wider text-[#00B388] mb-4">
-              {t("landing.analyticsConduitTitle")}
-            </div>
-            <div className="grid md:grid-cols-5 gap-4 items-center text-xs">
-              <div className="rounded-xl bg-amber-500/15 border border-amber-400/35 p-3.5 text-center">
-                <div className="font-bold text-amber-200">Dept Treasury</div>
-                <div className="text-[11px] text-amber-100/80 mt-0.5">
-                  Challan / Voucher
-                </div>
+        {/* 3. Popular Services Grid (3-col, 6 core MahaIT cloud services) */}
+        <section id="popular-services" className="py-16 sm:py-20 bg-white border-b border-[#E2E8F0]">
+          <div className="max-w-[1240px] mx-auto px-4 sm:px-6 space-y-10">
+            <FadeInSection className="max-w-2xl space-y-2">
+              <div className="text-xs font-bold uppercase tracking-wider text-[#00A884]">
+                {t("landing.navServices")}
               </div>
-
-              <div className="hidden md:flex items-center justify-center">
-                <svg className="w-full h-6" viewBox="0 0 120 24">
-                  <line x1="4" y1="12" x2="116" y2="12" stroke="#F59E0B" strokeWidth="2" strokeDasharray="5 4" />
-                  <motion.circle
-                    cx="12"
-                    cy="12"
-                    r="4"
-                    fill="#FCD34D"
-                    animate={{ cx: [12, 108] }}
-                    transition={{ duration: 1.8, repeat: Infinity, ease: "linear" }}
-                  />
-                </svg>
-              </div>
-
-              <div className="rounded-xl bg-sky-500/15 border border-sky-400/35 p-3.5 text-center">
-                <div className="font-bold text-sky-200">MahaIT Hub & TDS</div>
-                <div className="text-[11px] text-sky-100/80 mt-0.5">
-                  18% GST · -2% IT · -2% GST
-                </div>
-              </div>
-
-              <div className="hidden md:flex items-center justify-center">
-                <svg className="w-full h-6" viewBox="0 0 120 24">
-                  <line x1="4" y1="12" x2="116" y2="12" stroke="#00B388" strokeWidth="2" strokeDasharray="5 4" />
-                  <motion.circle
-                    cx="12"
-                    cy="12"
-                    r="4"
-                    fill="#00B388"
-                    animate={{ cx: [12, 108] }}
-                    transition={{ duration: 1.8, repeat: Infinity, ease: "linear", delay: 0.6 }}
-                  />
-                </svg>
-              </div>
-
-              <div className="rounded-xl bg-[#00B388]/20 border border-[#00B388]/45 p-3.5 text-center">
-                <div className="font-bold text-emerald-200">Empanelled CSP</div>
-                <div className="text-[11px] text-emerald-100/80 mt-0.5">
-                  Net Bank UTR + AuditLog
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Section 4C (bg-[#F3F6FA]): State Cloud Initiatives & Empanelled Ecosystem Carousel */}
-      <section className="py-16 sm:py-20 bg-[#F3F6FA] border-t border-slate-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-wrap items-end justify-between gap-4 mb-10">
-            <div className="max-w-2xl">
-              <div className="text-xs font-bold uppercase tracking-wider text-[#00B388] mb-2">
-                {t("common.govtOfMaharashtra")} · MahaIT
-              </div>
-              <h2 className="text-2xl sm:text-4xl font-extrabold text-[#043959]">
-                {t("landing.ecosystemTitle")}
+              <h2 className="text-2xl sm:text-3xl font-extrabold text-[#0F172A]">
+                {t("landing.servicesTitle")}
               </h2>
-              <p className="mt-2 text-sm sm:text-base text-slate-600">
-                {t("landing.ecosystemSubtitle")}
+              <p className="text-sm sm:text-base text-[#475569]">
+                {t("landing.servicesSubtitle")}
               </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  setEcoStart(
-                    (prev) =>
-                      (prev - 1 + ecosystemItems.length) % ecosystemItems.length
-                  )
-                }
-                aria-label="Previous ecosystem card"
-                className="w-9 h-9 rounded-full border border-slate-200 bg-[#F3F6FA] hover:bg-[#043959] hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  setEcoStart((prev) => (prev + 1) % ecosystemItems.length)
-                }
-                aria-label="Next ecosystem card"
-                className="w-9 h-9 rounded-full border border-slate-200 bg-[#F3F6FA] hover:bg-[#043959] hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
+            </FadeInSection>
+
+            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {popularServices.map((svc, idx) => {
+                const Icon = svc.icon;
+                return (
+                  <StaggerCard key={svc.title} index={idx}>
+                    <article className="group h-full rounded-2xl border border-[#E2E8F0] bg-[#F6F8FB]/70 hover:bg-white p-6 flex flex-col justify-between transition-all duration-200 hover:border-[#00A884] hover:shadow-md">
+                      <div className="space-y-3.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="w-11 h-11 rounded-xl bg-[#0B3B60] text-white flex items-center justify-center">
+                            <Icon className="w-5 h-5" />
+                          </div>
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-semibold">
+                            <Clock className="w-3 h-3 text-[#00A884]" />
+                            {svc.sla}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-[#00A884]">
+                            {svc.tag}
+                          </span>
+                          <h3 className="text-base font-bold text-[#0F172A] mt-0.5">
+                            {svc.title}
+                          </h3>
+                        </div>
+                        <p className="text-xs sm:text-sm text-[#475569] leading-relaxed">
+                          {svc.desc}
+                        </p>
+                      </div>
+                      <div className="mt-5 pt-3 border-t border-[#E2E8F0]">
+                        <Link
+                          href={svc.href}
+                          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0B3B60] group-hover:text-[#00A884] transition-colors"
+                        >
+                          {t("landing.viewService")}
+                          <ArrowRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-1" />
+                        </Link>
+                      </div>
+                    </article>
+                  </StaggerCard>
+                );
+              })}
             </div>
           </div>
+        </section>
 
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            {orderedEcosystem.map((item) => {
-              const Icon = item.icon;
-              return (
-                <motion.div
-                  key={item.title}
-                  layout
-                  whileHover={{ y: -3 }}
-                  className="rounded-2xl border border-slate-200 bg-[#F3F6FA]/70 hover:bg-white overflow-hidden flex flex-col justify-between shadow-xs transition-colors"
-                >
-                  <div>
-                    <div className="relative h-32 w-full overflow-hidden border-b border-slate-200">
-                      <img
-                        src={item.image}
-                        alt={item.title}
-                        className="w-full h-full object-cover"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-[#043959]/70 via-transparent to-transparent" />
-                      <span className="absolute bottom-2.5 left-3 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-white/95 text-[#043959] shadow-xs">
-                        {item.tag}
-                      </span>
-                    </div>
-                    <div className="p-5 space-y-2.5">
-                      <div className="flex items-center gap-2.5">
-                        <div
-                          className={`w-8 h-8 rounded-lg ${item.accent} flex items-center justify-center text-white shadow-xs shrink-0`}
-                        >
-                          <Icon className="w-4 h-4" />
-                        </div>
-                        <h3 className="text-sm font-bold text-[#043959]">
-                          {item.title}
-                        </h3>
+        {/* 4. Multi-Channel Access & Audience Split */}
+        <section className="py-16 sm:py-20 bg-[#F6F8FB]">
+          <div className="max-w-[1240px] mx-auto px-4 sm:px-6 space-y-12">
+            <FadeInSection className="max-w-2xl space-y-2">
+              <div className="text-xs font-bold uppercase tracking-wider text-[#00A884]">
+                {t("common.govtOfMaharashtra")}
+              </div>
+              <h2 className="text-2xl sm:text-3xl font-extrabold text-[#0F172A]">
+                {t("landing.channelsTitle")}
+              </h2>
+              <p className="text-sm sm:text-base text-[#475569]">
+                {t("landing.channelsSubtitle")}
+              </p>
+            </FadeInSection>
+
+            {/* 3-col Interaction Channels */}
+            <div className="grid md:grid-cols-3 gap-6">
+              {channels.map((ch, idx) => {
+                const Icon = ch.icon;
+                return (
+                  <StaggerCard key={ch.title} index={idx}>
+                    <div className="h-full rounded-2xl bg-white border border-[#E2E8F0] p-6 shadow-xs space-y-3">
+                      <div className="w-10 h-10 rounded-xl bg-[#00A884]/15 text-[#00A884] flex items-center justify-center">
+                        <Icon className="w-5 h-5" />
                       </div>
-                      <p className="text-xs text-slate-600 leading-relaxed">
-                        {item.desc}
+                      <h3 className="text-base font-bold text-[#0F172A]">
+                        {ch.title}
+                      </h3>
+                      <p className="text-xs sm:text-sm text-[#475569] leading-relaxed">
+                        {ch.desc}
                       </p>
                     </div>
-                  </div>
-                  <div className="mx-5 mb-4 pt-3 border-t border-slate-200 text-xs font-bold text-[#00B388]">
-                    {item.metric}
-                  </div>
-                </motion.div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* Section 5 (bg-[#F3F6FA]): 7 RBAC Roles & Permissions Grid */}
-      <section id="roles" className="py-16 sm:py-20 bg-[#F3F6FA] border-t border-slate-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <FadeInSection className="max-w-3xl mb-12">
-            <div className="inline-flex items-center gap-2 text-[#00B388] text-xs font-bold uppercase tracking-wider mb-2">
-              <Users className="w-4 h-4" />
-              RBAC
+                  </StaggerCard>
+                );
+              })}
             </div>
-            <h2 className="text-2xl sm:text-4xl font-extrabold text-[#043959]">
-              {t("landing.rolesTitle")}
-            </h2>
-            <p className="mt-3 text-slate-600 text-base sm:text-lg">
-              {t("landing.rolesSubtitle")}
-            </p>
-          </FadeInSection>
 
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
-            {RBAC_ROLES.map((item, idx) => (
-              <FadeInSection key={item.role} delay={idx * 0.05}>
-                <motion.div
-                  whileHover={{ y: -3 }}
-                  className={`rounded-2xl border p-5 h-full flex flex-col justify-between shadow-xs ${item.color}`}
-                >
-                  <div className="space-y-2.5">
-                    <RoleBadge role={item.role} light />
-                    <p className="text-xs text-slate-600 leading-relaxed">
-                      {item.scope}
-                    </p>
-                  </div>
-                  <div className="mt-4 pt-3 border-t border-slate-200/80 text-[11px] font-mono text-slate-500">
-                    {item.role}
-                  </div>
-                </motion.div>
-              </FadeInSection>
-            ))}
+            {/* 3-col Audience Segment Cards */}
+            <div className="grid md:grid-cols-3 gap-6">
+              {audiences.map((aud, idx) => {
+                const Icon = aud.icon;
+                return (
+                  <StaggerCard key={aud.title} index={idx}>
+                    <Link
+                      href={aud.href}
+                      className="group block h-full rounded-2xl bg-[#0B3B60] text-white p-6 shadow-sm hover:bg-[#072A46] transition-colors space-y-3"
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="w-10 h-10 rounded-xl bg-[#00A884] text-white flex items-center justify-center">
+                          <Icon className="w-5 h-5" />
+                        </div>
+                        <ArrowRight className="w-4 h-4 text-[#00A884] transition-transform duration-200 group-hover:translate-x-1" />
+                      </div>
+                      <h3 className="text-base font-bold">{aud.title}</h3>
+                      <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                        {aud.desc}
+                      </p>
+                    </Link>
+                  </StaggerCard>
+                );
+              })}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* Section 6 (bg-[#00B388] text-white): Vibrant Teal CTA Banner */}
-      <section className="py-16 bg-[#00B388] text-white">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col lg:flex-row items-center justify-between gap-6">
-          <div className="space-y-2 text-center lg:text-left">
-            <h2 className="text-2xl sm:text-3xl font-extrabold">
-              {t("landing.ctaBannerTitle")}
-            </h2>
-            <p className="text-sm sm:text-base text-emerald-50 max-w-2xl">
-              {t("landing.ctaBannerSubtitle")}
-            </p>
+        {/* 5. Transparent Rate Card & Two-Leg Fee Comparison Table */}
+        <section id="rate-comparison" className="py-16 sm:py-20 bg-white border-y border-[#E2E8F0]">
+          <div className="max-w-[1240px] mx-auto px-4 sm:px-6 space-y-8">
+            <FadeInSection className="max-w-2xl space-y-2">
+              <div className="text-xs font-bold uppercase tracking-wider text-[#00A884]">
+                Decimal(14,2) · TDS & GST
+              </div>
+              <h2 className="text-2xl sm:text-3xl font-extrabold text-[#0F172A]">
+                {t("landing.rateTableTitle")}
+              </h2>
+              <p className="text-sm sm:text-base text-[#475569]">
+                {t("landing.rateTableSubtitle")}
+              </p>
+            </FadeInSection>
+
+            <div className="rounded-2xl border border-[#E2E8F0] overflow-x-auto shadow-xs">
+              <table className="w-full text-left text-xs sm:text-sm">
+                <thead className="bg-[#0B3B60] text-white whitespace-nowrap">
+                  <tr>
+                    <th className="py-3.5 px-4 font-semibold">Service / Settlement Leg</th>
+                    <th className="py-3.5 px-4 font-semibold">Standard MeitY SKU Tier</th>
+                    <th className="py-3.5 px-4 font-semibold">State Data Centre / Concession</th>
+                    <th className="py-3.5 px-4 font-semibold">Two-Leg TDS / GST Rule</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E2E8F0] bg-white">
+                  {rateRows.map((row) => (
+                    <tr key={row.feature} className="hover:bg-[#F6F8FB]">
+                      <td className="py-3.5 px-4 font-bold text-[#0F172A]">{row.feature}</td>
+                      <td className="py-3.5 px-4 text-[#475569]">{row.standard}</td>
+                      <td className="py-3.5 px-4 text-[#0B3B60] font-medium">{row.sdc}</td>
+                      <td className="py-3.5 px-4">
+                        <span className="inline-flex px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold">
+                          {row.rule}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
-          <motion.div whileHover={{ y: -2 }} whileTap={{ scale: 0.97 }}>
-            <Link
-              href="/login"
-              className="inline-flex items-center gap-2 px-7 py-3.5 rounded-full bg-[#043959] hover:bg-[#064E6B] text-white font-bold text-sm sm:text-base shadow-xl transition-all shrink-0"
+        </section>
+
+        {/* 6. Alert / Action Capture Strip */}
+        <section className="py-12 bg-[#0B3B60] text-white">
+          <div className="max-w-[1240px] mx-auto px-4 sm:px-6 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div className="space-y-1.5 max-w-xl">
+              <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#00A884]">
+                <BellRing className="w-4 h-4" />
+                GovPortal Notifications
+              </div>
+              <h2 className="text-xl sm:text-2xl font-extrabold">
+                {t("landing.alertStripTitle")}
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-300">
+                {t("landing.alertStripSubtitle")}
+              </p>
+            </div>
+
+            <form
+              onSubmit={handleAlertSubmit}
+              className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full lg:w-auto"
             >
-              {t("landing.ctaBannerBtn")}
-              <ArrowRight className="w-4 h-4" />
-            </Link>
-          </motion.div>
-        </div>
-      </section>
+              <input
+                type="email"
+                required
+                value={alertContact}
+                onChange={(e) => setAlertContact(e.target.value)}
+                placeholder={t("landing.alertPlaceholder")}
+                className="h-11 px-4 rounded-full bg-white text-[#0F172A] placeholder-slate-400 text-xs sm:text-sm min-w-[240px] focus:outline-none focus:ring-2 focus:ring-[#00A884]"
+              />
+              <button
+                type="submit"
+                className="h-11 px-6 rounded-full bg-[#00A884] hover:bg-[#009474] text-white text-xs sm:text-sm font-bold transition-colors duration-180 cursor-pointer whitespace-nowrap"
+              >
+                {t("landing.alertSubmit")}
+              </button>
+            </form>
+          </div>
+          {alertSubmitted && (
+            <div className="max-w-[1240px] mx-auto px-4 sm:px-6 mt-3 text-xs text-emerald-300 font-semibold">
+              ✓ {t("landing.alertConfirmed")} {alertSubmitted}
+            </div>
+          )}
+        </section>
 
+        {/* 7. Trust & Social Proof (Analytics + 3-Step Process + 3 Testimonials) */}
+        <section id="how-it-works" className="py-16 sm:py-20 bg-[#F6F8FB]">
+          <div className="max-w-[1240px] mx-auto px-4 sm:px-6 space-y-14">
+            {/* Stat Counters & Animated SVG Analytics */}
+            <div className="grid lg:grid-cols-12 gap-6">
+              <div className="lg:col-span-7 rounded-2xl border border-[#E2E8F0] bg-white p-6 space-y-5 shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold text-[#0F172A]">
+                    {t("landing.analyticsVelocityTitle")}
+                  </h3>
+                  <div className="flex items-center gap-3 text-[11px] font-semibold">
+                    <span className="inline-flex items-center gap-1.5 text-[#0B3B60]">
+                      <span className="w-2.5 h-2.5 rounded-sm bg-[#0B3B60]" />
+                      {t("landing.analyticsLeg1Label")}
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 text-[#00A884]">
+                      <span className="w-2.5 h-2.5 rounded-sm bg-[#00A884]" />
+                      {t("landing.analyticsLeg2Label")}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-4 gap-3 sm:gap-5 items-end h-44 pt-4 border-b border-[#E2E8F0] pb-2">
+                  {quarterData.map((qd, idx) => {
+                    const h1 = Math.round((qd.leg1 / 42) * 100);
+                    const h2 = Math.round((qd.leg2 / 42) * 100);
+                    const isActive = activeQuarter === idx;
+                    return (
+                      <button
+                        key={qd.q}
+                        type="button"
+                        onClick={() => setActiveQuarter(idx)}
+                        onMouseEnter={() => setActiveQuarter(idx)}
+                        className={`flex flex-col items-center gap-2 h-full justify-end rounded-xl p-1.5 transition-colors cursor-pointer ${
+                          isActive ? "bg-[#F6F8FB] ring-1 ring-[#00A884]/50" : ""
+                        }`}
+                      >
+                        <div className="flex items-end gap-1.5 sm:gap-2 w-full justify-center h-32">
+                          <motion.div
+                            initial={{ height: 0 }}
+                            whileInView={{ height: `${h1}%` }}
+                            viewport={{ once: true }}
+                            transition={{ duration: 0.5, delay: idx * 0.08, ease: [0.22, 1, 0.36, 1] }}
+                            className="w-4 sm:w-6 rounded-t-md bg-[#0B3B60]"
+                          />
+                          <motion.div
+                            initial={{ height: 0 }}
+                            whileInView={{ height: `${h2}%` }}
+                            viewport={{ once: true }}
+                            transition={{ duration: 0.5, delay: idx * 0.08 + 0.08, ease: [0.22, 1, 0.36, 1] }}
+                            className="w-4 sm:w-6 rounded-t-md bg-[#00A884]"
+                          />
+                        </div>
+                        <span className="text-[11px] font-bold text-[#0F172A]">{qd.q}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs bg-[#F6F8FB] rounded-xl border border-[#E2E8F0] px-4 py-2.5">
+                  <span className="font-bold text-[#0B3B60]">{quarterData[activeQuarter].q}</span>
+                  <span className="font-mono">Leg 1: <strong>₹{quarterData[activeQuarter].leg1} Cr</strong></span>
+                  <span className="font-mono text-[#00A884]">Leg 2: <strong>₹{quarterData[activeQuarter].leg2} Cr</strong></span>
+                  <span className="font-mono text-amber-700">TDS: <strong>₹{quarterData[activeQuarter].tds} Cr</strong></span>
+                </div>
+              </div>
+
+              <div className="lg:col-span-5 rounded-2xl border border-[#E2E8F0] bg-white p-6 flex flex-col justify-between shadow-xs">
+                <h3 className="text-sm font-bold text-[#0F172A]">
+                  {t("landing.analyticsDonutTitle")}
+                </h3>
+                <div className="flex flex-col sm:flex-row items-center gap-6 my-4">
+                  <div className="relative w-32 h-32 shrink-0 flex items-center justify-center">
+                    <svg className="w-32 h-32 -rotate-90" viewBox="0 0 120 120">
+                      {(() => {
+                        const r = 46;
+                        const circ = 2 * Math.PI * r;
+                        let acc = 0;
+                        return spendSegments.map((seg) => {
+                          const dash = (seg.pct / 100) * circ;
+                          const offset = -acc;
+                          acc += dash;
+                          return (
+                            <circle
+                              key={seg.label}
+                              cx="60"
+                              cy="60"
+                              r={r}
+                              fill="none"
+                              stroke={seg.color}
+                              strokeWidth="14"
+                              strokeDasharray={`${dash} ${circ - dash}`}
+                              strokeDashoffset={offset}
+                            />
+                          );
+                        });
+                      })()}
+                    </svg>
+                    <div className="absolute text-center">
+                      <div className="text-sm font-extrabold text-[#0B3B60]">100%</div>
+                      <div className="text-[10px] text-[#475569]">MeitY</div>
+                    </div>
+                  </div>
+                  <div className="space-y-2 w-full">
+                    {spendSegments.map((seg) => (
+                      <div
+                        key={seg.label}
+                        className="flex items-center justify-between gap-2 text-xs bg-[#F6F8FB] rounded-lg px-3 py-1.5 border border-[#E2E8F0]"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: seg.color }} />
+                          <span className="font-medium text-[#0F172A] truncate">{seg.label}</span>
+                        </div>
+                        <span className="font-mono font-bold text-[#0B3B60]">{seg.pct}%</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Numbered 3-Step Process Strip ("How It Works") */}
+            <div className="space-y-6">
+              <h2 className="text-2xl sm:text-3xl font-extrabold text-[#0F172A]">
+                {t("landing.howItWorksTitle")}
+              </h2>
+              <div className="grid md:grid-cols-3 gap-6">
+                {howItWorks.map((st, idx) => (
+                  <StaggerCard key={st.step} index={idx}>
+                    <div className="h-full rounded-2xl bg-white border border-[#E2E8F0] p-6 space-y-3 shadow-xs">
+                      <span className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#0B3B60] text-[#00A884] font-mono text-sm font-extrabold">
+                        {st.step}
+                      </span>
+                      <h3 className="text-base font-bold text-[#0F172A]">{st.title}</h3>
+                      <p className="text-xs sm:text-sm text-[#475569] leading-relaxed">{st.desc}</p>
+                    </div>
+                  </StaggerCard>
+                ))}
+              </div>
+            </div>
+
+            {/* 3 Testimonial Cards */}
+            <div className="space-y-6">
+              <h2 className="text-2xl sm:text-3xl font-extrabold text-[#0F172A]">
+                {t("landing.testimonialsTitle")}
+              </h2>
+              <div className="grid md:grid-cols-3 gap-6">
+                {testimonials.map((tm, idx) => (
+                  <StaggerCard key={tm.name} index={idx}>
+                    <article className="h-full rounded-2xl bg-white border border-[#E2E8F0] p-6 flex flex-col justify-between shadow-xs space-y-4">
+                      <p className="text-xs sm:text-sm text-[#475569] leading-relaxed italic">
+                        “{tm.quote}”
+                      </p>
+                      <div className="pt-3 border-t border-[#E2E8F0]">
+                        <div className="text-sm font-bold text-[#0F172A]">{tm.name}</div>
+                        <div className="text-xs font-semibold text-[#00A884]">{tm.role}</div>
+                        <div className="text-[11px] text-[#475569] mt-0.5">{tm.dept}</div>
+                      </div>
+                    </article>
+                  </StaggerCard>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 8. Interactive FAQ Accordion + Helper Card */}
+        <section id="faq" className="py-16 sm:py-20 bg-white border-t border-[#E2E8F0]">
+          <div className="max-w-[1240px] mx-auto px-4 sm:px-6 grid lg:grid-cols-12 gap-8 items-start">
+            <div className="lg:col-span-8 space-y-4">
+              <h2 className="text-2xl sm:text-3xl font-extrabold text-[#0F172A] mb-6">
+                {t("landing.faqTitle")}
+              </h2>
+              {faqs.map((item, idx) => {
+                const isOpen = openFaq === idx;
+                return (
+                  <div
+                    key={item.q}
+                    className="rounded-2xl border border-[#E2E8F0] bg-[#F6F8FB]/60 overflow-hidden"
+                  >
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      onClick={() => setOpenFaq(isOpen ? null : idx)}
+                      className="w-full px-5 py-4 text-left flex items-center justify-between gap-4 font-bold text-sm text-[#0F172A] cursor-pointer"
+                    >
+                      <span>{item.q}</span>
+                      <ChevronDown
+                        className={`w-4 h-4 text-[#0B3B60] shrink-0 transition-transform duration-250 ease-in-out ${
+                          isOpen ? "rotate-180" : ""
+                        }`}
+                      />
+                    </button>
+                    <AnimatePresence initial={false}>
+                      {isOpen && (
+                        <motion.div
+                          initial={{ height: 0, opacity: 0 }}
+                          animate={{ height: "auto", opacity: 1 }}
+                          exit={{ height: 0, opacity: 0 }}
+                          transition={{ duration: 0.25, ease: "easeInOut" }}
+                          className="overflow-hidden"
+                        >
+                          <div className="px-5 pb-4 text-xs sm:text-sm text-[#475569] leading-relaxed border-t border-[#E2E8F0]/60 pt-3 bg-white">
+                            {item.a}
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                );
+              })}
+            </div>
+
+            <aside className="lg:col-span-4 rounded-2xl bg-[#0B3B60] text-white p-6 space-y-4 shadow-md">
+              <div className="w-11 h-11 rounded-xl bg-[#00A884] text-white flex items-center justify-center">
+                <CheckCircle2 className="w-5 h-5" />
+              </div>
+              <h3 className="text-lg font-bold">{t("landing.faqHelperTitle")}</h3>
+              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                {t("landing.faqHelperDesc")}
+              </p>
+              <Link
+                href="/login"
+                className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-[#00A884] hover:bg-[#009474] text-white text-xs sm:text-sm font-bold transition-colors duration-180"
+              >
+                {t("landing.faqHelperBtn")}
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+            </aside>
+          </div>
+        </section>
+      </main>
+
+      {/* 9. Multi-Column Footer */}
       <PortalFooter />
     </div>
   );
