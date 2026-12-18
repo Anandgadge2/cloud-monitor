@@ -121,6 +121,21 @@ export default function LandingPage() {
   const [heroIndex, setHeroIndex] = useState(0);
   const [heroPaused, setHeroPaused] = useState(false);
   const [ecoStart, setEcoStart] = useState(0);
+  const [activeQuarter, setActiveQuarter] = useState(3);
+
+  const quarterData = [
+    { q: "Q1 FY26", leg1: 18.4, leg2: 17.66, tds: 0.74 },
+    { q: "Q2 FY26", leg1: 24.8, leg2: 23.81, tds: 0.99 },
+    { q: "Q3 FY26", leg1: 31.2, leg2: 29.95, tds: 1.25 },
+    { q: "Q4 FY26", leg1: 38.6, leg2: 37.06, tds: 1.54 },
+  ];
+
+  const spendSegments = [
+    { label: "Compute & Kubernetes", pct: 44, color: "#043959" },
+    { label: "Managed PostgreSQL", pct: 28, color: "#00B388" },
+    { label: "Object & Block Storage", pct: 16, color: "#F59E0B" },
+    { label: "Security, WAF & KMS", pct: 12, color: "#4F46E5" },
+  ];
 
   const heroSlides = [
     {
@@ -270,22 +285,22 @@ export default function LandingPage() {
   const activeSlide = heroSlides[heroIndex];
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F3F6FA] text-[#043959]">
+    <div className="min-h-screen flex flex-col bg-[#F3F6FA] text-[#043959] overflow-x-hidden">
       <LandingNavbar />
 
       {/* Hero: 3-Slide Interactive Carousel over Three.js Sovereign Cloud Network */}
       <section
         onMouseEnter={() => setHeroPaused(true)}
         onMouseLeave={() => setHeroPaused(false)}
-        className="relative min-h-[620px] lg:min-h-[670px] flex items-center overflow-hidden bg-gradient-to-br from-[#043959] via-[#054566] to-[#064E6B] text-white"
+        className="relative min-h-[580px] lg:min-h-[670px] flex items-center overflow-hidden bg-gradient-to-br from-[#043959] via-[#054566] to-[#064E6B] text-white"
       >
         <div className="absolute inset-0 z-0">
           <CloudNetworkCanvas intensity="hero" />
           <div className="absolute inset-0 bg-gradient-to-r from-[#043959]/92 via-[#043959]/68 to-transparent pointer-events-none" />
         </div>
 
-        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 w-full grid lg:grid-cols-12 gap-10 items-center">
-          <div className="lg:col-span-7 space-y-6">
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-20 w-full grid lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+          <div className="lg:col-span-7 space-y-5 sm:space-y-6">
             <AnimatePresence mode="wait">
               <motion.div
                 key={heroIndex}
@@ -293,37 +308,37 @@ export default function LandingPage() {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -10 }}
                 transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-                className="space-y-5"
+                className="space-y-4 sm:space-y-5"
               >
-                <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#00B388]/15 border border-[#00B388]/40 text-emerald-200 text-xs font-semibold">
-                  <Sparkles className="w-3.5 h-3.5 text-[#00B388]" />
-                  {activeSlide.badge}
+                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#00B388]/15 border border-[#00B388]/40 text-emerald-200 text-[11px] sm:text-xs font-semibold">
+                  <Sparkles className="w-3.5 h-3.5 text-[#00B388] shrink-0" />
+                  <span>{activeSlide.badge}</span>
                 </div>
 
-                <h1 className="text-3xl sm:text-5xl lg:text-[54px] font-extrabold tracking-tight text-white leading-[1.12]">
+                <h1 className="text-2xl sm:text-4xl lg:text-[3.25rem] font-extrabold tracking-tight text-white leading-tight">
                   {activeSlide.title}
                 </h1>
 
-                <p className="text-base sm:text-lg text-slate-200 max-w-2xl leading-relaxed">
+                <p className="text-sm sm:text-lg text-slate-200 max-w-2xl leading-relaxed">
                   {activeSlide.subtitle}
                 </p>
               </motion.div>
             </AnimatePresence>
 
-            <div className="flex flex-wrap items-center gap-4 pt-1">
-              <motion.div whileHover={{ y: -2 }} whileTap={{ scale: 0.97 }}>
+            <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 sm:gap-4 pt-1">
+              <motion.div whileHover={{ y: -2 }} whileTap={{ scale: 0.97 }} className="w-full sm:w-auto">
                 <Link
                   href="/login"
-                  className="inline-flex items-center gap-2 px-7 py-3.5 rounded-full bg-[#00B388] hover:bg-[#009973] text-white font-semibold text-sm sm:text-base shadow-xl shadow-[#00B388]/30 transition-all"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full bg-[#00B388] hover:bg-[#009973] text-white font-semibold text-sm sm:text-base shadow-xl shadow-[#00B388]/30 transition-all"
                 >
                   {t("landing.ctaLogin")}
                   <ArrowRight className="w-4 h-4" />
                 </Link>
               </motion.div>
-              <motion.div whileHover={{ y: -2 }} whileTap={{ scale: 0.97 }}>
+              <motion.div whileHover={{ y: -2 }} whileTap={{ scale: 0.97 }} className="w-full sm:w-auto">
                 <a
                   href="#lifecycle"
-                  className="inline-flex items-center gap-2 px-7 py-3.5 rounded-full border border-white/25 bg-white/10 hover:bg-white/20 text-white font-semibold text-sm sm:text-base transition-all backdrop-blur-xs"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full border border-white/25 bg-white/10 hover:bg-white/20 text-white font-semibold text-sm sm:text-base transition-all backdrop-blur-xs"
                 >
                   {t("landing.ctaExplore")}
                 </a>
@@ -387,7 +402,7 @@ export default function LandingPage() {
             className="lg:col-span-5 lg:justify-self-end w-full max-w-sm"
           >
             <div className="rounded-2xl border border-white/15 bg-[#043959]/85 backdrop-blur-md overflow-hidden shadow-2xl">
-              <div className="relative h-40 w-full overflow-hidden border-b border-white/10">
+              <div className="relative aspect-[16/10] w-full overflow-hidden border-b border-white/10">
                 <AnimatePresence mode="wait">
                   <motion.img
                     key={activeSlide.image}
@@ -598,8 +613,228 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Section 4B (bg-white): State Cloud Initiatives & Empanelled Ecosystem Carousel */}
+      {/* Section 4B (bg-white): Cloud Spend & Two-Leg Payment Analytics (Animated SVG Graphics) */}
       <section className="py-16 sm:py-20 bg-white border-t border-slate-200">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+          <FadeInSection className="max-w-3xl">
+            <div className="text-xs font-bold uppercase tracking-wider text-[#00B388] mb-2">
+              {t("landing.analyticsEyebrow")}
+            </div>
+            <h2 className="text-2xl sm:text-4xl font-extrabold text-[#043959]">
+              {t("landing.analyticsTitle")}
+            </h2>
+            <p className="mt-3 text-sm sm:text-base text-slate-600 leading-relaxed">
+              {t("landing.analyticsSubtitle")}
+            </p>
+          </FadeInSection>
+
+          <div className="grid lg:grid-cols-12 gap-6">
+            {/* Animated Bar Velocity Chart */}
+            <div className="lg:col-span-7 rounded-2xl border border-slate-200 bg-[#F3F6FA]/70 p-5 sm:p-6 space-y-5 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-[#043959]">
+                  {t("landing.analyticsVelocityTitle")}
+                </h3>
+                <div className="flex items-center gap-3 text-[11px] font-semibold">
+                  <span className="inline-flex items-center gap-1.5 text-[#043959]">
+                    <span className="w-2.5 h-2.5 rounded-sm bg-[#043959]" />
+                    {t("landing.analyticsLeg1Label")}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-[#00B388]">
+                    <span className="w-2.5 h-2.5 rounded-sm bg-[#00B388]" />
+                    {t("landing.analyticsLeg2Label")}
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-4 gap-3 sm:gap-5 items-end h-48 pt-4 border-b border-slate-200 pb-2">
+                {quarterData.map((qd, idx) => {
+                  const h1 = Math.round((qd.leg1 / 42) * 100);
+                  const h2 = Math.round((qd.leg2 / 42) * 100);
+                  const isActive = activeQuarter === idx;
+                  return (
+                    <button
+                      key={qd.q}
+                      type="button"
+                      onClick={() => setActiveQuarter(idx)}
+                      onMouseEnter={() => setActiveQuarter(idx)}
+                      className={`flex flex-col items-center gap-2 h-full justify-end rounded-xl p-1.5 transition-colors cursor-pointer ${
+                        isActive ? "bg-white shadow-xs ring-1 ring-[#00B388]/40" : ""
+                      }`}
+                    >
+                      <div className="flex items-end gap-1.5 sm:gap-2 w-full justify-center h-36">
+                        <motion.div
+                          initial={{ height: 0 }}
+                          whileInView={{ height: `${h1}%` }}
+                          viewport={{ once: true }}
+                          transition={{ duration: 0.6, delay: idx * 0.08, ease: [0.22, 1, 0.36, 1] }}
+                          className="w-4 sm:w-6 rounded-t-md bg-[#043959]"
+                        />
+                        <motion.div
+                          initial={{ height: 0 }}
+                          whileInView={{ height: `${h2}%` }}
+                          viewport={{ once: true }}
+                          transition={{ duration: 0.6, delay: idx * 0.08 + 0.1, ease: [0.22, 1, 0.36, 1] }}
+                          className="w-4 sm:w-6 rounded-t-md bg-[#00B388]"
+                        />
+                      </div>
+                      <span className="text-[11px] font-bold text-[#043959]">
+                        {qd.q}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs bg-white rounded-xl border border-slate-200 px-4 py-2.5">
+                <span className="font-bold text-[#043959]">
+                  {quarterData[activeQuarter].q}
+                </span>
+                <span className="font-mono text-[#043959]">
+                  Leg 1: <strong>₹{quarterData[activeQuarter].leg1} Cr</strong>
+                </span>
+                <span className="font-mono text-[#00B388]">
+                  Leg 2: <strong>₹{quarterData[activeQuarter].leg2} Cr</strong>
+                </span>
+                <span className="font-mono text-amber-700">
+                  TDS (4%): <strong>₹{quarterData[activeQuarter].tds} Cr</strong>
+                </span>
+              </div>
+            </div>
+
+            {/* Animated SVG Spend Breakdown Donut */}
+            <div className="lg:col-span-5 rounded-2xl border border-slate-200 bg-[#F3F6FA]/70 p-5 sm:p-6 flex flex-col justify-between shadow-xs">
+              <h3 className="text-sm font-bold text-[#043959]">
+                {t("landing.analyticsDonutTitle")}
+              </h3>
+
+              <div className="flex flex-col sm:flex-row items-center gap-6 my-4">
+                <div className="relative w-36 h-36 shrink-0 flex items-center justify-center">
+                  <svg className="w-36 h-36 -rotate-90" viewBox="0 0 120 120">
+                    {(() => {
+                      const r = 46;
+                      const circ = 2 * Math.PI * r;
+                      let acc = 0;
+                      return spendSegments.map((seg) => {
+                        const dash = (seg.pct / 100) * circ;
+                        const offset = -acc;
+                        acc += dash;
+                        return (
+                          <motion.circle
+                            key={seg.label}
+                            cx="60"
+                            cy="60"
+                            r={r}
+                            fill="none"
+                            stroke={seg.color}
+                            strokeWidth="14"
+                            strokeDasharray={`${dash} ${circ - dash}`}
+                            strokeDashoffset={offset}
+                            initial={{ opacity: 0 }}
+                            whileInView={{ opacity: 1 }}
+                            viewport={{ once: true }}
+                            transition={{ duration: 0.6 }}
+                          />
+                        );
+                      });
+                    })()}
+                  </svg>
+                  <div className="absolute text-center">
+                    <div className="text-base font-extrabold text-[#043959]">
+                      100%
+                    </div>
+                    <div className="text-[10px] font-semibold text-slate-500">
+                      MeitY SKUs
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-2.5 w-full">
+                  {spendSegments.map((seg) => (
+                    <div
+                      key={seg.label}
+                      className="flex items-center justify-between gap-2 text-xs bg-white rounded-lg px-3 py-2 border border-slate-200"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className="w-2.5 h-2.5 rounded-full shrink-0"
+                          style={{ backgroundColor: seg.color }}
+                        />
+                        <span className="font-medium text-slate-700 truncate">
+                          {seg.label}
+                        </span>
+                      </div>
+                      <span className="font-mono font-bold text-[#043959]">
+                        {seg.pct}%
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Animated Two-Leg Conduit SVG Graphic */}
+          <div className="rounded-2xl border border-slate-200 bg-gradient-to-r from-[#043959] to-[#064E6B] text-white p-5 sm:p-6 shadow-sm">
+            <div className="text-xs font-bold uppercase tracking-wider text-[#00B388] mb-4">
+              {t("landing.analyticsConduitTitle")}
+            </div>
+            <div className="grid md:grid-cols-5 gap-4 items-center text-xs">
+              <div className="rounded-xl bg-amber-500/15 border border-amber-400/35 p-3.5 text-center">
+                <div className="font-bold text-amber-200">Dept Treasury</div>
+                <div className="text-[11px] text-amber-100/80 mt-0.5">
+                  Challan / Voucher
+                </div>
+              </div>
+
+              <div className="hidden md:flex items-center justify-center">
+                <svg className="w-full h-6" viewBox="0 0 120 24">
+                  <line x1="4" y1="12" x2="116" y2="12" stroke="#F59E0B" strokeWidth="2" strokeDasharray="5 4" />
+                  <motion.circle
+                    cx="12"
+                    cy="12"
+                    r="4"
+                    fill="#FCD34D"
+                    animate={{ cx: [12, 108] }}
+                    transition={{ duration: 1.8, repeat: Infinity, ease: "linear" }}
+                  />
+                </svg>
+              </div>
+
+              <div className="rounded-xl bg-sky-500/15 border border-sky-400/35 p-3.5 text-center">
+                <div className="font-bold text-sky-200">MahaIT Hub & TDS</div>
+                <div className="text-[11px] text-sky-100/80 mt-0.5">
+                  18% GST · -2% IT · -2% GST
+                </div>
+              </div>
+
+              <div className="hidden md:flex items-center justify-center">
+                <svg className="w-full h-6" viewBox="0 0 120 24">
+                  <line x1="4" y1="12" x2="116" y2="12" stroke="#00B388" strokeWidth="2" strokeDasharray="5 4" />
+                  <motion.circle
+                    cx="12"
+                    cy="12"
+                    r="4"
+                    fill="#00B388"
+                    animate={{ cx: [12, 108] }}
+                    transition={{ duration: 1.8, repeat: Infinity, ease: "linear", delay: 0.6 }}
+                  />
+                </svg>
+              </div>
+
+              <div className="rounded-xl bg-[#00B388]/20 border border-[#00B388]/45 p-3.5 text-center">
+                <div className="font-bold text-emerald-200">Empanelled CSP</div>
+                <div className="text-[11px] text-emerald-100/80 mt-0.5">
+                  Net Bank UTR + AuditLog
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Section 4C (bg-[#F3F6FA]): State Cloud Initiatives & Empanelled Ecosystem Carousel */}
+      <section className="py-16 sm:py-20 bg-[#F3F6FA] border-t border-slate-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex flex-wrap items-end justify-between gap-4 mb-10">
             <div className="max-w-2xl">

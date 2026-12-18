@@ -78,7 +78,7 @@ export default function CompliancePage() {
   ];
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F3F6FA] text-[#043959]">
+    <div className="min-h-screen flex flex-col bg-[#F3F6FA] text-[#043959] overflow-x-hidden">
       <LandingNavbar />
 
       <section className="bg-gradient-to-br from-[#043959] to-[#064E6B] text-white py-16 sm:py-20">

@@ -166,7 +166,17 @@
     "eco4Title": "MeitY पॅनेलमधील CSPs",
     "eco4Tag": "क्लाउड सेवा प्रदाते",
     "eco4Desc": "MeitY पॅनेल पडताळणी, SKU दरपत्रक मंजुरी आणि स्वयंचलित २% आयकर + २% GST TDS सेटलमेंटसह प्रमाणित नोंदणी.",
-    "eco4Metric": "२-टप्पा बँक UTR मागोवा"
+    "eco4Metric": "२-टप्पा बँक UTR मागोवा",
+    "analyticsEyebrow": "थेट आर्थिक विश्लेषण",
+    "analyticsTitle": "क्लाउड खर्च व द्वि-टप्पा पेमेंट विश्लेषण",
+    "analyticsSubtitle": "महाराष्ट्र शासनाच्या विभागांमधील त्रैमासिक टप्पा १ भरणा, टप्पा २ CSP वितरण आणि क्लाउड खर्च वर्गवारीचे थेट विश्लेषण.",
+    "analyticsVelocityTitle": "त्रैमासिक द्वि-टप्पा सेटलमेंट गती (कोटी रुपये)",
+    "analyticsLeg1Label": "टप्पा १: विभाग → महाआयटी",
+    "analyticsLeg2Label": "टप्पा २: महाआयटी → CSP",
+    "analyticsDonutTitle": "क्लाउड खर्च वर्गवारी",
+    "analyticsConduitTitle": "स्वयंचलित द्वि-टप्पा सेटलमेंट व TDS प्रवाह",
+    "drawerNavTitle": "नेव्हिगेशन",
+    "drawerModulesTitle": "पोर्टल मॉड्यूल्स"
   },
   "login": {
     "title": "पोर्टल लॉगिन",

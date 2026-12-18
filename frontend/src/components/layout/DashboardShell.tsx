@@ -381,11 +381,11 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           <AnimatePresence>
             {mobileOpen && (
               <motion.aside
-                initial={{ x: -260 }}
+                initial={{ x: "-100%" }}
                 animate={{ x: 0 }}
-                exit={{ x: -260 }}
+                exit={{ x: "-100%" }}
                 transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-                className="fixed inset-y-0 left-0 z-30 w-64 bg-white/90 backdrop-blur-2xl border-r border-slate-200 pt-20 pb-6 px-3 flex flex-col justify-between lg:hidden shadow-xl"
+                className="fixed inset-y-0 left-0 z-30 w-72 bg-white/95 backdrop-blur-2xl border-r border-slate-200 pt-20 pb-6 px-3 flex flex-col justify-between lg:hidden shadow-xl"
               >
                 <nav className="space-y-1.5">
                   {visibleNav.map((item) => {

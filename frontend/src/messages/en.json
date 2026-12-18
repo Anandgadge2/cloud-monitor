@@ -166,7 +166,17 @@
     "eco4Title": "MeitY Empanelled CSPs",
     "eco4Tag": "Cloud Service Providers",
     "eco4Desc": "Standardized onboarding with MeitY empanelment verification, SKU rate card approval, and automated 2% IT + 2% GST TDS settlement.",
-    "eco4Metric": "2-Leg Bank UTR Trail"
+    "eco4Metric": "2-Leg Bank UTR Trail",
+    "analyticsEyebrow": "Real-Time Financial Telemetry",
+    "analyticsTitle": "Cloud Spend & Two-Leg Payment Analytics",
+    "analyticsSubtitle": "Live visibility into quarterly Leg 1 treasury remittances, Leg 2 CSP disbursements, and workload category allocation across Maharashtra Government departments.",
+    "analyticsVelocityTitle": "Quarterly Two-Leg Settlement Velocity (INR Cr)",
+    "analyticsLeg1Label": "Leg 1: Dept → MahaIT",
+    "analyticsLeg2Label": "Leg 2: MahaIT → CSP",
+    "analyticsDonutTitle": "Workload Spend Breakdown",
+    "analyticsConduitTitle": "Automated Two-Leg Settlement & TDS Conduit",
+    "drawerNavTitle": "Navigation",
+    "drawerModulesTitle": "Portal Modules"
   },
   "login": {
     "title": "Portal Sign In",

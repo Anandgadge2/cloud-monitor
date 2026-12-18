@@ -47,7 +47,7 @@ export default function AboutPage() {
   ];
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F3F6FA] text-[#043959]">
+    <div className="min-h-screen flex flex-col bg-[#F3F6FA] text-[#043959] overflow-x-hidden">
       <LandingNavbar />
 
       {/* Header Band */}
