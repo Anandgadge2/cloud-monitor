@@ -3,6 +3,7 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { prisma } from '../lib/prisma';
 import {
+  enrolment,
   attachSessionCookie,
   clearSessionCookie,
   getSessionUser,
@@ -86,8 +87,7 @@ router.post('/login', loginLimiter, async (req, res) => {
     }
 
     // Enrolment secrets are provisioned out-of-band and never sent to the UI.
-    const secrets = JSON.parse(process.env.PORTAL_TOTP_KEYS || '{}');
-    const secret = secrets[user.id];
+    const { secret, factor } = enrolment(user.id);
     if (!secret && process.env.PORTAL_REQUIRE_MFA === 'true') {
       apiError(
         res,
@@ -97,13 +97,27 @@ router.post('/login', loginLimiter, async (req, res) => {
       return;
     }
     if (secret) {
+      if (!req.body.otp) {
+        apiError(res, 'Verification required', 401, { code: 'MFA_REQUIRED' });
+        return;
+      }
       const otp = new TOTP({ secret });
       const now = Date.now();
       const delta =
-        typeof req.body.otp === 'string'
+        typeof req.body.otp === 'string' && /^\d{6}$/.test(req.body.otp)
           ? otp.validate({ token: req.body.otp, timestamp: now, window: 1 })
           : null;
       if (delta === null) {
+        await recordAuditLog(prisma, {
+          actorId: user.id,
+          actorRole: user.role,
+          actorEmail: user.email,
+          action: 'LOGIN_FAILED',
+          entityType: 'User',
+          entityId: user.id,
+          newState: { reason: 'INVALID_CODE' },
+          ...meta,
+        });
         apiError(res, 'Enter a valid authenticator code.', 401);
         return;
       }
@@ -116,6 +130,7 @@ router.post('/login', loginLimiter, async (req, res) => {
       }
     }
     const token = await signSessionToken({
+      factor,
       version: user.sessionVersion,
       sub: user.id,
       email: user.email,

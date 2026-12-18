@@ -1,3 +1,4 @@
+import { scanDocument } from '../lib/scanner';
 import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
 import multer from 'multer';
@@ -39,12 +40,14 @@ router.post(
       'Use PDF, JPEG or PNG up to 4 MB.',
       400
     );
+    const scan = await scanDocument(file.buffer);
     const id = randomUUID();
     await serial(async (tx) => {
       await tx.$executeRaw`INSERT INTO "UploadedFile"(id,owner_id,mime,content) VALUES (${id},${req.user!.sub},${mime},${file.buffer})`;
       await audit(tx, req, 'DOCUMENT_UPLOADED', 'Upload', id, {
         mime,
         bytes: file.size,
+        scan,
         assignment: uploadContext(req.user!),
       });
     });
@@ -81,6 +84,7 @@ router.get(
       { content: Buffer; mime: string }[]
     >`SELECT content,mime FROM "UploadedFile" WHERE id=${id}`;
     check(file, 'File unavailable', 404);
+    await scanDocument(file.content);
     await audit(prisma, req, 'DOCUMENT_READ', 'Upload', id, {
       mime: file.mime,
     });

@@ -46,17 +46,19 @@ router.get(
     try {
       const [summary] = (await prisma.$queryRaw`
       SELECT
+        (SELECT json_object_agg(status,n) FROM (SELECT status,count(*)::int n FROM "Requisition" WHERE ${requests} GROUP BY status) q) AS "requestCounts",
+        (SELECT json_object_agg(status,n) FROM (SELECT status,count(*)::int n FROM "Invoice" i WHERE ${invoices} GROUP BY status) q) AS "invoiceCounts",
         (SELECT count(*)::int FROM "Project" WHERE ${projects} AND status='APPROVED' AND "sanctionedBudget">0 AND "utilizedBudget">="sanctionedBudget"*0.8) AS "budgetAlerts",
         (SELECT count(*)::int FROM "CloudProvider" WHERE ${department ? Prisma.sql`FALSE` : provider ? Prisma.sql`id=${user.cloudProviderId}` : Prisma.sql`TRUE`} AND "agreementExpiry"<=NOW()+interval '30 days') AS "expiryAlerts",
         count(*) FILTER (WHERE status='DISPUTED')::int AS "disputes",
         count(*) FILTER (WHERE status<>'MAHAIT_DISBURSED_TO_CSP' AND "createdAt" < now()-interval '30 days')::int AS "overdue",
-        (SELECT COALESCE(SUM("sanctionedBudget"),0)::text FROM "Project" WHERE ${projects}) AS "totalSanctionedBudget",
-        (SELECT COALESCE(SUM("utilizedBudget"),0)::text FROM "Project" WHERE ${projects}) AS "utilizedBudget",
+        (SELECT COALESCE(SUM("sanctionedBudget"),0)::text FROM "Project" WHERE ${projects} AND status='APPROVED') AS "totalSanctionedBudget",
+        (SELECT COALESCE(SUM("utilizedBudget"),0)::text FROM "Project" WHERE ${projects} AND status='APPROVED') AS "utilizedBudget",
         (SELECT count(*)::int FROM "Requisition" WHERE ${requests} AND status <> 'REJECTED') AS "activeRequisitions",
         (SELECT count(*)::int FROM "WorkOrder" w WHERE ${orders}) AS "issuedWorkOrders",
         (SELECT COALESCE(json_agg(p),'[]') FROM (
           SELECT id, code, name, "sanctionedBudget"::text, "utilizedBudget"::text
-          FROM "Project" WHERE ${projects} ORDER BY "createdAt" DESC, id DESC LIMIT 5
+          FROM "Project" WHERE ${projects} AND status='APPROVED' ORDER BY "createdAt" DESC, id DESC LIMIT 5
         ) p) AS projects,
         (SELECT COALESCE(json_agg(r),'[]') FROM (
           SELECT id, "requisitionNo", title, "grandTotal"::text, status, "createdAt" AT TIME ZONE 'UTC' AS "createdAt"

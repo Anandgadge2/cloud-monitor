@@ -274,7 +274,8 @@ router.get(
           ? Prisma.sql`r."departmentId"=${u.departmentId}`
           : Prisma.sql`TRUE`;
     const rows = await prisma.$queryRaw`
- SELECT p.name AS project,p.code,d.name AS department,c.name AS provider,
+ SELECT p.name AS project,p.code,d.name AS department,c.name AS provider,p.id AS "projectId",c.id AS "providerId",
+ CASE WHEN bool_and(m.months=3 AND m.months IS NOT NULL) THEN round(sum(m.recent)/3,2)::text END AS "monthlyEstimate",
  sum(w."totalContractValue")::text AS committed,
  sum(coalesce(m.used,0))::text AS used,
  sum(coalesce(i.billed,0))::text AS billed,
@@ -283,7 +284,10 @@ router.get(
  sum(coalesce(i.pending,0))::int AS pending
  FROM "WorkOrder" w JOIN "Requisition" r ON r.id=w."requisitionId"
  JOIN "Project" p ON p.id=r."projectId" JOIN "Department" d ON d.id=r."departmentId" JOIN "CloudProvider" c ON c.id=w."cloudProviderId"
- LEFT JOIN (SELECT "workOrderId",sum(amount) used,count(*) FILTER(WHERE amount=0) idle FROM "Usage" GROUP BY 1) m ON m."workOrderId"=w.id
+ LEFT JOIN (SELECT "workOrderId",sum(amount) used,count(*) FILTER(WHERE amount=0) idle,
+ count(DISTINCT date_trunc('month',start)) FILTER(WHERE start>=boundary-interval '3 months' AND start<boundary) months,
+ sum(amount) FILTER(WHERE start>=boundary-interval '3 months' AND start<boundary) recent
+ FROM "Usage" CROSS JOIN (SELECT date_trunc('month',now() AT TIME ZONE 'Asia/Kolkata') boundary) bounds GROUP BY 1) m ON m."workOrderId"=w.id
  LEFT JOIN (SELECT "workOrderId",sum("grossAmount") billed,sum("mahaitDisbursedAmount") paid,count(*) FILTER(WHERE status<>'MAHAIT_DISBURSED_TO_CSP') pending FROM "Invoice" GROUP BY 1) i ON i."workOrderId"=w.id
  WHERE ${filter} GROUP BY p.id,d.id,c.id ORDER BY d.name,p.name,c.name`;
     apiSuccess(res, { rows });

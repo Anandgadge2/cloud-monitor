@@ -1,4 +1,5 @@
 "use client";
+import { serviceRows } from "@/lib/serviceSheet";
 import { useState } from "react";
 import { useDashboardUser } from "@/components/layout/DashboardShell";
 import { usePagedList } from "@/components/dashboard/PagedList";
@@ -70,25 +71,7 @@ export default function Operations() {
     setMessage("");
     if (!file) return;
     try {
-      if (file.size > 1000000) throw Error("1 MB maximum");
-      const XLSX = await import("xlsx");
-      const book = XLSX.read(await file.arrayBuffer(), {
-        type: "array",
-        sheetRows: 502,
-      });
-      const sheet = book.Sheets[book.SheetNames[0]];
-      const rows = XLSX.utils.sheet_to_json<string[]>(sheet, {
-        header: 1,
-        raw: false,
-        defval: "",
-        blankrows: false,
-      });
-      if (
-        rows.shift()?.join(",") !== "skuCode,quantity" ||
-        !rows.length ||
-        rows.length > 500
-      )
-        throw Error("Expected skuCode,quantity and 1–500 rows");
+      const rows = await serviceRows(file);
       const parsed = rows.map(([skuCode, quantity]) => ({
         skuCode: skuCode?.trim(),
         quantity: quantity?.trim(),

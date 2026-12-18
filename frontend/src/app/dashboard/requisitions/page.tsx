@@ -1,4 +1,5 @@
 "use client";
+import { serviceRows } from "@/lib/serviceSheet";
 
 import { usePagedList } from "@/components/dashboard/PagedList";
 import React, { Suspense, useEffect, useMemo, useState } from "react";
@@ -22,6 +23,7 @@ import { useDashboardUser } from "@/components/layout/DashboardShell";
 import {
   RowsPlaceholder,
   Retry,
+  useResource,
   useOptions,
 } from "@/components/dashboard/queries";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -58,6 +60,61 @@ interface DraftLineItem {
   quantity: number;
 }
 
+function History({ id }: { id: string }) {
+  const [open, setOpen] = useState(false);
+  const t = useTranslations();
+  const { locale } = useAppLocale();
+  const mr = locale === "mr";
+  const query = useResource<{
+    auditLogs: {
+      id: string;
+      createdAt: string;
+      action: string;
+      actorRole?: string;
+    }[];
+  }>(open ? "/api/requisitions/" + id : null);
+  return (
+    <details
+      onToggle={(e) => setOpen(e.currentTarget.open)}
+      className="text-sm"
+    >
+      <summary className="cursor-pointer font-semibold">
+        {mr ? "मागणीचा इतिहास" : "Request history"}
+      </summary>
+      {open &&
+        (query.isError ? (
+          <Retry retry={query.refetch} />
+        ) : query.isPending ? (
+          <RowsPlaceholder />
+        ) : (
+          <ol className="ml-2 mt-3 border-l border-orange-300 pl-4 space-y-3">
+            {query.data?.auditLogs.map((row) => (
+              <li key={row.id} className="break-words">
+                <strong className="capitalize">
+                  {row.action
+                    .replace(/^REQUISITION_/, "")
+                    .replaceAll("_", " ")
+                    .toLowerCase()}
+                </strong>
+                <p className="text-xs text-slate-600">
+                  {row.actorRole && t("roles." + row.actorRole)} ·{" "}
+                  {new Date(row.createdAt).toLocaleString(
+                    mr ? "mr-IN" : "en-IN",
+                    { timeZone: "Asia/Kolkata" },
+                  )}{" "}
+                  IST
+                </p>
+              </li>
+            ))}
+            {!query.data?.auditLogs.length && <li>{t("common.noRecords")}</li>}
+            {query.data?.auditLogs.length === 100 && (
+              <li>{mr ? "नवीनतम १०० नोंदी" : "Latest 100 events"}</li>
+            )}
+          </ol>
+        ))}
+    </details>
+  );
+}
 function RequisitionsContent() {
   const t = useTranslations();
   const searchParams = useSearchParams();
@@ -202,19 +259,7 @@ function RequisitionsContent() {
   async function importBoq(file?: File) {
     if (!file) return;
     try {
-      if (file.size > 1000000) throw Error("1 MB maximum");
-      const XLSX = await import("xlsx");
-      const book = XLSX.read(await file.arrayBuffer(), { sheetRows: 502 });
-      const rows = XLSX.utils.sheet_to_json<string[]>(
-        book.Sheets[book.SheetNames[0]],
-        { header: 1, raw: false, defval: "", blankrows: false },
-      );
-      if (
-        rows.shift()?.join(",") !== "skuCode,quantity" ||
-        !rows.length ||
-        rows.length > 500
-      )
-        throw Error("Expected skuCode,quantity and 1–500 rows");
+      const rows = await serviceRows(file);
       const seen = new Set<string>();
       const lines = rows.map(([skuCode, q]) => {
         const rc = rateCards.find((r) => r.skuCode === skuCode?.trim()),
@@ -869,6 +914,7 @@ function RequisitionsContent() {
                       </div>
                     </div>
 
+                    {user.role !== "CSP_PROVIDER" && <History id={req.id} />}
                     {req.scrutinyRemarks && (
                       <div className="text-xs bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-slate-700">
                         <strong>{t("requisitions.scrutinyRemarks")}:</strong>{" "}

@@ -13,7 +13,7 @@ import type { AuthUser } from "@/types/portal";
 function destination() {
   const next = new URLSearchParams(window.location.search).get("next");
   return next &&
-    /^\/dashboard\/(onboarding(\?tab=(departments|csps))?|requisitions|payments|audit|analytics|profile)$/.test(
+    /^\/dashboard\/(onboarding(\?tab=(departments|csps))?|requisitions|payments|audit|analytics|operations|users|profile)$/.test(
       next,
     )
     ? next
@@ -24,6 +24,7 @@ export default function LoginPage() {
   const t = useTranslations();
   const router = useRouter();
   const interacting = React.useRef(false);
+  const [verify, setVerify] = useState(false);
   const [otp, setOtp] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -76,10 +77,15 @@ export default function LoginPage() {
       const res = await apiFetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim(), password, otp }),
+        body: JSON.stringify({
+          email: email.trim(),
+          password,
+          ...(verify ? { otp } : {}),
+        }),
       });
 
       let json: {
+        details?: { code?: string };
         success?: boolean;
         error?: string;
         data?: { user?: AuthUser };
@@ -89,6 +95,12 @@ export default function LoginPage() {
         json = await res.json().catch(() => null);
       }
 
+      if (res.status === 401 && json?.details?.code === "MFA_REQUIRED") {
+        setVerify(true);
+        setShowPassword(false);
+        setLoading(false);
+        return;
+      }
       if (res.status === 400 || res.status === 401) {
         setError(json?.error || t("login.invalidCredentials"));
         setLoading(false);
@@ -120,14 +132,23 @@ export default function LoginPage() {
             interacting.current = true;
           }}
         >
-          <h1>{c("Sign in", "लॉगिन")}</h1>
+          <h1>
+            {verify
+              ? c("Verify sign-in", "प्रवेश पडताळणी")
+              : c("Sign in", "लॉगिन")}
+          </h1>
           <p>
-            {demoEmail
+            {verify
               ? c(
-                  "Demo uses sample data in this tab. Changes reset on refresh or sign-out.",
-                  "डेमोमध्ये नमुना माहिती वापरली जाते. रिफ्रेश किंवा लॉगआउट केल्यावर बदल हटवले जातील.",
+                  "Enter the six-digit code for " + email,
+                  email + " साठी सहा अंकी कोड भरा",
                 )
-              : t("login.subtitle")}
+              : demoEmail
+                ? c(
+                    "Demo uses sample data in this tab. Changes reset on refresh or sign-out.",
+                    "डेमोमध्ये नमुना माहिती वापरली जाते. रिफ्रेश किंवा लॉगआउट केल्यावर बदल हटवले जातील.",
+                  )
+                : t("login.subtitle")}
           </p>
           {error && (
             <div
@@ -138,85 +159,97 @@ export default function LoginPage() {
             </div>
           )}
 
-          <label htmlFor="demo-role">{c("Demo role", "डेमो भूमिका")}</label>
-          <div className="relative">
-            <select
-              id="demo-role"
-              autoComplete="off"
-              disabled={loading}
-              value={demoEmail}
-              onChange={(event) => {
-                const account = event.target.value;
-                setDemoEmail(account);
-                setEmail(account);
-                setPassword(account ? demoPassword : "");
-                setShowPassword(false);
-                setError(null);
-              }}
-            >
-              <option value="">
-                {c("Choose a role to autofill", "तपशील भरण्यासाठी भूमिका निवडा")}
-              </option>
-              {Object.entries(demoAccounts).map(([role, account]) => (
-                <option key={role} value={account}>
-                  {t(`roles.${role}`)}
-                </option>
-              ))}
-            </select>
-            <ChevronDown
-              aria-hidden="true"
-              className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2"
-              size={18}
-            />
-          </div>
-
-          <label htmlFor="email">{t("login.emailLabel")}</label>
-          <input
-            type="email"
-            autoComplete="username"
-            required
-            id="email"
-            value={email}
-            onChange={(e) => {
-              if (demoEmail) setPassword("");
-              setDemoEmail("");
-              setEmail(e.target.value);
-            }}
-            placeholder={t("login.emailPlaceholder")}
-          />
-          <label htmlFor="password">{t("login.passwordLabel")}</label>
-          <div className="relative">
-            <input
-              type={showPassword ? "text" : "password"}
-              id="password"
-              required
-              autoComplete={demoEmail ? "off" : "current-password"}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder={t("login.passwordPlaceholder")}
-            />
-            <button
-              type="button"
-              className="absolute right-0 inset-y-0 px-3"
-              onClick={() => setShowPassword(!showPassword)}
-              aria-label={t(
-                showPassword ? "login.hidePassword" : "login.showPassword",
+          {!verify && (
+            <fieldset disabled={loading}>
+              {process.env.NEXT_PUBLIC_DISABLE_DEMO !== "true" && (
+                <>
+                  <label htmlFor="demo-role">
+                    {c("Demo role", "डेमो भूमिका")}
+                  </label>
+                  <div className="relative">
+                    <select
+                      id="demo-role"
+                      autoComplete="off"
+                      disabled={loading}
+                      value={demoEmail}
+                      onChange={(event) => {
+                        const account = event.target.value;
+                        setDemoEmail(account);
+                        setEmail(account);
+                        setPassword(account ? demoPassword : "");
+                        setShowPassword(false);
+                        setError(null);
+                      }}
+                    >
+                      <option value="">
+                        {c(
+                          "Choose a role to autofill",
+                          "तपशील भरण्यासाठी भूमिका निवडा",
+                        )}
+                      </option>
+                      {Object.entries(demoAccounts).map(([role, account]) => (
+                        <option key={role} value={account}>
+                          {t(`roles.${role}`)}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown
+                      aria-hidden="true"
+                      className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2"
+                      size={18}
+                    />
+                  </div>
+                </>
               )}
-            >
-              {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-            </button>
-          </div>
-          {!demoEmail && (
+              <label htmlFor="email">{t("login.emailLabel")}</label>
+              <input
+                type="email"
+                autoComplete="username"
+                required
+                id="email"
+                value={email}
+                onChange={(e) => {
+                  if (demoEmail) setPassword("");
+                  setDemoEmail("");
+                  setEmail(e.target.value);
+                }}
+                placeholder={t("login.emailPlaceholder")}
+              />
+              <label htmlFor="password">{t("login.passwordLabel")}</label>
+              <div className="relative">
+                <input
+                  type={showPassword ? "text" : "password"}
+                  id="password"
+                  required
+                  autoComplete={demoEmail ? "off" : "current-password"}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder={t("login.passwordPlaceholder")}
+                />
+                <button
+                  type="button"
+                  className="absolute right-0 inset-y-0 px-3"
+                  onClick={() => setShowPassword(!showPassword)}
+                  aria-label={t(
+                    showPassword ? "login.hidePassword" : "login.showPassword",
+                  )}
+                >
+                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
+              </div>
+            </fieldset>
+          )}
+          {verify && (
             <>
               <label htmlFor="otp">
-                {c(
-                  "Authenticator code (if enrolled)",
-                  "प्रमाणीकरण कोड (नोंदणी असल्यास)",
-                )}
+                {c("Verification code", "पडताळणी कोड")}
               </label>
               <input
                 type="text"
                 id="otp"
+                required
+                autoFocus
+                pattern="[0-9]{6}"
                 inputMode="numeric"
                 autoComplete="one-time-code"
                 maxLength={6}
@@ -232,6 +265,21 @@ export default function LoginPage() {
             {t(loading ? "login.signingIn" : "login.signInBtn")}
             <ArrowRight size={20} />
           </button>
+          {verify && (
+            <button
+              className="mt-4 underline"
+              type="button"
+              disabled={loading}
+              onClick={() => {
+                setVerify(false);
+                setPassword("");
+                setOtp("");
+                setError(null);
+              }}
+            >
+              {c("Use another account", "दुसरे खाते वापरा")}
+            </button>
+          )}
           <p className="text-sm">
             {c(
               "For help with access, contact your portal administrator.",

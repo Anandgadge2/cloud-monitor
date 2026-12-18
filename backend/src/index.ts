@@ -36,7 +36,9 @@ const envOrigins = (process.env.FRONTEND_URL || '')
 
 const allowedOrigins = new Set<string>([
   ...(process.env.NODE_ENV === 'production' ? [] : ['http://localhost:3000']),
-  'https://cloud-monitor-frontend.vercel.app',
+  ...(process.env.PORTAL_EXPLICIT_ORIGINS === 'true'
+    ? []
+    : ['https://cloud-monitor-frontend.vercel.app']),
   ...envOrigins,
 ]);
 

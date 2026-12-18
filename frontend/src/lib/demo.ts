@@ -22,6 +22,7 @@ export const demoAccounts: Record<Role, string> = {
 const storageKey = "mahait.sample.role";
 let sample: ReturnType<typeof createSample> | undefined;
 export function demoRole(email: string) {
+  if (process.env.NEXT_PUBLIC_DISABLE_DEMO === "true") return undefined;
   return (Object.keys(demoAccounts) as Role[]).find(
     (role) => demoAccounts[role] === email.toLowerCase(),
   );
@@ -31,6 +32,7 @@ export function startDemo(role: Role) {
   sessionStorage.setItem(storageKey, role);
 }
 export function currentDemo() {
+  if (process.env.NEXT_PUBLIC_DISABLE_DEMO === "true") return null;
   if (typeof window === "undefined" || typeof sessionStorage === "undefined")
     return;
   const role = sessionStorage.getItem(storageKey) as Role | null;
@@ -365,7 +367,19 @@ function createSample(role: Role) {
     const pendingInvoices = invoices.filter(
       (i) => i.status !== "MAHAIT_DISBURSED_TO_CSP",
     );
+    if (resource === "requisitions" && id)
+      return ok({
+        auditLogs: auditLogs.filter(
+          (a) => a.entityId === id && a.entityType === "requisitions",
+        ),
+      });
     if (pathname === "/api/dashboard/summary") {
+      function counts(rows: { status: string }[]) {
+        const totals: Record<string, number> = {};
+        for (const row of rows)
+          totals[row.status] = (totals[row.status] ?? 0) + 1;
+        return totals;
+      }
       const first = pendingInvoices.filter(
         (i) => i.status === "APPROVED_FOR_PAYMENT",
       );
@@ -373,6 +387,8 @@ function createSample(role: Role) {
         (i) => i.status === "DEPT_PAID_TO_MAHAIT",
       );
       return ok({
+        invoiceCounts: counts(invoices),
+        requestCounts: counts(requisitions),
         projects,
         requisitions: requisitions.slice(0, 4),
         totalSanctionedBudget: project.sanctionedBudget,

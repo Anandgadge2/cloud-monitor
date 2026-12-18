@@ -194,6 +194,11 @@ test(
     req.lineItems[0].unitRate = '1000';
     const path =
       'requisitions/' + (await call(n, 'requisitions', req)).requisition.id;
+    assert.equal(
+      (await call(a, 'dashboard/summary')).requestCounts
+        .SUBMITTED_TO_APPROVING_AUTH,
+      1
+    );
     const review = {
       decision: 'TECH_APPROVED',
       scrutinyRemarks: 'Checked rates',
@@ -212,6 +217,10 @@ test(
     );
     const wo = (await call(a, path + '/sanction', {}, 'PATCH')).workOrder;
     await call(a, path + '/sanction', {}, 'PATCH', true);
+    const history = (await call(a, path)).auditLogs;
+    assert.equal(history.length, 4);
+    assert.equal(history[0].actorEmail, undefined);
+    assert.deepEqual((await call(c, path)).auditLogs, []);
     const day = new Date().toISOString().slice(0, 10);
     const usage = {
       workOrderId: wo.id,
@@ -440,10 +449,20 @@ test(
         password,
       })
     ).user;
+    await call('preEnrolment', 'auth/login', { email: user.email, password });
     const otp = new TOTP({ secret: new Secret() });
     process.env.PORTAL_TOTP_KEYS = JSON.stringify({
       [user.id]: otp.secret.base32,
     });
+    await call('preEnrolment', 'auth/me', undefined, 'GET', true);
+    const challenge = await fetch(url + 'auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: user.email, password }),
+    });
+    assert.equal(challenge.status, 401);
+    assert.equal(challenge.headers.get('set-cookie'), null);
+    assert.equal((await challenge.json()).details.code, 'MFA_REQUIRED');
     const creds = { email: user.email, password, otp: otp.generate() };
     await call('guest', 'auth/login', creds);
     await call('guest', 'auth/login', creds, 'POST', true);

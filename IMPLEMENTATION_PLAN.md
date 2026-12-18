@@ -30,3 +30,11 @@ Define the canonical provider usage format before adding billing connectors. Com
 ## Verification
 
 Use the isolated database procedure in [PILOT.md](PILOT.md). Never run the workflow test against a shared database. Run backend TypeScript checks, frontend lint and production build, and the full test suite including the pilot test. A skipped pilot test is not acceptance evidence. Verify the public demo separately from server-enforced access controls.
+
+## Follow-up release
+
+Implemented conditional second-step verification, enrolment-based session invalidation, a production demo switch, explicit origin configuration, role queues, request history, spending export and three-month estimates, spreadsheet validation, a local scanner adapter and a read-only deployment check. See PILOT.md for setup. No automated funds movement is enabled.
+
+The isolated restore rehearsal matched 23 invoices, INR 27,140 gross, INR 13,680 disbursed, 443 audit events, 26 files and four enabled triggers on synthetic data. The local preflight correctly blocked the development configuration. Repeat with the actual hosting, runtime identity and scanner. The hosted pilot has no production clearance.
+
+Pending development depends on signed routing, tax and SLA decisions and external sandbox access. Remaining work includes split and batch allocation, credits, refunds and reversals, provider connectors, automated penalties and appeals, identity and bank verification, SSO, e-signatures, notification delivery and treasury confirmation. Accessibility, Marathi coverage, load and security testing, production recovery and departmental acceptance remain open. Keep these as release blockers for the affected services.

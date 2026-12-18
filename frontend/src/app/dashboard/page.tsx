@@ -27,6 +27,8 @@ import type { ProjectRecord, RequisitionRecord } from "@/types/portal";
 import { useAppLocale } from "@/i18n/LocaleProvider";
 
 interface DashboardSummary {
+  requestCounts?: Record<string, number>;
+  invoiceCounts?: Record<string, number>;
   budgetAlerts?: number;
   expiryAlerts?: number;
   overdue?: number;
@@ -59,6 +61,29 @@ export default function DashboardOverviewPage() {
   const requisitions = overview.data?.requisitions ?? [];
   const loading = overview.isPending;
   const mr = locale === "mr";
+  const queue = {
+    DEPT_NODAL_OFFICER: ["DRAFT", "MAHAIT_SCRUTINY", "INVOICE_SUBMITTED"],
+    DEPT_APPROVING_AUTH: [
+      "SUBMITTED_TO_APPROVING_AUTH",
+      "TECH_APPROVED",
+      "MATCHED",
+      "APPROVED_FOR_PAYMENT",
+    ],
+    MAHAIT_REVIEWER: [
+      "DEPT_APPROVED",
+      "FINANCE_SANCTIONED",
+      "DELIVERY_CONFIRMED",
+    ],
+    MAHAIT_FINANCE: ["DEPT_PAID_TO_MAHAIT"],
+    MAHAIT_ADMIN: [
+      "DRAFT",
+      "MAHAIT_SCRUTINY",
+      "DEPT_APPROVED",
+      "FINANCE_SANCTIONED",
+    ],
+    AUDITOR: ["DISPUTED", "APPROVED_FOR_PAYMENT", "DEPT_PAID_TO_MAHAIT"],
+    CSP_PROVIDER: ["DISPUTED"],
+  }[user.role];
   const alerts = [
     [
       summary.budgetAlerts,
@@ -87,9 +112,21 @@ export default function DashboardOverviewPage() {
         user.role === "CSP_PROVIDER"
           ? "/dashboard/operations"
           : "/dashboard/onboarding?tab=departments",
-      label: t("dashboard.totalSanctionedBudget"),
-      value: formatINR(summary.totalSanctionedBudget),
-      sub: `${t("dashboard.utilizedBudget")}: ${formatINR(summary.utilizedBudget)}`,
+      label:
+        user.role === "CSP_PROVIDER"
+          ? t("dashboard.totalDisbursed")
+          : t("dashboard.totalSanctionedBudget"),
+      value: formatINR(
+        user.role === "CSP_PROVIDER"
+          ? summary.totalDisbursed
+          : summary.totalSanctionedBudget,
+      ),
+      sub:
+        user.role === "CSP_PROVIDER"
+          ? mr
+            ? "वापर नोंदवा"
+            : "Report usage"
+          : `${t("dashboard.utilizedBudget")}: ${formatINR(summary.utilizedBudget)}`,
       icon: IndianRupee,
       accent: "bg-sky-50 text-[#190e09] border-sky-200",
       topBorder: "border-t-4 border-t-[#190e09]",
@@ -161,6 +198,58 @@ export default function DashboardOverviewPage() {
         </div>
       </div>
 
+      <section className="rounded-2xl border border-orange-100 bg-white p-4">
+        <h2 className="mb-3 font-semibold">
+          {user.role === "AUDITOR"
+            ? mr
+              ? "लेखापरीक्षण"
+              : "Audit watchlist"
+            : mr
+              ? "तुमच्या भूमिकेनुसार कामे"
+              : "Work for your role"}
+        </h2>
+        <div className="flex gap-2 flex-wrap">
+          {queue.map((status) => {
+            const invoice = [
+              "INVOICE_SUBMITTED",
+              "MATCHED",
+              "APPROVED_FOR_PAYMENT",
+              "DELIVERY_CONFIRMED",
+              "DEPT_PAID_TO_MAHAIT",
+              "DISPUTED",
+            ].includes(status);
+            const totals = invoice
+              ? summary.invoiceCounts
+              : summary.requestCounts;
+            return (
+              <Link
+                key={status}
+                href={
+                  "/dashboard/" +
+                  (invoice ? "payments" : "requisitions") +
+                  "?status=" +
+                  status
+                }
+                className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-orange-50 text-orange-950 text-sm hover:bg-orange-100"
+              >
+                {t("statuses." + status)}{" "}
+                <strong className="rounded-full bg-white px-2">
+                  {overview.data ? (totals?.[status] ?? 0) : "—"}
+                </strong>
+                <ArrowRight size={14} />
+              </Link>
+            );
+          })}
+          {user.role === "CSP_PROVIDER" && (
+            <Link
+              href="/dashboard/operations"
+              className="p-2 text-sm underline"
+            >
+              {mr ? "वापर नोंदवा" : "Report usage"}
+            </Link>
+          )}
+        </div>
+      </section>
       {/* Clickable KPI Grid */}
       {overview.isError && <Retry retry={overview.refetch} />}
       <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-4">

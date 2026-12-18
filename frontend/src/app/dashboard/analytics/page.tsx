@@ -1,4 +1,5 @@
 "use client";
+import Decimal from "decimal.js";
 import { useState } from "react";
 import {
   useResource,
@@ -8,6 +9,9 @@ import {
 import { formatINR } from "@/lib/utils";
 import { useAppLocale } from "@/i18n/LocaleProvider";
 type Row = {
+  projectId?: string;
+  providerId?: string;
+  monthlyEstimate?: string | null;
   code: string;
   project: string;
   department: string;
@@ -19,8 +23,41 @@ type Row = {
   pending: number;
   idle: number;
 };
+function exportCsv(rows: Row[]) {
+  const columns = [
+    "department",
+    "project",
+    "code",
+    "provider",
+    "committed",
+    "used",
+    "billed",
+    "paid",
+    "pending",
+    "idle",
+    "monthlyEstimate",
+  ] as const;
+  const escapeCell = (value: unknown) => {
+    const raw = String(value ?? "").replace(/[\r\n\t]/g, " ");
+    const text = /^\s*[=+@-]/.test(raw) ? "'" + raw : raw;
+    return '"' + text.replaceAll('"', '""') + '"';
+  };
+  const csv = [
+    columns.join(","),
+    ...rows.map((row) => columns.map((col) => escapeCell(row[col])).join(",")),
+  ].join("\r\n");
+  const url = URL.createObjectURL(
+    new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }),
+  );
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "project-spending.csv";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 export default function Analytics() {
   const query = useResource<{ rows: Row[] }>("/api/analytics");
+  const [page, setPage] = useState(0);
   const [search, setSearch] = useState("");
   const mr = useAppLocale().locale === "mr";
   const rows = (query.data?.rows ?? []).filter((r) =>
@@ -29,6 +66,7 @@ export default function Analytics() {
       .toLowerCase()
       .includes(search.toLowerCase()),
   );
+  const index = Math.min(page, Math.max(0, Math.ceil(rows.length / 25) - 1));
   const fields = {
     committed: mr ? "करार मूल्य" : "Committed incl. GST",
     used: mr ? "वापर (करापूर्वी)" : "Usage before tax",
@@ -42,7 +80,11 @@ export default function Analytics() {
       <input
         type="search"
         value={search}
-        onChange={(e) => setSearch(e.target.value)}
+        aria-label={mr ? "खर्च शोधा" : "Filter spending"}
+        onChange={(e) => {
+          setSearch(e.target.value);
+          setPage(0);
+        }}
         placeholder={
           mr
             ? "विभाग, प्रकल्प किंवा पुरवठादार"
@@ -55,7 +97,11 @@ export default function Analytics() {
             {fields[k]}
             <strong className="block text-xl mt-3">
               {query.data
-                ? formatINR(rows.reduce((sum, r) => sum + Number(r[k]), 0))
+                ? formatINR(
+                    rows
+                      .reduce((sum, r) => sum.plus(r[k]), new Decimal(0))
+                      .toFixed(2),
+                  )
                 : "—"}
             </strong>
           </article>
@@ -70,11 +116,40 @@ export default function Analytics() {
           <p>{mr ? "कार्यादेश उपलब्ध नाहीत" : "No matching work orders"}</p>
         )
       )}
-      {rows.map((r) => {
+      {!!rows.length && (
+        <div className="flex flex-wrap gap-3 items-center">
+          <button type="button" onClick={() => exportCsv(rows)}>
+            {mr ? "CSV डाउनलोड करा" : "Export filtered CSV"}
+          </button>
+          {rows.length > 25 && (
+            <>
+              <button disabled={!index} onClick={() => setPage(index - 1)}>
+                {mr ? "मागील" : "Previous"}
+              </button>
+              <span>
+                {index + 1} / {Math.ceil(rows.length / 25)}
+              </span>
+              <button
+                disabled={(index + 1) * 25 >= rows.length}
+                onClick={() => setPage(index + 1)}
+              >
+                {mr ? "पुढील" : "Next"}
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      {rows.slice(index * 25, index * 25 + 25).map((r) => {
         const pct =
           Math.round((100 * Number(r.billed)) / Number(r.committed)) || 0;
         return (
-          <article key={r.code + r.provider + r.department}>
+          <article
+            key={JSON.stringify([
+              r.projectId ?? r.code,
+              r.providerId ?? r.provider,
+              r.department,
+            ])}
+          >
             <h2>
               {r.project} · {r.code}
             </h2>
@@ -89,6 +164,17 @@ export default function Analytics() {
                 </div>
               ))}
             </div>
+            <p className="mb-3 text-sm text-slate-600">
+              {mr
+                ? "मासिक अंदाज (करापूर्वी, मागील ३ महिन्यांची सरासरी)"
+                : "Estimated monthly usage cost before tax (previous 3 calendar months’ average)"}{" "}
+              ·{" "}
+              {r.monthlyEstimate != null
+                ? formatINR(r.monthlyEstimate)
+                : mr
+                  ? "प्रत्येक आदेशाचे तीन महिन्यांचे अहवाल आवश्यक"
+                  : "Needs three months of reports for each order"}
+            </p>
             <progress
               className="w-full accent-orange-600"
               value={pct}

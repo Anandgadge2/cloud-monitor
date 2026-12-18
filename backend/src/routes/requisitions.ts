@@ -327,7 +327,14 @@ router.get('/:id', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
         ? []
         : await prisma.auditLog.findMany({
             where: { entityType: 'Requisition', entityId: id },
-            orderBy: { createdAt: 'desc' },
+            select: {
+              id: true,
+              action: true,
+              actorRole: true,
+              createdAt: true,
+            },
+            take: 100,
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           });
 
     apiSuccess(res, { requisition, auditLogs });

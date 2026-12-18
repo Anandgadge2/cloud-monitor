@@ -216,7 +216,7 @@ const decisions = z.discriminatedUnion('action', [
 function actionRoute(
   path: string,
   roles: Role[],
-  schema: z.ZodTypeAny,
+  schema: z.ZodType<Record<string, unknown>>,
   transition: (
     row: Snapshot,
     body: unknown,
@@ -231,7 +231,7 @@ function actionRoute(
       const data = schema.parse(req.body);
       if (data.action === 'RESUBMIT')
         check(
-          await ownsFiles(req.user!, [data.invoiceDocUrl]),
+          await ownsFiles(req.user!, [file.parse(data.invoiceDocUrl)]),
           'Upload the correction first.',
           400
         );

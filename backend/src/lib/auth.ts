@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { prisma } from './prisma';
 import jwt, { JwtPayload } from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
@@ -15,6 +15,7 @@ function getJwtSecret(): string {
 }
 
 export interface SessionPayload {
+  factor?: string;
   sessionId?: string;
   version?: number;
   sub: string;
@@ -23,6 +24,21 @@ export interface SessionPayload {
   role: Role;
   departmentId: string | null;
   cloudProviderId: string | null;
+}
+
+export function enrolment(id: string) {
+  const keys = JSON.parse(process.env.PORTAL_TOTP_KEYS || '{}');
+  const secret = keys[id];
+  if (secret !== undefined && (typeof secret !== 'string' || !secret.trim()))
+    throw Error('Invalid account verification configuration');
+  return {
+    secret,
+    factor: secret
+      ? createHmac('sha256', getJwtSecret())
+          .update(JSON.stringify([id, secret]))
+          .digest('hex')
+      : undefined,
+  };
 }
 
 export async function hashPassword(password: string): Promise<string> {
@@ -41,6 +57,7 @@ export async function signSessionToken(
 ): Promise<string> {
   return jwt.sign(
     {
+      factor: payload.factor,
       version: payload.version ?? 0,
       email: payload.email,
       name: payload.name,
@@ -81,6 +98,12 @@ export async function verifySessionToken(
       return null;
     }
 
+    const { factor } = enrolment(payload.sub);
+    if (
+      (!factor && process.env.PORTAL_REQUIRE_MFA === 'true') ||
+      factor !== payload.factor
+    )
+      return null;
     return {
       sessionId: createHash('sha256').update(token).digest('hex'),
       version: Number(payload.version ?? 0),

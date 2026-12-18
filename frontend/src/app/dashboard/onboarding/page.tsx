@@ -1083,7 +1083,7 @@ function OnboardingContent() {
                     </div>
                     <input
                       type="file"
-                      accept=".pdf,image/*"
+                      accept=".pdf,.jpg,.jpeg,.png"
                       onChange={(e) => {
                         const f = e.target.files?.[0];
                         if (f) handleFileUpload(f, "meityCertUrl");
@@ -1108,7 +1108,7 @@ function OnboardingContent() {
                     </div>
                     <input
                       type="file"
-                      accept=".pdf,image/*"
+                      accept=".pdf,.jpg,.jpeg,.png"
                       onChange={(e) => {
                         const f = e.target.files?.[0];
                         if (f) handleFileUpload(f, "kycDocUrl");
@@ -1349,7 +1349,7 @@ function OnboardingContent() {
                 <div className="flex flex-wrap items-center gap-3">
                   <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-xs font-semibold cursor-pointer hover:bg-slate-100">
                     <Upload className="w-3.5 h-3.5" />
-                    <span>{csvFile ? csvFile.name : "CSV / XLSX File"}</span>
+                    <span>{csvFile ? csvFile.name : "CSV / TXT"}</span>
                     <input
                       type="file"
                       accept=".csv,.txt"
