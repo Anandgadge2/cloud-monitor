@@ -17,7 +17,6 @@ import {
   ShieldCheck,
   UserCheck,
 } from "lucide-react";
-import { CloudNetworkCanvas } from "@/components/three/CloudNetworkCanvas";
 import { LanguageSwitcher } from "@/components/ui/LanguageSwitcher";
 import { apiFetch } from "@/lib/api";
 import type { Role } from "@/types/portal";
@@ -103,25 +102,30 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen relative flex flex-col bg-gradient-to-br from-[#043959] via-[#054566] to-[#064E6B] text-white overflow-hidden">
+    <div className="min-h-screen relative flex flex-col bg-[#F4F7FA] text-[#043959] overflow-hidden">
       <div className="h-1 w-full bg-gradient-to-r from-[#FF9933] via-white to-[#138808] relative z-20" />
+      <div className="h-1.5 w-full bg-gradient-to-r from-[#043959] via-[#064E6B] to-[#00B388] relative z-20" />
 
-      {/* Ambient Three.js Backdrop */}
-      <div className="absolute inset-0 z-0 opacity-75 pointer-events-none">
-        <CloudNetworkCanvas intensity="ambient" />
-        <div className="absolute inset-0 bg-[#043959]/45" />
+      {/* Subtle Institutional Image Backdrop */}
+      <div className="absolute inset-0 z-0 pointer-events-none">
+        <img
+          src="/images/gov-command-center.jpg"
+          alt=""
+          aria-hidden="true"
+          className="w-full h-full object-cover opacity-[0.07]"
+        />
       </div>
 
       {/* Top Bar */}
       <div className="relative z-20 max-w-6xl mx-auto w-full px-4 sm:px-6 py-4 flex items-center justify-between">
         <Link
           href="/"
-          className="inline-flex items-center gap-2 text-sm font-semibold text-slate-200 hover:text-[#00B388] transition-colors"
+          className="inline-flex items-center gap-2 text-sm font-semibold text-[#043959] hover:text-[#00B388] transition-colors"
         >
           <ArrowLeft className="w-4 h-4" />
           {t("login.backToHome")}
         </Link>
-        <LanguageSwitcher variant="dark" />
+        <LanguageSwitcher variant="light" />
       </div>
 
       {/* Main Content */}

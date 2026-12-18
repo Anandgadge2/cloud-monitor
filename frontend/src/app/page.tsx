@@ -21,7 +21,6 @@ import {
   Sparkles,
   Users,
 } from "lucide-react";
-import { CloudNetworkCanvas } from "@/components/three/CloudNetworkCanvas";
 import { LandingNavbar } from "@/components/layout/LandingNavbar";
 import { PortalFooter } from "@/components/layout/PortalFooter";
 import { FadeInSection } from "@/components/motion/MotionPrimitives";
@@ -148,13 +147,13 @@ export default function LandingPage() {
       badge: t("landing.slide2Badge"),
       title: t("landing.slide2Title"),
       subtitle: t("landing.slide2Subtitle"),
-      image: "/images/two-leg-ledger.jpg",
+      image: "/images/cloud-datacenter.jpg",
     },
     {
       badge: t("landing.slide3Badge"),
       title: t("landing.slide3Title"),
       subtitle: t("landing.slide3Subtitle"),
-      image: "/images/cloud-datacenter.jpg",
+      image: "/images/two-leg-ledger.jpg",
     },
   ];
 
@@ -288,19 +287,31 @@ export default function LandingPage() {
     <div className="min-h-screen flex flex-col bg-[#F3F6FA] text-[#043959] overflow-x-hidden">
       <LandingNavbar />
 
-      {/* Hero: 3-Slide Interactive Carousel over Three.js Sovereign Cloud Network */}
+      {/* Hero: Townora-style Full-Bleed Edge-to-Edge Image Carousel */}
       <section
         onMouseEnter={() => setHeroPaused(true)}
         onMouseLeave={() => setHeroPaused(false)}
-        className="relative min-h-[580px] lg:min-h-[670px] flex items-center overflow-hidden bg-gradient-to-br from-[#043959] via-[#054566] to-[#064E6B] text-white"
+        className="relative min-h-[560px] sm:min-h-[640px] flex items-center overflow-hidden bg-[#04233B] text-white"
       >
+        {/* Full-Bleed Background Image Layer with Ken Burns Scale */}
         <div className="absolute inset-0 z-0">
-          <CloudNetworkCanvas intensity="hero" />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#043959]/92 via-[#043959]/68 to-transparent pointer-events-none" />
+          <AnimatePresence mode="sync">
+            <motion.img
+              key={activeSlide.image}
+              src={activeSlide.image}
+              alt={activeSlide.title}
+              initial={{ opacity: 0, scale: 1.06 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
+              className="absolute inset-0 w-full h-full object-cover"
+            />
+          </AnimatePresence>
+          <div className="absolute inset-0 bg-gradient-to-r from-[#04233B]/92 via-[#043959]/78 to-[#043959]/45 pointer-events-none" />
         </div>
 
-        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-20 w-full grid lg:grid-cols-12 gap-8 lg:gap-10 items-center">
-          <div className="lg:col-span-7 space-y-5 sm:space-y-6">
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-24 w-full">
+          <div className="max-w-3xl space-y-5 sm:space-y-6">
             <AnimatePresence mode="wait">
               <motion.div
                 key={heroIndex}
@@ -310,7 +321,7 @@ export default function LandingPage() {
                 transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
                 className="space-y-4 sm:space-y-5"
               >
-                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#00B388]/15 border border-[#00B388]/40 text-emerald-200 text-[11px] sm:text-xs font-semibold">
+                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#00B388]/20 border border-[#00B388]/45 text-emerald-200 text-[11px] sm:text-xs font-semibold backdrop-blur-xs">
                   <Sparkles className="w-3.5 h-3.5 text-[#00B388] shrink-0" />
                   <span>{activeSlide.badge}</span>
                 </div>
@@ -338,7 +349,7 @@ export default function LandingPage() {
               <motion.div whileHover={{ y: -2 }} whileTap={{ scale: 0.97 }} className="w-full sm:w-auto">
                 <a
                   href="#lifecycle"
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full border border-white/25 bg-white/10 hover:bg-white/20 text-white font-semibold text-sm sm:text-base transition-all backdrop-blur-xs"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full border border-white/30 bg-white/10 hover:bg-white/20 text-white font-semibold text-sm sm:text-base transition-all backdrop-blur-xs"
                 >
                   {t("landing.ctaExplore")}
                 </a>
@@ -346,7 +357,7 @@ export default function LandingPage() {
             </div>
 
             {/* Carousel Controls & Indicator Pills */}
-            <div className="flex items-center gap-4 pt-2">
+            <div className="flex items-center gap-4 pt-3">
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
@@ -356,7 +367,7 @@ export default function LandingPage() {
                     )
                   }
                   aria-label="Previous slide"
-                  className="w-8 h-8 rounded-full border border-white/25 bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors cursor-pointer"
+                  className="w-9 h-9 rounded-full border border-white/25 bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors cursor-pointer backdrop-blur-xs"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
@@ -366,7 +377,7 @@ export default function LandingPage() {
                     setHeroIndex((prev) => (prev + 1) % heroSlides.length)
                   }
                   aria-label="Next slide"
-                  className="w-8 h-8 rounded-full border border-white/25 bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors cursor-pointer"
+                  className="w-9 h-9 rounded-full border border-white/25 bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors cursor-pointer backdrop-blur-xs"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
@@ -384,7 +395,7 @@ export default function LandingPage() {
                       className={`block h-2 rounded-full transition-all ${
                         i === heroIndex
                           ? "w-8 bg-[#00B388]"
-                          : "w-2 bg-white/35 hover:bg-white/60"
+                          : "w-2 bg-white/40 hover:bg-white/70"
                       }`}
                     />
                   </button>
@@ -392,65 +403,6 @@ export default function LandingPage() {
               </div>
             </div>
           </div>
-
-          {/* 3D Network Legend & Visual Preview Card */}
-          <motion.div
-            initial={{ opacity: 0, scale: 0.96 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.55, delay: 0.15 }}
-            whileHover={{ y: -3 }}
-            className="lg:col-span-5 lg:justify-self-end w-full max-w-sm"
-          >
-            <div className="rounded-2xl border border-white/15 bg-[#043959]/85 backdrop-blur-md overflow-hidden shadow-2xl">
-              <div className="relative aspect-[16/10] w-full overflow-hidden border-b border-white/10">
-                <AnimatePresence mode="wait">
-                  <motion.img
-                    key={activeSlide.image}
-                    src={activeSlide.image}
-                    alt={activeSlide.title}
-                    initial={{ opacity: 0.4, scale: 1.04 }}
-                    animate={{ opacity: 0.9, scale: 1 }}
-                    exit={{ opacity: 0.4 }}
-                    transition={{ duration: 0.45 }}
-                    className="w-full h-full object-cover"
-                  />
-                </AnimatePresence>
-                <div className="absolute inset-0 bg-gradient-to-t from-[#043959] via-[#043959]/35 to-transparent" />
-                <div className="absolute bottom-2.5 left-4 right-4 text-xs uppercase tracking-wider text-[#38BDF8] font-bold">
-                  {t("landing.networkLegendTitle")}
-                </div>
-              </div>
-              <div className="p-5 space-y-3 text-sm">
-                <div className="flex items-center justify-between p-2.5 rounded-xl bg-amber-500/15 border border-amber-400/30">
-                  <div className="flex items-center gap-2.5">
-                    <span className="w-3 h-3 rounded-full bg-[#F59E0B] shadow-[0_0_10px_#F59E0B]" />
-                    <span className="font-semibold text-amber-100">
-                      {t("landing.networkLegendDept")}
-                    </span>
-                  </div>
-                  <span className="text-xs text-amber-300 font-mono font-bold">Leg 1</span>
-                </div>
-                <div className="flex items-center justify-between p-2.5 rounded-xl bg-sky-500/15 border border-sky-400/30">
-                  <div className="flex items-center gap-2.5">
-                    <span className="w-3 h-3 rounded-full bg-[#38BDF8] shadow-[0_0_10px_#38BDF8]" />
-                    <span className="font-semibold text-sky-100">
-                      {t("landing.networkLegendHub")}
-                    </span>
-                  </div>
-                  <span className="text-xs text-sky-300 font-mono font-bold">Core</span>
-                </div>
-                <div className="flex items-center justify-between p-2.5 rounded-xl bg-[#00B388]/20 border border-[#00B388]/40">
-                  <div className="flex items-center gap-2.5">
-                    <span className="w-3 h-3 rounded-full bg-[#00B388] shadow-[0_0_10px_#00B388]" />
-                    <span className="font-semibold text-emerald-100">
-                      {t("landing.networkLegendCsp")}
-                    </span>
-                  </div>
-                  <span className="text-xs text-emerald-300 font-mono font-bold">Leg 2</span>
-                </div>
-              </div>
-            </div>
-          </motion.div>
         </div>
       </section>
 
