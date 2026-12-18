@@ -1007,15 +1007,19 @@ function RequisitionsContent() {
                           {formatDate(wo.validTo, locale)}
                         </td>
                         <td className="py-3">
-                          <a
-                            href={apiUrl(`/api/work-orders/${wo.id}/pdf`)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#b94700] text-white font-semibold hover:bg-[#8f3800]"
-                          >
-                            <Download className="w-3.5 h-3.5" />
-                            {t("common.downloadPdf")}
-                          </a>
+                          {user.id.startsWith("demo-") ? (
+                            "—"
+                          ) : (
+                            <a
+                              href={apiUrl(`/api/work-orders/${wo.id}/pdf`)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#b94700] text-white font-semibold hover:bg-[#8f3800]"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              {t("common.downloadPdf")}
+                            </a>
+                          )}
                         </td>
                       </tr>
                     ))

@@ -251,6 +251,7 @@
     "backToHome": "Back to Portal Home"
   },
   "dashboard": {
+    "demoNotice": "Demo · Sample data only. Changes reset on refresh or sign-out. File transfers are disabled.",
     "roleRestricted": "This service is unavailable for your role. Contact your administrator if you need access.",
     "welcome": "Welcome back",
     "roleBadge": "Active Role",

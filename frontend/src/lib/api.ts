@@ -1,3 +1,5 @@
+import { currentDemo } from "./demo";
+import type { AuthUser } from "@/types/portal";
 function normalizeApiBase(rawInput: string | undefined): string {
   const raw = (rawInput || "")
     .trim()
@@ -31,8 +33,20 @@ export function apiUrl(path: string): string {
 const pending = new Map<string, Promise<Response>>();
 const cache = new Map<string, { expires: number; body: string }>();
 let revision = 0;
+let arrival: { user: AuthUser; expires: number } | undefined;
+// Reuse the authenticated response for the immediate route transition only.
+export function rememberLogin(user: AuthUser) {
+  clearReads();
+  arrival = { user, expires: Date.now() + 5000 };
+}
+export function takeLogin() {
+  const next = arrival;
+  arrival = undefined;
+  return next && next.expires > Date.now() ? next.user : null;
+}
 
 function clearReads() {
+  arrival = undefined;
   revision++;
   pending.clear();
   cache.clear();
@@ -52,6 +66,8 @@ export async function apiFetch(
   input: string,
   init: RequestInit = {},
 ): Promise<Response> {
+  const demo = currentDemo();
+  if (demo) return demo.respond(input, init);
   const get = (init.method ?? "GET").toUpperCase() === "GET";
   const session = input.startsWith("/api/auth/");
   const request = () =>
@@ -90,7 +106,11 @@ export async function apiFetch(
   pending.set(input, promise);
   try {
     const response = await promise;
-    if (response.status === 401 || response.status === 403) clearReads();
+    if (
+      generation === revision &&
+      (response.status === 401 || response.status === 403)
+    )
+      clearReads();
     if (
       reuse &&
       response.status === 200 &&

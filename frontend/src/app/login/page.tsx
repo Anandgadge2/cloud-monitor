@@ -6,23 +6,9 @@ import { PortalFooter } from "@/components/layout/PortalFooter";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Eye, EyeOff, ArrowRight, ChevronDown } from "lucide-react";
-import { apiFetch } from "@/lib/api";
-import type { Role } from "@/types/portal";
-
-const demoPassword =
-  process.env.NODE_ENV === "development"
-    ? process.env.NEXT_PUBLIC_DEMO_PASSWORD
-    : undefined;
-
-const demoAccounts: Record<Role, string> = {
-  DEPT_NODAL_OFFICER: "nodal@mahait.gov.in",
-  DEPT_APPROVING_AUTH: "approving@mahait.gov.in",
-  CSP_PROVIDER: "csp@cloudpartner.in",
-  MAHAIT_REVIEWER: "reviewer@mahait.gov.in",
-  MAHAIT_FINANCE: "finance@mahait.gov.in",
-  MAHAIT_ADMIN: "admin@mahait.gov.in",
-  AUDITOR: "auditor@mahait.gov.in",
-};
+import { apiFetch, rememberLogin } from "@/lib/api";
+import { demoAccounts, demoPassword, demoRole, startDemo } from "@/lib/demo";
+import type { AuthUser } from "@/types/portal";
 
 function destination() {
   const next = new URLSearchParams(window.location.search).get("next");
@@ -37,6 +23,7 @@ export default function LoginPage() {
   const c = useCopy();
   const t = useTranslations();
   const router = useRouter();
+  const interacting = React.useRef(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [demoEmail, setDemoEmail] = useState("");
@@ -51,7 +38,13 @@ export default function LoginPage() {
       .then(async (res) => {
         if (!active || !res.ok) return;
         const json = await res.json().catch(() => null);
-        if (active && json?.success && json.data?.user) {
+        if (
+          active &&
+          !interacting.current &&
+          json?.success &&
+          json.data?.user
+        ) {
+          rememberLogin(json.data.user);
           router.replace(destination());
         }
       })
@@ -63,16 +56,33 @@ export default function LoginPage() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
+    interacting.current = true;
     setError(null);
     setLoading(true);
     try {
+      const role = demoRole(email.trim());
+      if (role && password === demoPassword) {
+        startDemo(role);
+        router.replace(destination());
+        return;
+      }
+      if (demoEmail) {
+        setError(t("login.invalidCredentials"));
+        setLoading(false);
+        return;
+      }
       const res = await apiFetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: email.trim(), password }),
       });
 
-      let json: { success?: boolean; error?: string } | null = null;
+      let json: {
+        success?: boolean;
+        error?: string;
+        data?: { user?: AuthUser };
+      } | null = null;
       const contentType = res.headers.get("content-type") || "";
       if (contentType.includes("application/json")) {
         json = await res.json().catch(() => null);
@@ -90,6 +100,7 @@ export default function LoginPage() {
         return;
       }
 
+      if (json.data?.user) rememberLogin(json.data.user);
       router.replace(destination());
     } catch {
       setError(t("login.backendUnavailable"));
@@ -101,9 +112,22 @@ export default function LoginPage() {
     <>
       <LandingNavbar />
       <main className="auth" id="content">
-        <form className="glass" onSubmit={handleLogin}>
+        <form
+          className="glass"
+          onSubmit={handleLogin}
+          onChange={() => {
+            interacting.current = true;
+          }}
+        >
           <h1>{c("Sign in", "लॉगिन")}</h1>
-          <p>{t("login.subtitle")}</p>
+          <p>
+            {demoEmail
+              ? c(
+                  "Demo uses sample data in this tab. Changes reset on refresh or sign-out.",
+                  "डेमोमध्ये नमुना माहिती वापरली जाते. रिफ्रेश किंवा लॉगआउट केल्यावर बदल हटवले जातील.",
+                )
+              : t("login.subtitle")}
+          </p>
           {error && (
             <div
               role="alert"
@@ -124,16 +148,13 @@ export default function LoginPage() {
                 const account = event.target.value;
                 setDemoEmail(account);
                 setEmail(account);
-                setPassword(account && demoPassword ? demoPassword : "");
+                setPassword(account ? demoPassword : "");
                 setShowPassword(false);
                 setError(null);
               }}
             >
               <option value="">
-                {c(
-                  "Select a role to fill the email",
-                  "ईमेल भरण्यासाठी भूमिका निवडा",
-                )}
+                {c("Choose a role to autofill", "तपशील भरण्यासाठी भूमिका निवडा")}
               </option>
               {Object.entries(demoAccounts).map(([role, account]) => (
                 <option key={role} value={account}>
@@ -147,6 +168,7 @@ export default function LoginPage() {
               size={18}
             />
           </div>
+
           <label htmlFor="email">{t("login.emailLabel")}</label>
           <input
             type="email"
@@ -167,7 +189,7 @@ export default function LoginPage() {
               type={showPassword ? "text" : "password"}
               id="password"
               required
-              autoComplete="current-password"
+              autoComplete={demoEmail ? "off" : "current-password"}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder={t("login.passwordPlaceholder")}

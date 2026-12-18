@@ -1,0 +1,395 @@
+import type {
+  AuthUser,
+  Role,
+  RequisitionRecord,
+  InvoiceRecord,
+  WorkOrderRecord,
+  AuditLogRecord,
+} from "@/types/portal";
+import { computeInvoicePreview } from "./utils";
+
+// Public sample credentials only. No tokens or live data are used by this adapter.
+export const demoPassword = "111111";
+export const demoAccounts: Record<Role, string> = {
+  DEPT_NODAL_OFFICER: "nodal@mahait.gov.in",
+  DEPT_APPROVING_AUTH: "approving@mahait.gov.in",
+  CSP_PROVIDER: "csp@cloudpartner.in",
+  MAHAIT_REVIEWER: "reviewer@mahait.gov.in",
+  MAHAIT_FINANCE: "finance@mahait.gov.in",
+  MAHAIT_ADMIN: "admin@mahait.gov.in",
+  AUDITOR: "auditor@mahait.gov.in",
+};
+const storageKey = "mahait.sample.role";
+let sample: ReturnType<typeof createSample> | undefined;
+export function demoRole(email: string) {
+  return (Object.keys(demoAccounts) as Role[]).find(
+    (role) => demoAccounts[role] === email.toLowerCase(),
+  );
+}
+export function startDemo(role: Role) {
+  sample = createSample(role);
+  sessionStorage.setItem(storageKey, role);
+}
+export function currentDemo() {
+  if (typeof window === "undefined" || typeof sessionStorage === "undefined")
+    return;
+  const role = sessionStorage.getItem(storageKey) as Role | null;
+  if (!role || !Object.prototype.hasOwnProperty.call(demoAccounts, role))
+    return;
+  if (!sample || sample.user.role !== role) sample = createSample(role);
+  return sample;
+}
+function ok(data: unknown) {
+  return Response.json({ success: true, data });
+}
+function unavailable() {
+  return Response.json(
+    {
+      success: false,
+      error: "This action is unavailable in the sample workspace.",
+    },
+    { status: 403 },
+  );
+}
+
+function createSample(role: Role) {
+  const createdAt = new Date().toISOString();
+  const department = {
+    id: "demo-dept",
+    name: "Sample Services Department",
+    code: "SSD",
+    status: "APPROVED",
+    allocatedBudget: "2000000",
+    createdAt,
+  };
+  const project = {
+    id: "demo-project",
+    name: "Citizen Service Centre",
+    code: "CSC",
+    department,
+    departmentId: department.id,
+    sanctionedBudget: "1000000",
+    utilizedBudget: "118000",
+    status: "APPROVED",
+    createdAt,
+  };
+  const cloudProvider = {
+    id: "demo-provider",
+    code: "SCP",
+    name: "Sample Cloud",
+    meityEmpanelmentNo: "DEMO-01",
+    contactEmail: "demo@example.org",
+    contactPhone: "",
+    status: "APPROVED",
+    createdAt,
+  };
+  const user: AuthUser = {
+    id: "demo-" + role,
+    name: "Demo User",
+    email: demoAccounts[role],
+    role,
+    departmentId: null,
+    cloudProviderId: null,
+  };
+  if (role.startsWith("DEPT_"))
+    Object.assign(user, { department, departmentId: department.id });
+  if (role === "CSP_PROVIDER")
+    Object.assign(user, { cloudProvider, cloudProviderId: cloudProvider.id });
+  const rate = {
+    id: "demo-rate",
+    cloudProviderId: cloudProvider.id,
+    serviceCategory: "Compute",
+    serviceName: "Compute instance",
+    skuCode: "CPU-01",
+    unit: "month",
+    unitRate: "10000",
+    currency: "INR",
+    gstPercent: "18",
+    isApproved: true,
+  };
+  const base = {
+    department,
+    departmentId: department.id,
+    project,
+    projectId: project.id,
+    cloudProvider,
+    cloudProviderId: cloudProvider.id,
+    requestedById: "demo-nodal",
+    title: "Service centre hosting",
+    durationMonths: 10,
+    lineItems: [{ ...rate, quantity: 1, monthlyCost: "10000" }],
+    estimatedMonthlyCost: "10000",
+    totalEstimatedCost: "100000",
+    gstAmount: "18000",
+    grandTotal: "118000",
+    createdAt,
+  };
+  const requisitions: RequisitionRecord[] = (
+    [
+      "SUBMITTED_TO_APPROVING_AUTH",
+      "DEPT_APPROVED",
+      "FINANCE_SANCTIONED",
+      "WORK_ORDER_ISSUED",
+    ] as const
+  ).map((status, i) => ({
+    ...base,
+    status,
+    id: "demo-req-" + i,
+    requisitionNo: "SAMPLE-" + (i + 1),
+  }));
+  const workOrders: WorkOrderRecord[] = [];
+  function issue(req: RequisitionRecord) {
+    const order = {
+      id: "demo-wo-" + req.id,
+      workOrderNo: "WO-" + req.requisitionNo,
+      requisitionId: req.id,
+      requisition: { ...req },
+      cloudProvider,
+      cloudProviderId: cloudProvider.id,
+      sanctionedAmount: req.totalEstimatedCost,
+      gstAmount: req.gstAmount,
+      totalContractValue: req.grandTotal,
+      validFrom: createdAt,
+      validTo: new Date(Date.now() + 300 * 86400000).toISOString(),
+      issuedAt: createdAt,
+    };
+    workOrders.unshift(order);
+    req.workOrder = order;
+    req.status = "WORK_ORDER_ISSUED";
+  }
+  issue(requisitions[3]);
+  const invoices: InvoiceRecord[] = (
+    [
+      "INVOICE_SUBMITTED",
+      "MATCHED",
+      "APPROVED_FOR_PAYMENT",
+      "DEPT_PAID_TO_MAHAIT",
+    ] as const
+  ).map((status, i) => ({
+    id: "demo-inv-" + i,
+    invoiceNo: "INV-SAMPLE-" + (i + 1),
+    workOrder: workOrders[0],
+    workOrderId: workOrders[0].id,
+    cloudProvider,
+    cloudProviderId: cloudProvider.id,
+    billingPeriodStart: createdAt,
+    billingPeriodEnd: createdAt,
+    createdAt,
+    status,
+    ...computeInvoicePreview(10000),
+  }));
+  const projects = [project],
+    departments = [department],
+    providers = [cloudProvider];
+  const auditLogs: AuditLogRecord[] = [
+    {
+      id: "demo-log",
+      actorEmail: user.email,
+      actorRole: role,
+      action: "DEMO_STARTED",
+      entityType: "Sample",
+      entityId: user.id,
+      createdAt,
+    },
+  ];
+  function respond(input: string, init: RequestInit) {
+    const { pathname, searchParams: params } = new URL(
+      input,
+      "https://sample.invalid",
+    );
+    const [, , resource, id, step] = pathname.split("/");
+    if (pathname === "/api/auth/logout") {
+      sessionStorage.removeItem(storageKey);
+      sample = undefined;
+      return ok({ loggedOut: true });
+    }
+    if (pathname === "/api/auth/me") return ok({ user });
+    if ((init.method ?? "GET") !== "GET") {
+      if (typeof init.body !== "string" || !init.body.startsWith("{"))
+        return unavailable();
+      const body = JSON.parse(init.body);
+      const newId = "demo-" + crypto.randomUUID();
+      let result = {};
+      if (pathname === "/api/users/me")
+        Object.assign(user, {
+          name: body.name,
+          designation: body.designation,
+          phone: body.phone,
+        });
+      else if (resource === "requisitions" && !id) {
+        const monthly = body.lineItems.reduce(
+          (sum: number, item: { quantity: number; unitRate: string }) =>
+            sum + item.quantity * Number(item.unitRate),
+          0,
+        );
+        const total = monthly * body.durationMonths;
+        const req = {
+          ...base,
+          ...body,
+          id: newId,
+          requisitionNo: "SAMPLE-" + (requisitions.length + 1),
+          status: body.submitImmediately
+            ? "SUBMITTED_TO_APPROVING_AUTH"
+            : "DRAFT",
+          estimatedMonthlyCost: String(monthly),
+          totalEstimatedCost: String(total),
+          gstAmount: (total * 0.18).toFixed(2),
+          grandTotal: (total * 1.18).toFixed(2),
+        };
+        requisitions.unshift(req);
+        result = { requisition: req };
+      } else if (resource === "requisitions") {
+        const req = requisitions.find((r) => r.id === id);
+        if (!req) return unavailable();
+        if (step === "sanction") issue(req);
+        else {
+          const states: Record<string, RequisitionRecord["status"]> = {
+            SUBMIT: "SUBMITTED_TO_APPROVING_AUTH",
+            DEPT_APPROVE: "DEPT_APPROVED",
+            REJECT: "REJECTED",
+            REJECTED: "REJECTED",
+            TECH_APPROVED: "FINANCE_SANCTIONED",
+            TECH_CLARIFICATION: "MAHAIT_SCRUTINY",
+          };
+          const next = states[body.action ?? body.decision];
+          if (!next) return unavailable();
+          req.status = next;
+          req.scrutinyRemarks = body.scrutinyRemarks;
+        }
+      } else if (resource === "invoices" && !id) {
+        invoices.unshift({
+          ...body,
+          ...computeInvoicePreview(body.baseAmount),
+          id: newId,
+          createdAt,
+          cloudProvider,
+          cloudProviderId: cloudProvider.id,
+          workOrder: workOrders.find((w) => w.id === body.workOrderId),
+          status: "INVOICE_SUBMITTED",
+        });
+      } else if (resource === "invoices") {
+        const invoice = invoices.find((i) => i.id === id);
+        if (!invoice) return unavailable();
+        const states: Record<string, InvoiceRecord["status"]> = {
+          MATCH_RATES: "MATCHED",
+          APPROVE_DELIVERY: "APPROVED_FOR_PAYMENT",
+          DISPUTE: "DISPUTED",
+          "leg1-remittance": "DEPT_PAID_TO_MAHAIT",
+          DISBURSE: "MAHAIT_DISBURSED_TO_CSP",
+        };
+        const status = states[body.action ?? step];
+        if (!status) return unavailable();
+        Object.assign(invoice, body, { status });
+      } else if (step === "verify") {
+        const entry = [...departments, ...projects, ...providers].find(
+          (v) => v.id === id,
+        );
+        if (!entry) return unavailable();
+        entry.status = body.status;
+      } else if (step === "rate-cards" && typeof body.isApproved === "boolean")
+        rate.isApproved = body.isApproved;
+      else if (pathname === "/api/departments")
+        departments.unshift({
+          ...body,
+          id: newId,
+          createdAt,
+          status: "PENDING",
+        });
+      else if (pathname === "/api/projects")
+        projects.unshift({
+          ...body,
+          id: newId,
+          createdAt,
+          department,
+          status: "PENDING",
+          utilizedBudget: "0",
+        });
+      else if (pathname === "/api/providers/onboard")
+        providers.unshift({ ...body, id: newId, createdAt, status: "PENDING" });
+      else return unavailable();
+      auditLogs.unshift({
+        id: newId,
+        actorEmail: user.email,
+        actorRole: role,
+        action: body.action ?? body.decision ?? step ?? "SAVE",
+        entityType: resource,
+        entityId: id ?? newId,
+        createdAt: new Date().toISOString(),
+      });
+      return ok(result);
+    }
+    const pendingInvoices = invoices.filter(
+      (i) => i.status !== "MAHAIT_DISBURSED_TO_CSP",
+    );
+    if (pathname === "/api/dashboard/summary") {
+      const first = pendingInvoices.filter(
+        (i) => i.status !== "DEPT_PAID_TO_MAHAIT" && i.status !== "DISPUTED",
+      );
+      const second = pendingInvoices.filter(
+        (i) => i.status === "DEPT_PAID_TO_MAHAIT",
+      );
+      return ok({
+        projects,
+        requisitions: requisitions.slice(0, 4),
+        totalSanctionedBudget: project.sanctionedBudget,
+        utilizedBudget: project.utilizedBudget,
+        activeRequisitions: requisitions.filter((r) => r.status !== "REJECTED")
+          .length,
+        issuedWorkOrders: workOrders.length,
+        pendingLeg1Count: first.length,
+        pendingLeg1Amount: first.reduce((s, i) => s + Number(i.grossAmount), 0),
+        pendingLeg2Amount: second.reduce(
+          (s, i) => s + Number(i.netPayableToCsp),
+          0,
+        ),
+        totalDisbursed: invoices.reduce(
+          (s, i) => s + Number(i.mahaitDisbursedAmount ?? 0),
+          0,
+        ),
+      });
+    }
+    if (pathname === "/api/reports/pending-payments")
+      return ok({ pendingInvoices });
+    if (resource === "providers" && step === "rate-cards")
+      return ok({
+        rateCards: params.has("approvedOnly") && !rate.isApproved ? [] : [rate],
+      });
+    const lists = {
+      departments,
+      projects,
+      providers,
+      requisitions,
+      workOrders,
+      invoices,
+      auditLogs,
+    };
+    const key =
+      resource === "work-orders"
+        ? "workOrders"
+        : resource === "audit-logs"
+          ? "auditLogs"
+          : resource;
+    if (!Object.prototype.hasOwnProperty.call(lists, key)) return unavailable();
+    const rows = lists[key as keyof typeof lists].filter((row) => {
+      if (
+        params.has("status") &&
+        (!("status" in row) || row.status !== params.get("status"))
+      )
+        return false;
+      const text = JSON.stringify(row).toLowerCase();
+      return ["q", "action", "entitySearch"].every((param) =>
+        text.includes((params.get(param) ?? "").toLowerCase()),
+      );
+    });
+    const limit = Number(params.get("limit")) || rows.length || 1;
+    const page = Number(params.get("page")) || 1;
+    return ok({
+      [key]: rows.slice((page - 1) * limit, page * limit),
+      pagination: {
+        totalPages: Math.ceil(rows.length / limit),
+        hasMore: page * limit < rows.length,
+      },
+    });
+  }
+  return { user, respond };
+}

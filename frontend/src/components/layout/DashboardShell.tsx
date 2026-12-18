@@ -23,7 +23,7 @@ import { LanguageSwitcher } from "@/components/ui/LanguageSwitcher";
 import { RoleBadge } from "@/components/ui/StatusBadge";
 import { PortalLoader } from "@/components/ui/PortalLoader";
 import { cn } from "@/lib/utils";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, takeLogin } from "@/lib/api";
 import type { AuthUser, Role } from "@/types/portal";
 
 interface DashboardContextValue {
@@ -180,8 +180,15 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const sessionStarted = React.useRef(false);
   useEffect(() => {
-    fetchUser();
+    if (sessionStarted.current) return;
+    sessionStarted.current = true;
+    const initial = takeLogin();
+    if (initial) {
+      setUser(initial);
+      setLoading(false);
+    } else void fetchUser();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -189,7 +196,6 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     setLoggingOut(true);
     await apiFetch("/api/auth/logout", { method: "POST" }).catch(() => null);
     router.replace("/login");
-    router.refresh();
   };
 
   if (loading) {
@@ -265,6 +271,11 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
+        {user.id.startsWith("demo-") && (
+          <div className="bg-orange-100 text-orange-950 py-1 px-4 text-center text-sm">
+            {t("dashboard.demoNotice")}
+          </div>
+        )}
         {/* Body: Fixed Liquid Glass Sidebar + Independent Scrollable Main */}
         <div className="flex-1 min-h-0 flex relative overflow-hidden">
           {/* Mobile Backdrop */}

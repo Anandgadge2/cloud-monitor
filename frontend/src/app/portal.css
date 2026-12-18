@@ -602,7 +602,7 @@ details p {
   padding: 40px;
   border-radius: 28px;
   width: min(440px, 100%);
-  animation: lift 0.7s;
+  animation: lift 0.16s;
 }
 .auth h1 {
   font-size: 42px;
