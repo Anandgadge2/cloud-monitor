@@ -10,7 +10,6 @@ import {
   Building2,
   CreditCard,
   FileSpreadsheet,
-  Landmark,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -110,12 +109,7 @@ const NAV_ITEMS: NavItem[] = [
     href: "/dashboard/audit",
     labelKey: "audit",
     icon: ShieldAlert,
-    roles: [
-      "MAHAIT_ADMIN",
-      "MAHAIT_FINANCE",
-      "AUDITOR",
-      "DEPT_APPROVING_AUTH",
-    ],
+    roles: ["MAHAIT_ADMIN", "MAHAIT_FINANCE", "AUDITOR", "DEPT_APPROVING_AUTH"],
   },
   {
     href: "/dashboard/analytics",
@@ -164,20 +158,23 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const isExpanded = pinned || hovered;
 
   const fetchUser = async () => {
+    const signIn =
+      "/login?next=" +
+      encodeURIComponent(window.location.pathname + window.location.search);
     try {
       const res = await apiFetch("/api/auth/me", { cache: "no-store" });
       if (!res.ok) {
-        router.replace("/login");
+        router.replace(signIn);
         return;
       }
       const json = await res.json();
       if (!json.success || !json.data?.user) {
-        router.replace("/login");
+        router.replace(signIn);
         return;
       }
       setUser(json.data.user);
     } catch {
-      router.replace("/login");
+      router.replace(signIn);
     } finally {
       setLoading(false);
     }
@@ -197,7 +194,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
   if (loading) {
     return (
-      <div className="h-screen flex items-center justify-center bg-[#F3F6FA]">
+      <div className="h-screen flex items-center justify-center bg-[#f3f3f3]">
         <PortalLoader size="lg" label={t("common.verifyingSession")} />
       </div>
     );
@@ -206,15 +203,12 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   if (!user) return null;
 
   const visibleNav = NAV_ITEMS.filter((item) => item.roles.includes(user.role));
+  const allowed = visibleNav.some((item) => item.href === pathname);
 
   return (
     <DashboardUserContext.Provider value={{ user, refreshUser: fetchUser }}>
-      <div className="h-screen overflow-hidden flex flex-col bg-[#F3F6FA] text-[#043959]">
-        {/* GIGW Tricolor Accent */}
-        <div className="h-1 w-full bg-gradient-to-r from-[#FF9933] via-white to-[#138808] shrink-0" />
-
-        {/* Fixed Deep Marine #043959 Top Header */}
-        <header className="shrink-0 z-30 h-16 bg-[#043959] border-b border-white/10 text-white px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2 shadow-sm">
+      <div className="workspace h-screen overflow-hidden flex flex-col bg-[#f3f3f3] text-[#190e09]">
+        <header className="shrink-0 z-30 h-16 bg-[#190e09] border-b border-white/10 text-white px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2 shadow-sm">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
@@ -222,18 +216,23 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               className="lg:hidden p-2 rounded-lg text-slate-200 hover:bg-white/10 cursor-pointer"
               aria-label="Toggle navigation menu"
             >
-              {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+              {mobileOpen ? (
+                <X className="w-5 h-5" />
+              ) : (
+                <Menu className="w-5 h-5" />
+              )}
             </button>
 
-            <Link href="/dashboard" className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-[#00B388] flex items-center justify-center text-white shadow-sm shrink-0">
-                <Landmark className="w-5 h-5" />
-              </div>
+            <Link
+              href="/dashboard"
+              className="flex items-center gap-2.5 min-w-0"
+            >
+              <i className="brand-icon" />
               <div className="hidden sm:block min-w-0">
                 <div className="text-sm font-bold text-white leading-tight truncate">
-                  {t("common.portalShort")}
+                  MahaIT Cloud
                 </div>
-                <div className="text-[11px] text-[#38BDF8] truncate">
+                <div className="text-[11px] text-[#ffb37b] truncate">
                   {t("common.govtOfMaharashtra")}
                 </div>
               </div>
@@ -295,7 +294,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               <div
                 className={cn(
                   "flex items-center",
-                  isExpanded ? "justify-between px-2" : "justify-center"
+                  isExpanded ? "justify-between px-2" : "justify-center",
                 )}
               >
                 {isExpanded && (
@@ -306,16 +305,28 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                 <button
                   type="button"
                   onClick={togglePinned}
-                  title={pinned ? t("common.collapseSidebar") : t("common.expandSidebar")}
-                  aria-label={pinned ? t("common.collapseSidebar") : t("common.expandSidebar")}
+                  title={
+                    pinned
+                      ? t("common.collapseSidebar")
+                      : t("common.expandSidebar")
+                  }
+                  aria-label={
+                    pinned
+                      ? t("common.collapseSidebar")
+                      : t("common.expandSidebar")
+                  }
                   className={cn(
                     "p-1.5 rounded-lg transition-colors cursor-pointer",
                     pinned
-                      ? "bg-[#00B388]/15 text-[#00B388]"
-                      : "text-slate-400 hover:text-[#043959] hover:bg-slate-100/80"
+                      ? "bg-[#b94700]/15 text-[#b94700]"
+                      : "text-slate-400 hover:text-[#190e09] hover:bg-slate-100/80",
                   )}
                 >
-                  {pinned ? <Pin className="w-4 h-4" /> : <PinOff className="w-4 h-4" />}
+                  {pinned ? (
+                    <Pin className="w-4 h-4" />
+                  ) : (
+                    <PinOff className="w-4 h-4" />
+                  )}
                 </button>
               </div>
 
@@ -330,20 +341,25 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                     <Link
                       key={item.href}
                       href={item.href}
-                      title={!isExpanded ? t(`nav.${item.labelKey}`) : undefined}
+                      title={
+                        !isExpanded ? t(`nav.${item.labelKey}`) : undefined
+                      }
                       className={cn(
                         "relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap",
                         !isExpanded && "justify-center px-0",
                         active
                           ? "text-white"
-                          : "text-slate-600 hover:bg-[#F3F6FA]/90 hover:text-[#043959]"
+                          : "text-slate-600 hover:bg-[#f3f3f3]/90 hover:text-[#190e09]",
                       )}
                     >
                       {active && (
                         <motion.span
                           layoutId="sidebarActivePill"
-                          transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-                          className="absolute inset-0 rounded-xl bg-[#00B388] shadow-sm shadow-[#00B388]/25"
+                          transition={{
+                            duration: 0.25,
+                            ease: [0.22, 1, 0.36, 1],
+                          }}
+                          className="absolute inset-0 rounded-xl bg-[#b64700] shadow-sm shadow-[#b94700]/25"
                         />
                       )}
                       <Icon className="w-4 h-4 shrink-0 relative z-10" />
@@ -361,20 +377,22 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             {/* Compact Bottom Role Badge */}
             <div
               className={cn(
-                "rounded-xl bg-[#043959] text-white transition-all overflow-hidden",
-                isExpanded ? "p-3.5 space-y-1" : "p-2.5 flex items-center justify-center"
+                "rounded-xl bg-[#190e09] text-white transition-all overflow-hidden",
+                isExpanded
+                  ? "p-3.5 space-y-1"
+                  : "p-2.5 flex items-center justify-center",
               )}
             >
               {isExpanded ? (
                 <>
-                  <div className="text-[#00B388] uppercase tracking-wider text-[10px] font-bold">
+                  <div className="text-[#ffb37b] uppercase tracking-wider text-[10px] font-bold">
                     {t("dashboard.roleBadge")}
                   </div>
                   <div className="font-bold text-xs text-white truncate">
                     {t(`roles.${user.role}`)}
                   </div>
                   {user.department && (
-                    <div className="text-[#38BDF8] text-[11px] font-medium truncate">
+                    <div className="text-[#ffb37b] text-[11px] font-medium truncate">
                       {user.department.code} · {user.department.name}
                     </div>
                   )}
@@ -387,7 +405,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               ) : (
                 <span
                   title={t(`roles.${user.role}`)}
-                  className="text-[10px] font-extrabold tracking-tight text-[#00B388]"
+                  className="text-[10px] font-extrabold tracking-tight text-[#b94700]"
                 >
                   {user.role.slice(0, 3)}
                 </span>
@@ -420,18 +438,20 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                         className={cn(
                           "flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors",
                           active
-                            ? "bg-[#00B388] text-white shadow-sm"
-                            : "text-slate-600 hover:bg-[#F3F6FA] hover:text-[#043959]"
+                            ? "bg-[#b64700] text-white shadow-sm"
+                            : "text-slate-600 hover:bg-[#f3f3f3] hover:text-[#190e09]",
                         )}
                       >
                         <Icon className="w-4 h-4 shrink-0" />
-                        <span className="truncate">{t(`nav.${item.labelKey}`)}</span>
+                        <span className="truncate">
+                          {t(`nav.${item.labelKey}`)}
+                        </span>
                       </Link>
                     );
                   })}
                 </nav>
-                <div className="rounded-xl bg-[#043959] text-white p-3.5 text-xs space-y-1">
-                  <div className="text-[#00B388] uppercase tracking-wider text-[10px] font-bold">
+                <div className="rounded-xl bg-[#190e09] text-white p-3.5 text-xs space-y-1">
+                  <div className="text-[#ffb37b] uppercase tracking-wider text-[10px] font-bold">
                     {t("dashboard.roleBadge")}
                   </div>
                   <div className="font-bold">{t(`roles.${user.role}`)}</div>
@@ -451,7 +471,17 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                   exit={{ opacity: 0, y: -4 }}
                   transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
                 >
-                  {children}
+                  {allowed ? (
+                    children
+                  ) : (
+                    <div className="p-8">
+                      <h1 className="text-2xl">{t("common.portalShort")}</h1>
+                      <p className="my-4">{t("dashboard.roleRestricted")}</p>
+                      <Link className="pill orange" href="/dashboard">
+                        {t("common.dashboard")}
+                      </Link>
+                    </div>
+                  )}
                 </motion.div>
               </AnimatePresence>
             </div>

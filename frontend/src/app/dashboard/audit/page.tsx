@@ -175,7 +175,7 @@ export default function AuditPage() {
         <button
           type="button"
           onClick={exportExcel}
-          className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[#00B388] hover:bg-[#009973] text-white text-xs font-semibold cursor-pointer shadow-xs"
+          className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[#b94700] hover:bg-[#8f3800] text-white text-xs font-semibold cursor-pointer shadow-xs"
         >
           <Download className="w-4 h-4" />
           {t("common.exportExcel")}
@@ -196,7 +196,7 @@ export default function AuditPage() {
           onClick={() => setActiveTab("aging")}
           className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer ${
             activeTab === "aging"
-              ? "bg-[#043959] text-white shadow-sm"
+              ? "bg-[#190e09] text-white shadow-sm"
               : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-100"
           }`}
         >
@@ -208,7 +208,7 @@ export default function AuditPage() {
           onClick={() => setActiveTab("logs")}
           className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer ${
             activeTab === "logs"
-              ? "bg-[#043959] text-white shadow-sm"
+              ? "bg-[#190e09] text-white shadow-sm"
               : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-100"
           }`}
         >
@@ -259,7 +259,7 @@ export default function AuditPage() {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder={t("common.searchPlaceholder")}
-                    className="w-full h-10 pl-9 pr-3 rounded-xl border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#00B388]"
+                    className="w-full h-10 pl-9 pr-3 rounded-xl border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#b94700]"
                   />
                 </div>
                 {bucketFilter !== "ALL" && (

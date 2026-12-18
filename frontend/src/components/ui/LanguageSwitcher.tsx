@@ -37,7 +37,7 @@ export function LanguageSwitcher({
         className={cn(
           "px-2.5 py-1 rounded-full transition-all cursor-pointer",
           locale === "en"
-            ? "bg-[#00B388] text-white shadow-sm"
+            ? "bg-[#b94700] text-white shadow-sm"
             : variant === "dark"
               ? "text-slate-200 hover:text-white"
               : "text-slate-600 hover:text-slate-900"

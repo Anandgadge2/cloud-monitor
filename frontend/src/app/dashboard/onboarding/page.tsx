@@ -500,7 +500,7 @@ function OnboardingContent() {
               onClick={() => setActiveTab(tab.key)}
               className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                 activeTab === tab.key
-                  ? "bg-[#043959] text-white shadow-sm"
+                  ? "bg-[#190e09] text-white shadow-sm"
                   : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-100"
               }`}
             >
@@ -521,7 +521,7 @@ function OnboardingContent() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t("common.searchPlaceholder")}
-              className="w-full h-10 pl-9 pr-3 rounded-xl border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#00B388]"
+              className="w-full h-10 pl-9 pr-3 rounded-xl border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#b94700]"
             />
           </div>
           <select
@@ -647,7 +647,7 @@ function OnboardingContent() {
                     <button
                       type="submit"
                       disabled={submitting}
-                      className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[#00B388] hover:bg-[#009973] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                      className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[#b94700] hover:bg-[#8f3800] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
                     >
                       {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                       {t("common.submit")}
@@ -724,7 +724,7 @@ function OnboardingContent() {
                     <button
                       type="submit"
                       disabled={submitting}
-                      className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[#043959] hover:bg-[#064E6B] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                      className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[#190e09] hover:bg-[#492718] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
                     >
                       {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                       {t("common.submit")}
@@ -989,7 +989,7 @@ function OnboardingContent() {
                       <button
                         type="button"
                         onClick={() => setCspStep((s) => (s < 3 ? ((s + 1) as 2 | 3) : s))}
-                        className="px-4 py-2 rounded-full bg-[#043959] hover:bg-[#064E6B] text-white text-xs font-semibold cursor-pointer"
+                        className="px-4 py-2 rounded-full bg-[#190e09] hover:bg-[#492718] text-white text-xs font-semibold cursor-pointer"
                       >
                         {t("common.next")}
                       </button>
@@ -1096,7 +1096,7 @@ function OnboardingContent() {
                     <button
                       type="submit"
                       disabled={submitting || (!csvFile && !csvText.trim())}
-                      className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[#00B388] hover:bg-[#009973] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                      className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[#b94700] hover:bg-[#8f3800] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
                     >
                       {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                       {t("common.submit")}
@@ -1146,7 +1146,7 @@ function OnboardingContent() {
                                 type="button"
                                 disabled={busyId === item.id}
                                 onClick={() => handleToggleRateCardApprove(item)}
-                                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#043959] hover:bg-[#064E6B] disabled:opacity-60 text-white text-[11px] font-semibold cursor-pointer"
+                                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#190e09] hover:bg-[#492718] disabled:opacity-60 text-white text-[11px] font-semibold cursor-pointer"
                               >
                                 {busyId === item.id && <Loader2 className="w-3 h-3 animate-spin" />}
                                 {t("onboarding.approveSku")}

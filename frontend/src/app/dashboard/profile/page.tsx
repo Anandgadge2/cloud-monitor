@@ -40,7 +40,7 @@ const ROLE_PERMISSIONS: Record<Role, string[]> = {
     "Approve, Request Clarification, or Reject Requisitions",
   ],
   MAHAIT_FINANCE: [
-    "Sanction Funds & Issue PDF Work Orders (ACID)",
+    "Sanction Funds & Issue PDF Work Orders",
     "Verify & Match CSP Invoices Against Work Orders",
     "Execute Leg 2 Disbursement with 2% IT + 2% GST TDS",
   ],
@@ -103,7 +103,7 @@ export default function ProfilePage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl sm:text-2xl font-bold text-[#0F172A]">
+        <h1 className="text-xl sm:text-2xl font-bold text-[#190e09]">
           {t("profile.title")}
         </h1>
         <p className="text-sm text-[#475569] mt-1">{t("profile.subtitle")}</p>
@@ -135,11 +135,11 @@ export default function ProfilePage() {
         >
           <div className="flex items-center justify-between gap-3 pb-4 border-b border-[#E2E8F0]">
             <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-xl bg-[#0B3B60] text-white flex items-center justify-center">
+              <div className="w-11 h-11 rounded-xl bg-[#190e09] text-white flex items-center justify-center">
                 <UserCircle className="w-6 h-6" />
               </div>
               <div>
-                <h2 className="text-base font-bold text-[#0F172A]">
+                <h2 className="text-base font-bold text-[#190e09]">
                   {t("profile.editTitle")}
                 </h2>
                 <p className="text-xs text-[#475569]">{user.email}</p>
@@ -172,7 +172,7 @@ export default function ProfilePage() {
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#00A884]"
+                className="w-full h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm text-[#190e09] focus:outline-none focus:ring-2 focus:ring-[#b94700]"
               />
             </div>
 
@@ -184,7 +184,7 @@ export default function ProfilePage() {
                 value={designation}
                 onChange={(e) => setDesignation(e.target.value)}
                 placeholder="e.g. Joint Director (IT)"
-                className="w-full h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#00A884]"
+                className="w-full h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm text-[#190e09] focus:outline-none focus:ring-2 focus:ring-[#b94700]"
               />
             </div>
 
@@ -198,7 +198,7 @@ export default function ProfilePage() {
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="+91-22-2202-XXXX"
-                  className="w-full h-10 pl-9 pr-3 rounded-xl border border-[#E2E8F0] bg-white text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#00A884]"
+                  className="w-full h-10 pl-9 pr-3 rounded-xl border border-[#E2E8F0] bg-white text-sm text-[#190e09] focus:outline-none focus:ring-2 focus:ring-[#b94700]"
                 />
               </div>
             </div>
@@ -207,7 +207,7 @@ export default function ProfilePage() {
           <button
             type="submit"
             disabled={saving || !name.trim()}
-            className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#00A884] hover:bg-[#009474] disabled:opacity-60 text-white text-xs font-bold transition-colors cursor-pointer"
+            className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#b94700] hover:bg-[#8f3800] disabled:opacity-60 text-white text-xs font-bold transition-colors cursor-pointer"
           >
             {saving ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -221,42 +221,42 @@ export default function ProfilePage() {
         {/* Affiliation & Permissions Matrix */}
         <div className="lg:col-span-5 space-y-6">
           <div className="rounded-2xl bg-white border border-[#E2E8F0] p-6 shadow-xs space-y-3">
-            <h2 className="text-sm font-bold text-[#0F172A] flex items-center gap-2">
-              <Building2 className="w-4 h-4 text-[#0B3B60]" />
+            <h2 className="text-sm font-bold text-[#190e09] flex items-center gap-2">
+              <Building2 className="w-4 h-4 text-[#190e09]" />
               {t("profile.affiliationTitle")}
             </h2>
             <div className="text-xs text-[#475569] space-y-1.5">
               {user.department ? (
-                <div className="p-3 rounded-xl bg-[#F6F8FB] border border-[#E2E8F0]">
-                  <div className="font-bold text-[#0B3B60]">{user.department.name}</div>
+                <div className="p-3 rounded-xl bg-[#f3f3f3] border border-[#E2E8F0]">
+                  <div className="font-bold text-[#190e09]">{user.department.name}</div>
                   <div className="font-mono text-[11px] text-slate-500 mt-0.5">
                     Code: {user.department.code}
                   </div>
                 </div>
               ) : user.cloudProvider ? (
-                <div className="p-3 rounded-xl bg-[#F6F8FB] border border-[#E2E8F0]">
-                  <div className="font-bold text-[#00A884]">{user.cloudProvider.name}</div>
+                <div className="p-3 rounded-xl bg-[#f3f3f3] border border-[#E2E8F0]">
+                  <div className="font-bold text-[#b94700]">{user.cloudProvider.name}</div>
                   <div className="font-mono text-[11px] text-slate-500 mt-0.5">
                     Code: {user.cloudProvider.code}
                   </div>
                 </div>
               ) : (
-                <div className="p-3 rounded-xl bg-[#F6F8FB] border border-[#E2E8F0] font-semibold text-[#0B3B60]">
+                <div className="p-3 rounded-xl bg-[#f3f3f3] border border-[#E2E8F0] font-semibold text-[#190e09]">
                   {t("common.mahaitFull")}
                 </div>
               )}
             </div>
           </div>
 
-          <div className="rounded-2xl bg-[#0B3B60] text-white p-6 shadow-xs space-y-3">
+          <div className="rounded-2xl bg-[#190e09] text-white p-6 shadow-xs space-y-3">
             <h2 className="text-sm font-bold flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-[#00A884]" />
+              <ShieldCheck className="w-4 h-4 text-[#b94700]" />
               {t("profile.permissionsTitle")}
             </h2>
             <ul className="space-y-2 text-xs text-slate-200">
               {ROLE_PERMISSIONS[user.role].map((perm) => (
                 <li key={perm} className="flex items-start gap-2">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#00A884] shrink-0 mt-0.5" />
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[#b94700] shrink-0 mt-0.5" />
                   <span>{perm}</span>
                 </li>
               ))}

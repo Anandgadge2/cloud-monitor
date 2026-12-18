@@ -70,8 +70,8 @@ const QUARTERLY_SERIES = [
 ];
 
 const CATEGORY_DONUT = [
-  { label: "Compute & Kubernetes", pct: 44, color: "#0B3B60" },
-  { label: "Managed PostgreSQL", pct: 28, color: "#00A884" },
+  { label: "Compute & Kubernetes", pct: 44, color: "#190e09" },
+  { label: "Managed PostgreSQL", pct: 28, color: "#b94700" },
   { label: "Object & Block Storage", pct: 16, color: "#F59E0B" },
   { label: "Security & WAF", pct: 12, color: "#4F46E5" },
 ];
@@ -90,7 +90,7 @@ const ROLE_INSIGHTS: Record<Role, string> = {
   MAHAIT_ADMIN:
     "All 6 state departments and 4 empaneled CSPs are active. Zero unapproved SKU rate cards are blocking Work Order issuance.",
   AUDITOR:
-    "100% of Leg 1 -> Leg 2 transitions carry immutable AuditLog trails and decimal.js TDS verification. Zero out-of-band disbursements detected.",
+    "100% of Leg 1 -> Leg 2 transitions carry immutable AuditLog trails and TDS verification. Zero out-of-band disbursements detected.",
 };
 
 export default function AnalyticsPage() {
@@ -136,7 +136,7 @@ export default function AnalyticsPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="rounded-2xl bg-gradient-to-r from-[#0B3B60] via-[#064E6B] to-[#00A884] text-white p-6 shadow-md">
+      <div className="rounded-2xl bg-gradient-to-r from-[#190e09] via-[#492718] to-[#b94700] text-white p-6 shadow-md">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <p className="text-xs uppercase tracking-wider text-emerald-200 font-bold flex items-center gap-1.5">
@@ -154,12 +154,12 @@ export default function AnalyticsPage() {
       </div>
 
       {/* Role-Specific Actionable Insight Banner */}
-      <div className="rounded-2xl bg-white border border-[#E2E8F0] border-l-4 border-l-[#00A884] p-4 sm:p-5 shadow-xs flex items-start gap-3">
-        <div className="w-9 h-9 rounded-xl bg-[#00A884]/15 text-[#00A884] flex items-center justify-center shrink-0">
+      <div className="rounded-2xl bg-white border border-[#E2E8F0] border-l-4 border-l-[#b94700] p-4 sm:p-5 shadow-xs flex items-start gap-3">
+        <div className="w-9 h-9 rounded-xl bg-[#b94700]/15 text-[#b94700] flex items-center justify-center shrink-0">
           <Sparkles className="w-4 h-4" />
         </div>
         <div>
-          <div className="text-xs font-bold uppercase tracking-wider text-[#0B3B60]">
+          <div className="text-xs font-bold uppercase tracking-wider text-[#190e09]">
             {t("analytics.roleInsightTitle")}
           </div>
           <p className="text-xs sm:text-sm text-[#475569] mt-1 leading-relaxed">
@@ -177,7 +177,7 @@ export default function AnalyticsPage() {
           <select
             value={quarterFilter}
             onChange={(e) => setQuarterFilter(e.target.value)}
-            className="w-full h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white text-xs font-semibold text-[#0F172A]"
+            className="w-full h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white text-xs font-semibold text-[#190e09]"
           >
             {QUARTERS.map((q) => (
               <option key={q} value={q}>
@@ -194,7 +194,7 @@ export default function AnalyticsPage() {
           <select
             value={deptFilter}
             onChange={(e) => setDeptFilter(e.target.value)}
-            className="w-full h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white text-xs font-semibold text-[#0F172A]"
+            className="w-full h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white text-xs font-semibold text-[#190e09]"
           >
             <option value="ALL">{t("analytics.allDepts")}</option>
             {DEPT_DATA.map((d) => (
@@ -212,7 +212,7 @@ export default function AnalyticsPage() {
           <select
             value={cspFilter}
             onChange={(e) => setCspFilter(e.target.value)}
-            className="w-full h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white text-xs font-semibold text-[#0F172A]"
+            className="w-full h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white text-xs font-semibold text-[#190e09]"
           >
             <option value="ALL">{t("analytics.allCsps")}</option>
             {CSP_SLA.map((c) => (
@@ -232,19 +232,19 @@ export default function AnalyticsPage() {
             value: `₹${totals.budget} Cr`,
             sub: `${totals.utilPct}% ${t("dashboard.budgetUtilization")}`,
             icon: IndianRupee,
-            border: "border-t-4 border-t-[#0B3B60]",
+            border: "border-t-4 border-t-[#190e09]",
           },
           {
             label: t("dashboard.utilizedBudget"),
             value: `₹${totals.spend} Cr`,
             sub: `${filteredDepts.length} Departments`,
             icon: TrendingUp,
-            border: "border-t-4 border-t-[#00A884]",
+            border: "border-t-4 border-t-[#b94700]",
           },
           {
             label: t("analytics.tdsDeducted"),
             value: `₹${totals.tds} Cr`,
-            sub: "ROUND_HALF_UP (decimal.js)",
+            sub: "Rounded to the nearest paise",
             icon: ShieldCheck,
             border: "border-t-4 border-t-amber-500",
           },
@@ -266,9 +266,9 @@ export default function AnalyticsPage() {
                   <span className="text-xs font-semibold text-[#475569]">
                     {kpi.label}
                   </span>
-                  <Icon className="w-4 h-4 text-[#0B3B60] shrink-0" />
+                  <Icon className="w-4 h-4 text-[#190e09] shrink-0" />
                 </div>
-                <div className="mt-3 text-2xl font-extrabold text-[#0F172A]">
+                <div className="mt-3 text-2xl font-extrabold text-[#190e09]">
                   {kpi.value}
                 </div>
                 <div className="text-xs text-[#475569] mt-1">{kpi.sub}</div>
@@ -282,7 +282,7 @@ export default function AnalyticsPage() {
       <div className="grid lg:grid-cols-12 gap-6">
         <div className="lg:col-span-7 rounded-2xl bg-white border border-[#E2E8F0] p-6 shadow-xs space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-bold text-[#0F172A]">
+            <h2 className="text-sm font-bold text-[#190e09]">
               {t("landing.analyticsVelocityTitle")}
             </h2>
             <div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold">
@@ -290,12 +290,12 @@ export default function AnalyticsPage() {
                 <span className="w-2.5 h-2.5 rounded-sm bg-slate-300" />
                 Budget
               </span>
-              <span className="inline-flex items-center gap-1 text-[#0B3B60]">
-                <span className="w-2.5 h-2.5 rounded-sm bg-[#0B3B60]" />
+              <span className="inline-flex items-center gap-1 text-[#190e09]">
+                <span className="w-2.5 h-2.5 rounded-sm bg-[#190e09]" />
                 Leg 1
               </span>
-              <span className="inline-flex items-center gap-1 text-[#00A884]">
-                <span className="w-2.5 h-2.5 rounded-sm bg-[#00A884]" />
+              <span className="inline-flex items-center gap-1 text-[#b94700]">
+                <span className="w-2.5 h-2.5 rounded-sm bg-[#b94700]" />
                 Leg 2
               </span>
             </div>
@@ -319,18 +319,18 @@ export default function AnalyticsPage() {
                     initial={{ height: 0 }}
                     animate={{ height: `${Math.round((qd.leg1 / 34) * 100)}%` }}
                     transition={{ duration: 0.45, delay: idx * 0.06 + 0.05 }}
-                    className="w-3 sm:w-4 rounded-t bg-[#0B3B60]"
+                    className="w-3 sm:w-4 rounded-t bg-[#190e09]"
                     title={`Leg 1: ₹${qd.leg1} Cr`}
                   />
                   <motion.div
                     initial={{ height: 0 }}
                     animate={{ height: `${Math.round((qd.leg2 / 34) * 100)}%` }}
                     transition={{ duration: 0.45, delay: idx * 0.06 + 0.1 }}
-                    className="w-3 sm:w-4 rounded-t bg-[#00A884]"
+                    className="w-3 sm:w-4 rounded-t bg-[#b94700]"
                     title={`Leg 2: ₹${qd.leg2} Cr`}
                   />
                 </div>
-                <span className="text-[11px] font-bold text-[#0F172A]">
+                <span className="text-[11px] font-bold text-[#190e09]">
                   {qd.q}
                 </span>
               </div>
@@ -339,7 +339,7 @@ export default function AnalyticsPage() {
         </div>
 
         <div className="lg:col-span-5 rounded-2xl bg-white border border-[#E2E8F0] p-6 shadow-xs flex flex-col justify-between">
-          <h2 className="text-sm font-bold text-[#0F172A]">
+          <h2 className="text-sm font-bold text-[#190e09]">
             {t("landing.analyticsDonutTitle")}
           </h2>
           <div className="flex flex-col sm:flex-row items-center gap-6 my-4">
@@ -370,7 +370,7 @@ export default function AnalyticsPage() {
                 })()}
               </svg>
               <div className="absolute text-center">
-                <div className="text-sm font-extrabold text-[#0B3B60]">100%</div>
+                <div className="text-sm font-extrabold text-[#190e09]">100%</div>
                 <div className="text-[10px] text-[#475569]">SKUs</div>
               </div>
             </div>
@@ -378,18 +378,18 @@ export default function AnalyticsPage() {
               {CATEGORY_DONUT.map((seg) => (
                 <div
                   key={seg.label}
-                  className="flex items-center justify-between gap-2 text-xs bg-[#F6F8FB] rounded-lg px-3 py-1.5 border border-[#E2E8F0]"
+                  className="flex items-center justify-between gap-2 text-xs bg-[#f3f3f3] rounded-lg px-3 py-1.5 border border-[#E2E8F0]"
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <span
                       className="w-2.5 h-2.5 rounded-full shrink-0"
                       style={{ backgroundColor: seg.color }}
                     />
-                    <span className="font-medium text-[#0F172A] truncate">
+                    <span className="font-medium text-[#190e09] truncate">
                       {seg.label}
                     </span>
                   </div>
-                  <span className="font-mono font-bold text-[#0B3B60]">
+                  <span className="font-mono font-bold text-[#190e09]">
                     {seg.pct}%
                   </span>
                 </div>
@@ -402,7 +402,7 @@ export default function AnalyticsPage() {
       {/* Department-wise Cloud Spend Horizontal Bars + CSP SLA Table */}
       <div className="grid lg:grid-cols-12 gap-6">
         <div className="lg:col-span-6 rounded-2xl bg-white border border-[#E2E8F0] p-6 shadow-xs space-y-4">
-          <h2 className="text-sm font-bold text-[#0F172A]">
+          <h2 className="text-sm font-bold text-[#190e09]">
             {t("analytics.deptSpendTitle")}
           </h2>
           <div className="space-y-3.5">
@@ -411,7 +411,7 @@ export default function AnalyticsPage() {
               return (
                 <div key={d.name} className="space-y-1">
                   <div className="flex items-center justify-between text-xs gap-2">
-                    <span className="font-semibold text-[#0F172A] truncate">
+                    <span className="font-semibold text-[#190e09] truncate">
                       {d.name}
                     </span>
                     <span className="font-mono text-[#475569] shrink-0">
@@ -423,7 +423,7 @@ export default function AnalyticsPage() {
                       initial={{ width: 0 }}
                       animate={{ width: `${pct}%` }}
                       transition={{ duration: 0.5 }}
-                      className="h-full rounded-full bg-gradient-to-r from-[#0B3B60] to-[#00A884]"
+                      className="h-full rounded-full bg-gradient-to-r from-[#190e09] to-[#b94700]"
                     />
                   </div>
                 </div>
@@ -433,7 +433,7 @@ export default function AnalyticsPage() {
         </div>
 
         <div className="lg:col-span-6 rounded-2xl bg-white border border-[#E2E8F0] p-6 shadow-xs overflow-x-auto">
-          <h2 className="text-sm font-bold text-[#0F172A] mb-4">
+          <h2 className="text-sm font-bold text-[#190e09] mb-4">
             {t("analytics.slaTableTitle")}
           </h2>
           <table className="w-full text-left text-xs">
@@ -448,7 +448,7 @@ export default function AnalyticsPage() {
             <tbody className="divide-y divide-slate-100">
               {filteredSla.map((row) => (
                 <tr key={row.csp}>
-                  <td className="py-3 pr-3 font-bold text-[#0B3B60]">{row.csp}</td>
+                  <td className="py-3 pr-3 font-bold text-[#190e09]">{row.csp}</td>
                   <td className="py-3 pr-3">
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold">
                       <CheckCircle2 className="w-3 h-3" />

@@ -421,7 +421,7 @@ function RequisitionsContent() {
               onClick={() => setActiveTab(tab.key)}
               className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                 activeTab === tab.key
-                  ? "bg-[#043959] text-white shadow-sm"
+                  ? "bg-[#190e09] text-white shadow-sm"
                   : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-100"
               }`}
             >
@@ -442,7 +442,7 @@ function RequisitionsContent() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t("common.searchPlaceholder")}
-              className="w-full h-10 pl-9 pr-3 rounded-xl border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#00B388]"
+              className="w-full h-10 pl-9 pr-3 rounded-xl border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#b94700]"
             />
           </div>
           {activeTab === "workflow" && (
@@ -703,7 +703,7 @@ function RequisitionsContent() {
                       exceedsBudget
                     }
                     onClick={() => handleCreateRequisition(true)}
-                    className="w-full py-2.5 rounded-full bg-[#00B388] hover:bg-[#009973] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                    className="w-full py-2.5 rounded-full bg-[#b94700] hover:bg-[#8f3800] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
                   >
                     {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                     {t("requisitions.submitForApproval")}
@@ -886,7 +886,7 @@ function RequisitionsContent() {
                           type="button"
                           disabled={busyKey === `${req.id}-SANCTION`}
                           onClick={() => handleSanction(req.id)}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#043959] hover:bg-[#064E6B] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#190e09] hover:bg-[#492718] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
                         >
                           {busyKey === `${req.id}-SANCTION` && (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -944,7 +944,7 @@ function RequisitionsContent() {
                             href={apiUrl(`/api/work-orders/${wo.id}/pdf`)}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#00B388] text-white font-semibold hover:bg-[#009973]"
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#b94700] text-white font-semibold hover:bg-[#8f3800]"
                           >
                             <Download className="w-3.5 h-3.5" />
                             {t("common.downloadPdf")}

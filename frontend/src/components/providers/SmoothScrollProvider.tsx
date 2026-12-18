@@ -1,6 +1,7 @@
 "use client";
-
-import React, { useEffect } from "react";
+import { useEffect } from "react";
+import { MotionConfig, useReducedMotion } from "framer-motion";
+import { usePathname } from "next/navigation";
 import Lenis from "lenis";
 
 export function SmoothScrollProvider({
@@ -8,32 +9,17 @@ export function SmoothScrollProvider({
 }: {
   children: React.ReactNode;
 }) {
+  const reduced = useReducedMotion();
+  const dashboard = usePathname().startsWith("/dashboard");
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const prefersReducedMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)"
-    ).matches;
-    if (prefersReducedMotion) return;
-
-    const lenis = new Lenis({
-      duration: 1.15,
-      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
-      smoothWheel: true,
-      touchMultiplier: 1.5,
+    if (dashboard || reduced) return;
+    const scroll = new Lenis({
+      duration: 1.05,
+      autoRaf: true,
+      anchors: true,
+      allowNestedScroll: true,
     });
-
-    let rafId = 0;
-    function raf(time: number) {
-      lenis.raf(time);
-      rafId = requestAnimationFrame(raf);
-    }
-    rafId = requestAnimationFrame(raf);
-
-    return () => {
-      cancelAnimationFrame(rafId);
-      lenis.destroy();
-    };
-  }, []);
-
-  return <>{children}</>;
+    return () => scroll.destroy();
+  }, [dashboard, reduced]);
+  return <MotionConfig reducedMotion="user">{children}</MotionConfig>;
 }

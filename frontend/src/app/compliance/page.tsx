@@ -1,149 +1,70 @@
 "use client";
-
-import React from "react";
 import { useTranslations } from "next-intl";
-import {
-  Calculator,
-  FileCheck2,
-  Globe,
-  ShieldCheck,
-} from "lucide-react";
-import { LandingNavbar } from "@/components/layout/LandingNavbar";
-import { PortalFooter } from "@/components/layout/PortalFooter";
-import { RoleBadge } from "@/components/ui/StatusBadge";
-import type { Role } from "@/types/portal";
-
-const RBAC_ROWS: Array<{ role: Role; read: string; write: string }> = [
-  {
-    role: "DEPT_NODAL_OFFICER",
-    read: "Own Dept Projects, Approved CSP Rate Cards, Own Requisitions & Invoices",
-    write: "Create Dept/Project, Draft & Submit Requisitions",
-  },
-  {
-    role: "DEPT_APPROVING_AUTH",
-    read: "Own Dept Requisitions, Work Orders, Invoices & Pending Aging",
-    write: "Approve/Reject Dept Requisitions, Approve Delivery, Record Leg 1 Remittance",
-  },
-  {
-    role: "CSP_PROVIDER",
-    read: "Own Profile, Own Rate Cards, Assigned Work Orders & Invoices",
-    write: "Onboard CSP KYC, Upload Rate Cards, Submit Invoices",
-  },
-  {
-    role: "MAHAIT_REVIEWER",
-    read: "All Departments, Projects, CSP Rate Cards & Requisitions",
-    write: "Technical Scrutiny (TECH_APPROVED / TECH_CLARIFICATION / REJECTED)",
-  },
-  {
-    role: "MAHAIT_FINANCE",
-    read: "All Requisitions, Work Orders, Invoices & Aging Reports",
-    write: "Financial Sanction + Work Order PDF, Match Rates, Leg 1 & Leg 2 Disbursement",
-  },
-  {
-    role: "MAHAIT_ADMIN",
-    read: "Full Platform Governance & AuditLogs",
-    write: "Verify Dept/Project/CSP Onboarding, Approve Rate Card SKUs",
-  },
-  {
-    role: "AUDITOR",
-    read: "Read-Only Access to All Dashboards, Aging Buckets, Two-Leg Ledger & AuditLogs",
-    write: "None (Strictly Read-Only + Excel Export)",
-  },
-];
-
-export default function CompliancePage() {
-  const t = useTranslations();
-
-  const controls = [
-    {
-      icon: ShieldCheck,
-      title: t("landing.pillar1Title"),
-      desc: t("landing.pillar1Desc"),
-    },
-    {
-      icon: Globe,
-      title: t("landing.pillar2Title"),
-      desc: t("landing.pillar2Desc"),
-    },
-    {
-      icon: Calculator,
-      title: t("landing.pillar3Title"),
-      desc: t("landing.pillar3Desc"),
-    },
-    {
-      icon: FileCheck2,
-      title: t("landing.pillar4Title"),
-      desc: t("landing.pillar4Desc"),
-    },
-  ];
-
+import { useCopy } from "@/components/layout/LandingNavbar";
+import { Guide } from "@/components/layout/Guide";
+export default function Compliance() {
+  const c = useCopy(),
+    t = useTranslations("roles");
   return (
-    <div className="min-h-screen flex flex-col bg-[#F3F6FA] text-[#043959] overflow-x-hidden">
-      <LandingNavbar />
-
-      <section className="bg-gradient-to-br from-[#043959] to-[#064E6B] text-white py-16 sm:py-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-4">
-          <div className="text-xs font-bold uppercase tracking-wider text-[#00B388]">
-            {t("common.certInAligned")} · {t("footer.gigwBadge")}
-          </div>
-          <h1 className="text-3xl sm:text-5xl font-extrabold max-w-3xl leading-tight">
-            {t("landing.rolesTitle")}
-          </h1>
-          <p className="text-sm sm:text-lg text-slate-200 max-w-2xl leading-relaxed">
-            {t("landing.rolesSubtitle")}
-          </p>
-        </div>
-      </section>
-
-      <section className="py-16 sm:py-20 flex-1">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            {controls.map((c) => {
-              const Icon = c.icon;
-              return (
-                <div
-                  key={c.title}
-                  className="rounded-2xl bg-white border border-slate-200 p-5 shadow-xs space-y-2.5"
-                >
-                  <div className="w-10 h-10 rounded-xl bg-[#00B388]/15 text-[#00B388] flex items-center justify-center">
-                    <Icon className="w-5 h-5" />
-                  </div>
-                  <h2 className="text-sm font-bold text-[#043959]">{c.title}</h2>
-                  <p className="text-xs text-slate-600 leading-relaxed">{c.desc}</p>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="rounded-2xl bg-white border border-slate-200 p-6 shadow-xs overflow-x-auto">
-            <h2 className="text-lg font-bold text-[#043959] mb-4">
-              7-Role RBAC Permissions Matrix
-            </h2>
-            <table className="w-full text-left text-xs">
-              <thead className="text-slate-500 border-b border-slate-200 whitespace-nowrap">
-                <tr>
-                  <th className="py-2.5 pr-4">{t("audit.role")}</th>
-                  <th className="py-2.5 pr-4">Read Scope</th>
-                  <th className="py-2.5">Write / Action Scope</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {RBAC_ROWS.map((row) => (
-                  <tr key={row.role}>
-                    <td className="py-3 pr-4 whitespace-nowrap">
-                      <RoleBadge role={row.role} light />
-                    </td>
-                    <td className="py-3 pr-4 text-slate-600">{row.read}</td>
-                    <td className="py-3 text-[#043959] font-medium">{row.write}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
-      <PortalFooter />
-    </div>
+    <Guide
+      title={c("Access & compliance", "प्रवेश व अनुपालन")}
+      description={c(
+        "Your assigned role determines what you can view or change. Use your own account and report unexpected access to your portal administrator.",
+        "भूमिकेनुसार नोंदी पाहण्याचे आणि बदलण्याचे अधिकार ठरतात. स्वतःचे खाते वापरा आणि अनपेक्षित प्रवेशाबाबत प्रशासकाला कळवा.",
+      )}
+      items={[
+        [
+          t("DEPT_NODAL_OFFICER"),
+          c(
+            "Manage department projects and submit cloud requisitions using approved rates.",
+            "विभागाचे प्रकल्प व्यवस्थापित करा आणि मंजूर दरांनुसार मागण्या सादर करा.",
+          ),
+        ],
+        [
+          t("DEPT_APPROVING_AUTH"),
+          c(
+            "Review department requests, confirm delivery and record remittances to MahaIT.",
+            "विभागाच्या मागण्या तपासा, सेवा वितरणाची पुष्टी करा आणि महाआयटीला पाठवलेली रक्कम नोंदवा.",
+          ),
+        ],
+        [
+          t("CSP_PROVIDER"),
+          c(
+            "Maintain provider documents and pricing. View assigned orders and submit invoices.",
+            "प्रदात्याची कागदपत्रे आणि दर अद्ययावत ठेवा. नियुक्त कार्यादेश पहा आणि चलने सादर करा.",
+          ),
+        ],
+        [
+          t("MAHAIT_REVIEWER"),
+          c(
+            "Check technical requirements and pricing. Approve, reject or request clarification.",
+            "तांत्रिक आवश्यकता आणि दर तपासा. मंजुरी द्या, नकार द्या किंवा स्पष्टीकरण मागवा.",
+          ),
+        ],
+        [
+          t("MAHAIT_FINANCE"),
+          c(
+            "Sanction requests, issue orders, verify rates and reconcile both payment stages.",
+            "मागण्या मंजूर करा, कार्यादेश जारी करा, दर व दोन्ही टप्प्यांची देयके तपासा.",
+          ),
+        ],
+        [
+          t("MAHAIT_ADMIN"),
+          c(
+            "Verify departments, projects and provider records. Review submitted rate cards.",
+            "विभाग, प्रकल्प आणि प्रदात्यांच्या नोंदी पडताळा. दरपत्रके तपासा.",
+          ),
+        ],
+        [
+          t("AUDITOR"),
+          c(
+            "Inspect payment records, outstanding balances and audit history. Export reports without modifying transactions.",
+            "देयके, थकबाकी आणि लेखापरीक्षण इतिहास तपासा. व्यवहार न बदलता अहवाल निर्यात करा.",
+          ),
+        ],
+      ]}
+      href="/#faq"
+      action={c("Common questions", "प्रश्नोत्तरे")}
+    />
   );
 }

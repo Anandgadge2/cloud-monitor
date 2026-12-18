@@ -1,13 +1,13 @@
 @import "tailwindcss";
 
 :root {
-  --brand-primary: #0B3B60;
-  --brand-primary-hover: #072A46;
-  --brand-accent: #00A884;
-  --bg-page: #F6F8FB;
+  --brand-primary: #190e09;
+  --brand-primary-hover: #190e09;
+  --brand-accent: #b94700;
+  --bg-page: #f3f3f3;
   --bg-surface: #FFFFFF;
   --border-subtle: #E2E8F0;
-  --text-heading: #0F172A;
+  --text-heading: #190e09;
   --text-muted: #475569;
   --gov-saffron: #FF9933;
   --gov-green: #138808;
@@ -16,9 +16,7 @@
 @theme inline {
   --color-background: var(--bg-page);
   --color-foreground: var(--text-heading);
-  --font-sans: var(--font-jakarta), var(--font-inter), var(--font-devanagari), system-ui, -apple-system, sans-serif;
-  --font-serif: var(--font-cormorant), Georgia, serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+  --font-sans: "Inter Tight Variable", "Noto Sans Devanagari Variable", sans-serif;
 }
 
 html.lenis,
@@ -41,7 +39,7 @@ html.lenis body {
 body {
   background: var(--bg-page);
   color: var(--text-heading);
-  font-family: var(--font-sans);
+  font-family: "Inter Tight Variable", "Noto Sans Devanagari Variable", sans-serif;
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
