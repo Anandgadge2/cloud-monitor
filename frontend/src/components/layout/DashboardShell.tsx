@@ -139,6 +139,20 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [loggingOut, setLoggingOut] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const wide = window.matchMedia("(min-width: 1024px)");
+    const close = () => setMobileOpen(false);
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") close();
+    };
+    wide.addEventListener("change", close);
+    document.addEventListener("keydown", escape);
+    return () => {
+      wide.removeEventListener("change", close);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [mobileOpen]);
   const [pinned, setPinned] = useState(false);
   const [hovered, setHovered] = useState(false);
 
@@ -229,7 +243,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       paths={visibleNav.map((n) => n.href)}
     >
       <DashboardUserContext.Provider value={{ user, refreshUser: fetchUser }}>
-        <div className="workspace h-screen overflow-hidden flex flex-col bg-[#f3f3f3] text-[#190e09]">
+        <div className="workspace h-dvh overflow-hidden flex flex-col bg-[#f3f3f3] text-[#190e09]">
           <header className="shrink-0 z-30 h-16 bg-[#190e09] border-b border-white/10 text-white px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2 shadow-sm">
             <div className="flex items-center gap-2 sm:gap-3 min-w-0">
               <button
@@ -237,6 +251,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                 onClick={() => setMobileOpen(!mobileOpen)}
                 className="lg:hidden p-2 rounded-lg text-slate-200 hover:bg-white/10 cursor-pointer"
                 aria-label="Toggle navigation menu"
+                aria-expanded={mobileOpen}
               >
                 {mobileOpen ? (
                   <X className="w-5 h-5" />
@@ -247,6 +262,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
               <Link
                 href="/dashboard"
+                aria-label="MahaIT Cloud"
+                onClick={() => setMobileOpen(false)}
                 className="flex items-center gap-2.5 min-w-0"
               >
                 <i className="brand-icon" />
@@ -277,6 +294,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.97 }}
+                aria-label={t("common.logout")}
                 disabled={loggingOut}
                 onClick={handleLogout}
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/10 border border-white/20 hover:bg-rose-500 hover:border-rose-400 disabled:opacity-60 text-xs font-semibold text-white transition-colors cursor-pointer"
@@ -373,7 +391,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                           !isExpanded ? t(`nav.${item.labelKey}`) : undefined
                         }
                         className={cn(
-                          "relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap",
+                          "relative flex min-h-11 items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap",
                           !isExpanded && "justify-center px-0",
                           active
                             ? "text-white"
@@ -449,7 +467,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                   animate={{ x: 0 }}
                   exit={{ x: "-100%" }}
                   transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-                  className="fixed inset-y-0 left-0 z-30 w-72 bg-white/95 backdrop-blur-2xl border-r border-slate-200 pt-20 pb-6 px-3 flex flex-col justify-between lg:hidden shadow-xl"
+                  className="fixed inset-y-0 left-0 z-20 w-80 max-w-[90vw] overflow-y-auto overscroll-contain gap-5 bg-white/95 backdrop-blur-2xl border-r border-slate-200 pt-20 pb-6 px-3 flex flex-col justify-between lg:hidden shadow-xl"
                 >
                   <nav className="space-y-1.5">
                     {visibleNav.map((item) => {
@@ -472,7 +490,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                           )}
                         >
                           <Icon className="w-4 h-4 shrink-0" />
-                          <span className="truncate">
+                          <span>
                             {t(`nav.${item.labelKey}`)}
                           </span>
                         </Link>
@@ -490,7 +508,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             </AnimatePresence>
 
             {/* Independent Scrollable Main Content (NO Footer After Login) */}
-            <main className="flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 lg:p-8">
+            <main key={pathname} inert={mobileOpen} className="flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 lg:p-8">
               <div className="max-w-7xl mx-auto w-full">
                 <div key={pathname}>
                   {allowed ? (

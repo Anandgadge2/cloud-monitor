@@ -785,7 +785,7 @@ function OnboardingContent() {
               <h3 className="text-sm font-bold text-slate-900 mb-3">
                 {t("onboarding.departmentsList")}
               </h3>
-              <table className="w-full text-left text-xs">
+              <table className="mobile-records w-full text-left text-xs">
                 <thead className="text-slate-500 border-b border-slate-200 whitespace-nowrap">
                   <tr>
                     <th className="py-2 pr-3">{t("onboarding.deptCode")}</th>
@@ -817,14 +817,14 @@ function OnboardingContent() {
                   ) : (
                     filteredDepartments.map((d) => (
                       <tr key={d.id}>
-                        <td className="py-2.5 pr-3 font-mono font-semibold">
+                        <td data-label={t("onboarding.deptCode")} className="py-2.5 pr-3 font-mono font-semibold">
                           {d.code}
                         </td>
-                        <td className="py-2.5 pr-3">{d.name}</td>
-                        <td className="py-2.5 pr-3 font-mono">
+                        <td data-label={t("onboarding.deptName")} className="py-2.5 pr-3">{d.name}</td>
+                        <td data-label={t("onboarding.allocatedBudget")} className="py-2.5 pr-3 font-mono">
                           {formatINR(d.allocatedBudget)}
                         </td>
-                        <td className="py-2.5">
+                        <td data-label={t("common.status")} className="py-2.5">
                           <StatusBadge status={d.status} />
                         </td>
                       </tr>
@@ -839,7 +839,7 @@ function OnboardingContent() {
               <h3 className="text-sm font-bold text-slate-900 mb-3">
                 {t("onboarding.projectsList")}
               </h3>
-              <table className="w-full text-left text-xs">
+              <table className="mobile-records w-full text-left text-xs">
                 <thead className="text-slate-500 border-b border-slate-200 whitespace-nowrap">
                   <tr>
                     <th className="py-2 pr-3">{t("onboarding.projectCode")}</th>
@@ -881,11 +881,11 @@ function OnboardingContent() {
                           : 0;
                       return (
                         <tr key={p.id}>
-                          <td className="py-2.5 pr-3 font-mono font-semibold">
+                          <td data-label={t("onboarding.projectCode")} className="py-2.5 pr-3 font-mono font-semibold">
                             {p.code}
                           </td>
-                          <td className="py-2.5 pr-3">{p.name}</td>
-                          <td className="py-2.5 pr-3 min-w-[140px]">
+                          <td data-label={t("onboarding.projectName")} className="py-2.5 pr-3">{p.name}</td>
+                          <td data-label={t("dashboard.budgetUtilization")} className="py-2.5 pr-3 min-w-[140px]">
                             <div className="flex justify-between font-mono text-[11px] mb-1">
                               <span>{formatINR(utilized)}</span>
                               <span className="text-slate-500">{pct}%</span>
@@ -897,7 +897,7 @@ function OnboardingContent() {
                               />
                             </div>
                           </td>
-                          <td className="py-2.5">
+                          <td data-label={t("common.status")} className="py-2.5">
                             <StatusBadge status={p.status} />
                           </td>
                         </tr>
@@ -1120,7 +1120,7 @@ function OnboardingContent() {
             <h3 className="text-sm font-bold text-slate-900 mb-3">
               {t("onboarding.cspsList")}
             </h3>
-            <table className="w-full text-left text-xs">
+            <table className="mobile-records w-full text-left text-xs">
               <thead className="text-slate-500 border-b border-slate-200">
                 <tr>
                   <th className="py-2 pr-3">{t("onboarding.cspCode")}</th>
@@ -1148,15 +1148,15 @@ function OnboardingContent() {
                 ) : (
                   filteredProviders.map((c) => (
                     <tr key={c.id}>
-                      <td className="py-2.5 pr-3 font-mono font-semibold">
+                      <td data-label={t("onboarding.cspCode")} className="py-2.5 pr-3 font-mono font-semibold">
                         {c.code}
                       </td>
-                      <td className="py-2.5 pr-3">{c.name}</td>
-                      <td className="py-2.5 pr-3 font-mono">
+                      <td data-label={t("onboarding.cspName")} className="py-2.5 pr-3">{c.name}</td>
+                      <td data-label={t("onboarding.meityNo")} className="py-2.5 pr-3 font-mono">
                         {c.meityEmpanelmentNo}
                       </td>
-                      <td className="py-2.5 pr-3">{c.contactEmail}</td>
-                      <td className="py-2.5">
+                      <td data-label={t("onboarding.contactEmail")} className="py-2.5 pr-3">{c.contactEmail}</td>
+                      <td data-label={t("common.status")} className="py-2.5">
                         <StatusBadge status={c.status} />
                       </td>
                     </tr>
@@ -1232,7 +1232,7 @@ function OnboardingContent() {
             )}
 
             <div className="overflow-x-auto pt-2">
-              <table className="w-full text-left text-xs">
+              <table className="mobile-records w-full text-left text-xs">
                 <thead className="text-slate-500 border-b border-slate-200 whitespace-nowrap">
                   <tr>
                     <th className="py-2 pr-3">{t("onboarding.skuCode")}</th>
@@ -1255,17 +1255,17 @@ function OnboardingContent() {
                   )}
                   {rateCards.map((item) => (
                     <tr key={item.id}>
-                      <td className="py-2.5 pr-3 font-mono font-semibold">
+                      <td data-label={t("onboarding.skuCode")} className="py-2.5 pr-3 font-mono font-semibold">
                         {item.skuCode}
                       </td>
-                      <td className="py-2.5 pr-3">{item.serviceCategory}</td>
-                      <td className="py-2.5 pr-3">{item.serviceName}</td>
-                      <td className="py-2.5 pr-3">{item.unit}</td>
-                      <td className="py-2.5 pr-3 font-mono">
+                      <td data-label={t("onboarding.category")} className="py-2.5 pr-3">{item.serviceCategory}</td>
+                      <td data-label={t("onboarding.serviceName")} className="py-2.5 pr-3">{item.serviceName}</td>
+                      <td data-label={t("onboarding.unit")} className="py-2.5 pr-3">{item.unit}</td>
+                      <td data-label={t("onboarding.unitRate")} className="py-2.5 pr-3 font-mono">
                         {formatINR(item.unitRate)}
                       </td>
-                      <td className="py-2.5 pr-3">{item.gstPercent}%</td>
-                      <td className="py-2.5 pr-3">
+                      <td data-label={t("onboarding.gstPercent")} className="py-2.5 pr-3">{item.gstPercent}%</td>
+                      <td data-label={t("common.status")} className="py-2.5 pr-3">
                         <span
                           className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${
                             item.isApproved
@@ -1279,7 +1279,7 @@ function OnboardingContent() {
                         </span>
                       </td>
                       {isAdmin && (
-                        <td className="py-2.5">
+                        <td data-label={t("common.actions")} className="py-2.5">
                           <button
                             type="button"
                             disabled={busyId === item.id}
@@ -1348,7 +1348,7 @@ function OnboardingContent() {
               <h3 className="text-sm font-bold text-slate-900 mb-3">
                 {group.title}
               </h3>
-              <table className="w-full text-left text-xs">
+              <table className="mobile-records w-full text-left text-xs">
                 <thead className="text-slate-500 border-b border-slate-200 whitespace-nowrap">
                   <tr>
                     <th className="py-2 pr-3">Code</th>
@@ -1367,14 +1367,14 @@ function OnboardingContent() {
                   )}
                   {group.items.map((item) => (
                     <tr key={item.id}>
-                      <td className="py-2.5 pr-3 font-mono font-semibold">
+                      <td data-label="Code" className="py-2.5 pr-3 font-mono font-semibold">
                         {item.code}
                       </td>
-                      <td className="py-2.5 pr-3">{item.name}</td>
-                      <td className="py-2.5 pr-3">
+                      <td data-label="Name" className="py-2.5 pr-3">{item.name}</td>
+                      <td data-label={t("common.status")} className="py-2.5 pr-3">
                         <StatusBadge status={item.status} />
                       </td>
-                      <td className="py-2.5 flex items-center gap-2">
+                      <td data-label={t("common.actions")} className="py-2.5 flex items-center gap-2">
                         <button
                           type="button"
                           disabled={busyId === `${item.id}-APPROVED`}

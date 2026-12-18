@@ -565,7 +565,7 @@ function RequisitionsContent() {
 
                   {lineItems.length > 0 && (
                     <div className="overflow-x-auto">
-                      <table className="w-full text-left text-xs">
+                      <table className="mobile-records w-full text-left text-xs">
                         <thead className="text-slate-500 border-b border-slate-200 whitespace-nowrap">
                           <tr>
                             <th className="py-2 pr-3">
@@ -593,16 +593,16 @@ function RequisitionsContent() {
                             );
                             return (
                               <tr key={item.skuCode}>
-                                <td className="py-2 pr-3 font-mono font-semibold">
+                                <td data-label={t("onboarding.skuCode")} className="py-2 pr-3 font-mono font-semibold">
                                   {item.skuCode}
                                 </td>
-                                <td className="py-2 pr-3">
+                                <td data-label={t("onboarding.serviceName")} className="py-2 pr-3">
                                   {item.serviceName}
                                 </td>
-                                <td className="py-2 pr-3 font-mono">
+                                <td data-label={t("onboarding.unitRate")} className="py-2 pr-3 font-mono">
                                   {formatINR(item.unitRate)}
                                 </td>
-                                <td className="py-2 pr-3">
+                                <td data-label={t("requisitions.quantity")} className="py-2 pr-3">
                                   <input
                                     type="number"
                                     min={1}
@@ -623,10 +623,10 @@ function RequisitionsContent() {
                                     className="w-20 px-2 py-1 rounded border border-slate-200 text-xs"
                                   />
                                 </td>
-                                <td className="py-2 pr-3 font-mono font-semibold">
+                                <td data-label={t("requisitions.monthlyCost")} className="py-2 pr-3 font-mono font-semibold">
                                   {formatINR(rowMonthly)}
                                 </td>
-                                <td className="py-2 text-right">
+                                <td data-label={t("common.actions")} className="py-2 text-right">
                                   <button
                                     type="button"
                                     onClick={() =>
@@ -933,7 +933,7 @@ function RequisitionsContent() {
           {/* Tab 3: Issued Work Orders */}
           {activeTab === "workorders" && (
             <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-xs overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="mobile-records w-full text-left text-xs">
                 <thead className="text-slate-500 border-b border-slate-200 whitespace-nowrap">
                   <tr>
                     <th className="py-2 pr-3">
@@ -961,23 +961,23 @@ function RequisitionsContent() {
                   ) : (
                     filteredWorkOrders.map((wo) => (
                       <tr key={wo.id}>
-                        <td className="py-3 pr-3 font-mono font-bold text-blue-700">
+                        <td data-label={t("requisitions.workOrderNo")} className="py-3 pr-3 font-mono font-bold text-blue-700">
                           {wo.workOrderNo}
                         </td>
-                        <td className="py-3 pr-3 font-mono">
+                        <td data-label={t("requisitions.reqNo")} className="py-3 pr-3 font-mono">
                           {wo.requisition?.requisitionNo || "—"}
                         </td>
-                        <td className="py-3 pr-3">
+                        <td data-label={t("onboarding.cspName")} className="py-3 pr-3">
                           {wo.cloudProvider?.name || "—"}
                         </td>
-                        <td className="py-3 pr-3 font-mono font-semibold">
+                        <td data-label={t("requisitions.contractValue")} className="py-3 pr-3 font-mono font-semibold">
                           {formatINR(wo.totalContractValue)}
                         </td>
-                        <td className="py-3 pr-3">
+                        <td data-label={t("requisitions.validity")} className="py-3 pr-3">
                           {formatDate(wo.validFrom, locale)} →{" "}
                           {formatDate(wo.validTo, locale)}
                         </td>
-                        <td className="py-3">
+                        <td data-label={t("common.actions")} className="py-3">
                           {user.id.startsWith("demo-") ? (
                             "—"
                           ) : (

@@ -800,6 +800,7 @@ details p {
     max-width: none;
   }
   .search input {
+    font-size: 16px;
     padding-left: 15px;
   }
   .feature {
@@ -932,4 +933,97 @@ details p {
 }
 .auth input::placeholder {
   color: #fff9;
+}
+
+
+/* Keep form fields and long identifiers inside their grid tracks. */
+.workspace main .grid > * {
+  min-width: 0;
+}
+@media (max-width: 767px) {
+  .workspace main {
+    overflow-wrap: anywhere;
+    padding-bottom: calc(24px + env(safe-area-inset-bottom));
+    scroll-padding-block: 16px;
+  }
+  .workspace main :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+    font-size: 16px;
+    max-width: 100%;
+    min-width: 0;
+    min-height: 44px;
+  }
+  .workspace main select {
+    width: 100%;
+  }
+  .workspace main :is(button, a.inline-flex),
+  .workspace header > div > button,
+  .mast .pill {
+    min-height: 44px;
+  }
+  .mobile-menu {
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+  }
+  .workspace header > div > button {
+    min-width: 44px;
+    justify-content: center;
+  }
+  .workspace main :is(.p-5, .p-6) {
+    padding: 16px;
+  }
+  .workspace main .text-xs {
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  .workspace main .text-xs.whitespace-nowrap {
+    white-space: normal;
+  }
+
+  /* Keep the original table headers available to assistive technology. */
+  .mobile-records, .mobile-records tbody, .mobile-records tr {
+    display: block;
+  }
+  .mobile-records thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .mobile-records tr {
+    padding-block: 10px;
+  }
+  .mobile-records td {
+    display: block;
+    min-width: 0;
+    white-space: normal;
+    padding: 5px 0;
+  }
+  .mobile-records td[data-label] {
+    display: grid;
+    grid-template-columns: minmax(0, 42%) minmax(0, 1fr);
+    align-items: center;
+    column-gap: 12px;
+    text-align: right;
+    justify-items: end;
+  }
+  .mobile-records td[data-label]::before {
+    content: attr(data-label);
+    justify-self: start;
+    text-align: left;
+    font-family: var(--font-sans);
+    font-weight: 500;
+    color: #526175;
+  }
+  .mobile-records td[data-label] > * {
+    grid-column: 2;
+    max-width: 100%;
+    white-space: normal;
+  }
+  .mobile-records td[data-label] > div {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
 }

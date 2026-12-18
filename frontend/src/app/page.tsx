@@ -203,10 +203,7 @@ export default function LandingPage() {
                 <input
                   type="search"
                   aria-label={c("Search services", "सेवा शोधा")}
-                  placeholder={c(
-                    "What do you need to do today?",
-                    "आज तुम्हाला कोणती सेवा हवी आहे?",
-                  )}
+                  placeholder={c("Search services", "सेवा शोधा")}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                 />

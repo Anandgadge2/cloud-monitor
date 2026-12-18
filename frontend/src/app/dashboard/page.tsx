@@ -98,7 +98,7 @@ export default function DashboardOverviewPage() {
       {/* Header Banner (#190e09 -> #492718) */}
       <div className="rounded-2xl bg-gradient-to-r from-[#190e09] via-[#492718] to-[#492718] text-white p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-md">
         <div>
-          <p className="text-xs uppercase tracking-wider text-[#b94700] font-bold">
+          <p className="text-xs uppercase tracking-wider text-[#ffb37b] font-bold">
             {t(`roles.${user.role}`)}
           </p>
           <h1 className="text-xl sm:text-2xl font-bold text-white mt-1">
@@ -177,7 +177,7 @@ export default function DashboardOverviewPage() {
       {/* Project Budget Utilization & Recent Requisitions */}
       <div className="grid lg:grid-cols-12 gap-6">
         <div className="lg:col-span-6 rounded-2xl bg-white border border-slate-200 p-5 shadow-xs">
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex flex-wrap gap-2 items-center justify-between mb-4">
             <h2 className="text-sm font-bold text-slate-900">
               {t("dashboard.budgetUtilization")}
             </h2>
@@ -206,8 +206,8 @@ export default function DashboardOverviewPage() {
                     : 0;
                 return (
                   <div key={p.id} className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs gap-2">
-                      <span className="font-semibold text-slate-800 truncate">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between text-xs gap-2">
+                      <span className="font-semibold text-slate-800 sm:truncate">
                         {p.code} · {p.name}
                       </span>
                       <span className="text-slate-500 font-mono shrink-0">
@@ -228,7 +228,7 @@ export default function DashboardOverviewPage() {
         </div>
 
         <div className="lg:col-span-6 rounded-2xl bg-white border border-slate-200 p-5 shadow-xs">
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex flex-wrap gap-2 items-center justify-between mb-4">
             <h2 className="text-sm font-bold text-slate-900">
               {t("dashboard.recentActivity")}
             </h2>
@@ -252,10 +252,10 @@ export default function DashboardOverviewPage() {
                 <Link
                   key={r.id}
                   href={`/dashboard/requisitions?status=${r.status}`}
-                  className="py-3 flex items-center justify-between gap-3 text-xs hover:bg-slate-50 rounded-lg px-2 -mx-2 transition-colors"
+                  className="py-3 flex flex-col items-start sm:flex-row sm:items-center justify-between gap-2 text-xs hover:bg-slate-50 rounded-lg px-2 -mx-2 transition-colors"
                 >
                   <div className="min-w-0">
-                    <div className="font-semibold text-slate-900 truncate">
+                    <div className="font-semibold text-slate-900 sm:truncate">
                       {r.requisitionNo} — {r.title}
                     </div>
                     <div className="text-slate-500 mt-0.5">

@@ -435,7 +435,7 @@ export default function AnalyticsPage() {
           <h2 className="text-sm font-bold text-[#190e09] mb-4">
             {t("analytics.slaTableTitle")}
           </h2>
-          <table className="w-full text-left text-xs">
+          <table className="mobile-records w-full text-left text-xs">
             <thead className="text-slate-500 border-b border-[#E2E8F0] whitespace-nowrap">
               <tr>
                 <th className="py-2 pr-3">{t("onboarding.cspName")}</th>
@@ -447,15 +447,15 @@ export default function AnalyticsPage() {
             <tbody className="divide-y divide-slate-100">
               {filteredSla.map((row) => (
                 <tr key={row.csp}>
-                  <td className="py-3 pr-3 font-bold text-[#190e09]">{row.csp}</td>
-                  <td className="py-3 pr-3">
+                  <td data-label={t("onboarding.cspName")} className="py-3 pr-3 font-bold text-[#190e09]">{row.csp}</td>
+                  <td data-label={t("analytics.slaCompliance")} className="py-3 pr-3">
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold">
                       <CheckCircle2 className="w-3 h-3" />
                       {row.sla}
                     </span>
                   </td>
-                  <td className="py-3 pr-3 font-mono">{row.turnaroundDays}</td>
-                  <td className="py-3 font-mono font-semibold text-amber-700">
+                  <td data-label={t("analytics.avgTurnaround")} className="py-3 pr-3 font-mono">{row.turnaroundDays}</td>
+                  <td data-label={t("analytics.tdsDeducted")} className="py-3 font-mono font-semibold text-amber-700">
                     ₹{row.tdsCr} Cr
                   </td>
                 </tr>

@@ -133,7 +133,7 @@ export default function ProfilePage() {
           onSubmit={handleSave}
           className="lg:col-span-7 rounded-2xl bg-white border border-[#E2E8F0] p-6 shadow-xs space-y-5"
         >
-          <div className="flex items-center justify-between gap-3 pb-4 border-b border-[#E2E8F0]">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#E2E8F0]">
             <div className="flex items-center gap-3">
               <div className="w-11 h-11 rounded-xl bg-[#190e09] text-white flex items-center justify-center">
                 <UserCircle className="w-6 h-6" />

@@ -279,7 +279,7 @@ export default function AuditPage() {
 
           {/* Pending Invoices Table */}
           <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-xs overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="mobile-records w-full text-left text-xs">
               <thead className="text-slate-500 border-b border-slate-200 whitespace-nowrap">
                 <tr>
                   <th className="py-2 pr-3">{t("payments.invoiceNo")}</th>
@@ -307,25 +307,25 @@ export default function AuditPage() {
                 ) : (
                   filteredPending.map((inv) => (
                     <tr key={inv.id}>
-                      <td className="py-3 pr-3 font-mono font-bold">
+                      <td data-label={t("payments.invoiceNo")} className="py-3 pr-3 font-mono font-bold">
                         {inv.invoiceNo}
                       </td>
-                      <td className="py-3 pr-3 font-mono">
+                      <td data-label={t("requisitions.workOrderNo")} className="py-3 pr-3 font-mono">
                         {inv.workOrder?.workOrderNo || "—"}
                       </td>
-                      <td className="py-3 pr-3">
+                      <td data-label={t("onboarding.cspName")} className="py-3 pr-3">
                         {inv.cloudProvider?.name || "—"}
                       </td>
-                      <td className="py-3 pr-3 font-mono">
+                      <td data-label={t("payments.grossAmount")} className="py-3 pr-3 font-mono">
                         {formatINR(inv.grossAmount)}
                       </td>
-                      <td className="py-3 pr-3 font-mono font-semibold">
+                      <td data-label={t("payments.netPayable")} className="py-3 pr-3 font-mono font-semibold">
                         {formatINR(inv.netPayableToCsp)}
                       </td>
-                      <td className="py-3 pr-3 font-mono">
+                      <td data-label={t("dashboard.avgAgingDays")} className="py-3 pr-3 font-mono">
                         {daysSince(inv.createdAt)} {t("common.days")}
                       </td>
-                      <td className="py-3">
+                      <td data-label={t("common.status")} className="py-3">
                         <StatusBadge status={inv.status} />
                       </td>
                     </tr>
@@ -355,7 +355,7 @@ export default function AuditPage() {
           </div>
 
           <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-xs overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="mobile-records w-full text-left text-xs">
               <thead className="text-slate-500 border-b border-slate-200 whitespace-nowrap">
                 <tr>
                   <th className="py-2 pr-3">{t("audit.timestamp")}</th>
@@ -380,22 +380,22 @@ export default function AuditPage() {
                 ) : (
                   filteredLogs.map((log) => (
                     <tr key={log.id}>
-                      <td className="py-2.5 pr-3 whitespace-nowrap text-slate-500">
+                      <td data-label={t("audit.timestamp")} className="py-2.5 pr-3 whitespace-nowrap text-slate-500">
                         {formatDateTime(log.createdAt, locale)}
                       </td>
-                      <td className="py-2.5 pr-3 font-medium">
+                      <td data-label={t("audit.actor")} className="py-2.5 pr-3 font-medium">
                         {log.actorEmail || "—"}
                       </td>
-                      <td className="py-2.5 pr-3 font-mono text-[11px]">
+                      <td data-label={t("audit.role")} className="py-2.5 pr-3 font-mono text-[11px]">
                         {log.actorRole || "—"}
                       </td>
-                      <td className="py-2.5 pr-3 font-mono font-semibold text-blue-700">
+                      <td data-label={t("audit.action")} className="py-2.5 pr-3 font-mono font-semibold text-blue-700">
                         {log.action}
                       </td>
-                      <td className="py-2.5 pr-3 font-mono">
+                      <td data-label={t("audit.entity")} className="py-2.5 pr-3 font-mono">
                         {log.entityType} ({log.entityId.slice(0, 8)}…)
                       </td>
-                      <td className="py-2.5 font-mono text-slate-500">
+                      <td data-label={t("audit.ipAddress")} className="py-2.5 font-mono text-slate-500">
                         {log.ipAddress || "—"}
                       </td>
                     </tr>
