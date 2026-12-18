@@ -14,18 +14,15 @@ const demoPassword =
     ? process.env.NEXT_PUBLIC_DEMO_PASSWORD
     : undefined;
 
-const demoAccounts: Partial<Record<Role, string>> =
-  process.env.NODE_ENV === "development"
-    ? {
-        DEPT_NODAL_OFFICER: "nodal@mahait.gov.in",
-        DEPT_APPROVING_AUTH: "approving@mahait.gov.in",
-        CSP_PROVIDER: "csp@cloudpartner.in",
-        MAHAIT_REVIEWER: "reviewer@mahait.gov.in",
-        MAHAIT_FINANCE: "finance@mahait.gov.in",
-        MAHAIT_ADMIN: "admin@mahait.gov.in",
-        AUDITOR: "auditor@mahait.gov.in",
-      }
-    : {};
+const demoAccounts: Record<Role, string> = {
+  DEPT_NODAL_OFFICER: "nodal@mahait.gov.in",
+  DEPT_APPROVING_AUTH: "approving@mahait.gov.in",
+  CSP_PROVIDER: "csp@cloudpartner.in",
+  MAHAIT_REVIEWER: "reviewer@mahait.gov.in",
+  MAHAIT_FINANCE: "finance@mahait.gov.in",
+  MAHAIT_ADMIN: "admin@mahait.gov.in",
+  AUDITOR: "auditor@mahait.gov.in",
+};
 
 function destination() {
   const next = new URLSearchParams(window.location.search).get("next");
@@ -115,44 +112,41 @@ export default function LoginPage() {
               {error}
             </div>
           )}
-          {process.env.NODE_ENV === "development" && demoPassword && (
-            <>
-              <label htmlFor="demo-role">{c("Demo role", "डेमो भूमिका")}</label>
-              <div className="relative">
-                <select
-                  id="demo-role"
-                  autoComplete="off"
-                  disabled={loading}
-                  value={demoEmail}
-                  onChange={(event) => {
-                    const account = event.target.value;
-                    setDemoEmail(account);
-                    setEmail(account);
-                    setPassword(account ? demoPassword : "");
-                    setShowPassword(false);
-                    setError(null);
-                  }}
-                >
-                  <option value="">
-                    {c(
-                      "Select a role to autofill",
-                      "तपशील भरण्यासाठी भूमिका निवडा",
-                    )}
-                  </option>
-                  {Object.entries(demoAccounts).map(([role, account]) => (
-                    <option key={role} value={account}>
-                      {t(`roles.${role}`)}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown
-                  aria-hidden="true"
-                  className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2"
-                  size={18}
-                />
-              </div>
-            </>
-          )}
+
+          <label htmlFor="demo-role">{c("Demo role", "डेमो भूमिका")}</label>
+          <div className="relative">
+            <select
+              id="demo-role"
+              autoComplete="off"
+              disabled={loading}
+              value={demoEmail}
+              onChange={(event) => {
+                const account = event.target.value;
+                setDemoEmail(account);
+                setEmail(account);
+                setPassword(account && demoPassword ? demoPassword : "");
+                setShowPassword(false);
+                setError(null);
+              }}
+            >
+              <option value="">
+                {c(
+                  "Select a role to fill the email",
+                  "ईमेल भरण्यासाठी भूमिका निवडा",
+                )}
+              </option>
+              {Object.entries(demoAccounts).map(([role, account]) => (
+                <option key={role} value={account}>
+                  {t(`roles.${role}`)}
+                </option>
+              ))}
+            </select>
+            <ChevronDown
+              aria-hidden="true"
+              className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2"
+              size={18}
+            />
+          </div>
           <label htmlFor="email">{t("login.emailLabel")}</label>
           <input
             type="email"
@@ -175,10 +169,7 @@ export default function LoginPage() {
               required
               autoComplete="current-password"
               value={password}
-              onChange={(e) => {
-                setDemoEmail("");
-                setPassword(e.target.value);
-              }}
+              onChange={(e) => setPassword(e.target.value)}
               placeholder={t("login.passwordPlaceholder")}
             />
             <button
