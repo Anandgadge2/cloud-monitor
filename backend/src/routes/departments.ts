@@ -54,6 +54,7 @@ router.get(
             code: true,
             name: true,
             status: true,
+            updatedAt: true,
             allocatedBudget: true,
           },
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -87,13 +88,18 @@ router.get(
 router.post(
   '/',
   requireAuth,
-  requireRole([Role.DEPT_NODAL_OFFICER, Role.MAHAIT_ADMIN]),
+  requireRole([Role.MAHAIT_ADMIN]),
   async (req, res) => {
     try {
       const user = req.user!;
       const parsed = createDepartmentSchema.safeParse(req.body);
       if (!parsed.success) {
-        apiError(res, 'Invalid department payload', 400, formatZodError(parsed.error));
+        apiError(
+          res,
+          'Invalid department payload',
+          400,
+          formatZodError(parsed.error)
+        );
         return;
       }
 
@@ -176,11 +182,30 @@ router.patch(
         return;
       }
 
+      if (existing.updatedAt.toISOString() !== parsed.data.reviewedAt) {
+        apiError(res, 'Record changed. Refresh and review again.', 409);
+        return;
+      }
+      if (parsed.data.status === 'APPROVED') {
+        const latest = await prisma.auditLog.findFirst({
+          where: {
+            entityType: 'Department',
+            entityId: id,
+            action: { in: ['DEPARTMENT_CREATED'] },
+          },
+          orderBy: { createdAt: 'desc' },
+          select: { actorId: true },
+        });
+        if (latest?.actorId === user.sub) {
+          apiError(res, 'Another officer must approve your submission.', 403);
+          return;
+        }
+      }
       const meta = getRequestMetadata(req);
 
       const updated = await prisma.$transaction(async (tx) => {
         const dept = await tx.department.update({
-          where: { id },
+          where: { id, updatedAt: existing.updatedAt },
           data: { status: parsed.data.status },
         });
 
@@ -203,7 +228,11 @@ router.patch(
       });
 
       apiSuccess(res, { department: updated });
-    } catch {
+    } catch (err) {
+      if ((err as { code?: string }).code === 'P2025') {
+        apiError(res, 'Record changed. Refresh and review again.', 409);
+        return;
+      }
       apiError(res, 'Failed to verify department', 500);
     }
   }

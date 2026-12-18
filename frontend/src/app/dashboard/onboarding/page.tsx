@@ -132,8 +132,9 @@ function OnboardingContent() {
     else if (tabParam === "ratecards") setActiveTab("ratecards");
     else if (tabParam === "verification" && isAdmin)
       setActiveTab("verification");
-    else if (tabParam === "departments") setActiveTab("departments");
-  }, [searchParams, isAdmin]);
+    else if (tabParam === "departments" && user.role !== "CSP_PROVIDER")
+      setActiveTab("departments");
+  }, [searchParams, isAdmin, user.role]);
 
   const verifying = activeTab === "verification";
   const showDepts = activeTab === "departments";
@@ -415,11 +416,17 @@ function OnboardingContent() {
         {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ isApproved: !item.isApproved }),
+          body: JSON.stringify({
+            reviewedAt: item.updatedAt,
+            isApproved: !item.isApproved,
+          }),
         },
       );
       if (!res.ok)
-        setFeedback({ type: "error", text: "Unable to update rate card" });
+        setFeedback({
+          type: "error",
+          text: (await res.json()).error || "Unable to update rate card",
+        });
     } finally {
       setBusyId(null);
     }
@@ -429,6 +436,7 @@ function OnboardingContent() {
     type: "departments" | "projects" | "providers",
     id: string,
     status: OnboardingStatus,
+    reviewedAt?: string,
   ) => {
     setBusyId(`${id}-${status}`);
     setFeedback(null);
@@ -436,7 +444,7 @@ function OnboardingContent() {
       const res = await apiFetch(`/api/${type}/${id}/verify`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status }),
+        body: JSON.stringify({ status, reviewedAt }),
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
@@ -508,24 +516,28 @@ function OnboardingContent() {
                 },
               ]
             : []),
-        ].map((tab) => {
-          const Icon = tab.icon;
-          return (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => setActiveTab(tab.key)}
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                activeTab === tab.key
-                  ? "bg-[#190e09] text-white shadow-sm"
-                  : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-100"
-              }`}
-            >
-              <Icon className="w-4 h-4" />
-              {tab.label}
-            </button>
-          );
-        })}
+        ]
+          .filter(
+            (tab) => tab.key !== "departments" || user.role !== "CSP_PROVIDER",
+          )
+          .map((tab) => {
+            const Icon = tab.icon;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setActiveTab(tab.key)}
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                  activeTab === tab.key
+                    ? "bg-[#190e09] text-white shadow-sm"
+                    : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-100"
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+                {tab.label}
+              </button>
+            );
+          })}
       </div>
 
       {/* Search & Status Filter Bar */}
@@ -564,128 +576,129 @@ function OnboardingContent() {
         <div className="space-y-6">
           {isNodalOrAdmin && (
             <div className="grid lg:grid-cols-2 gap-6">
-              {/* Department Form */}
-              <form
-                onSubmit={handleCreateDept}
-                className="rounded-2xl bg-white border border-slate-200 p-5 space-y-4 shadow-xs"
-              >
-                <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                  <Building2 className="w-4 h-4 text-blue-700" />
-                  {t("onboarding.deptFormTitle")}
-                </h2>
-                <div className="grid sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">
-                      {t("onboarding.deptCode")}
-                    </label>
-                    <input
-                      required
-                      placeholder={t("onboarding.deptCode")}
-                      value={deptForm.code}
-                      onChange={(e) =>
-                        setDeptForm({ ...deptForm, code: e.target.value })
-                      }
-                      className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">
-                      {t("onboarding.deptName")}
-                    </label>
-                    <input
-                      required
-                      placeholder={t("onboarding.deptName")}
-                      value={deptForm.name}
-                      onChange={(e) =>
-                        setDeptForm({ ...deptForm, name: e.target.value })
-                      }
-                      className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">
-                      {t("onboarding.deptNameMr")}
-                    </label>
-                    <input
-                      placeholder={t("onboarding.deptNameMr")}
-                      value={deptForm.nameMr}
-                      onChange={(e) =>
-                        setDeptForm({ ...deptForm, nameMr: e.target.value })
-                      }
-                      className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">
-                      {t("onboarding.allocatedBudget")}
-                    </label>
-                    <input
-                      placeholder={t("onboarding.allocatedBudget")}
-                      value={deptForm.allocatedBudget}
-                      onChange={(e) =>
-                        setDeptForm({
-                          ...deptForm,
-                          allocatedBudget: e.target.value,
-                        })
-                      }
-                      className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">
-                      {t("onboarding.gstin")}
-                    </label>
-                    <input
-                      placeholder={t("onboarding.gstin")}
-                      value={deptForm.gstin}
-                      onChange={(e) =>
-                        setDeptForm({ ...deptForm, gstin: e.target.value })
-                      }
-                      className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">
-                      {t("onboarding.tan")}
-                    </label>
-                    <input
-                      placeholder={t("onboarding.tan")}
-                      value={deptForm.tan}
-                      onChange={(e) =>
-                        setDeptForm({ ...deptForm, tan: e.target.value })
-                      }
-                      className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">
-                      {t("onboarding.nodalEmail")}
-                    </label>
-                    <input
-                      type="email"
-                      placeholder={t("onboarding.nodalEmail")}
-                      value={deptForm.nodalOfficerEmail}
-                      onChange={(e) =>
-                        setDeptForm({
-                          ...deptForm,
-                          nodalOfficerEmail: e.target.value,
-                        })
-                      }
-                      className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
-                    />
-                  </div>
-                </div>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[#b94700] hover:bg-[#8f3800] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+              {user.role === "MAHAIT_ADMIN" && (
+                <form
+                  onSubmit={handleCreateDept}
+                  className="rounded-2xl bg-white border border-slate-200 p-5 space-y-4 shadow-xs"
                 >
-                  {submitting && (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  )}
-                  {t("common.submit")}
-                </button>
-              </form>
+                  <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                    <Building2 className="w-4 h-4 text-blue-700" />
+                    {t("onboarding.deptFormTitle")}
+                  </h2>
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 mb-1">
+                        {t("onboarding.deptCode")}
+                      </label>
+                      <input
+                        required
+                        placeholder={t("onboarding.deptCode")}
+                        value={deptForm.code}
+                        onChange={(e) =>
+                          setDeptForm({ ...deptForm, code: e.target.value })
+                        }
+                        className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 mb-1">
+                        {t("onboarding.deptName")}
+                      </label>
+                      <input
+                        required
+                        placeholder={t("onboarding.deptName")}
+                        value={deptForm.name}
+                        onChange={(e) =>
+                          setDeptForm({ ...deptForm, name: e.target.value })
+                        }
+                        className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 mb-1">
+                        {t("onboarding.deptNameMr")}
+                      </label>
+                      <input
+                        placeholder={t("onboarding.deptNameMr")}
+                        value={deptForm.nameMr}
+                        onChange={(e) =>
+                          setDeptForm({ ...deptForm, nameMr: e.target.value })
+                        }
+                        className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 mb-1">
+                        {t("onboarding.allocatedBudget")}
+                      </label>
+                      <input
+                        placeholder={t("onboarding.allocatedBudget")}
+                        value={deptForm.allocatedBudget}
+                        onChange={(e) =>
+                          setDeptForm({
+                            ...deptForm,
+                            allocatedBudget: e.target.value,
+                          })
+                        }
+                        className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 mb-1">
+                        {t("onboarding.gstin")}
+                      </label>
+                      <input
+                        placeholder={t("onboarding.gstin")}
+                        value={deptForm.gstin}
+                        onChange={(e) =>
+                          setDeptForm({ ...deptForm, gstin: e.target.value })
+                        }
+                        className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 mb-1">
+                        {t("onboarding.tan")}
+                      </label>
+                      <input
+                        placeholder={t("onboarding.tan")}
+                        value={deptForm.tan}
+                        onChange={(e) =>
+                          setDeptForm({ ...deptForm, tan: e.target.value })
+                        }
+                        className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-semibold text-slate-600 mb-1">
+                        {t("onboarding.nodalEmail")}
+                      </label>
+                      <input
+                        type="email"
+                        placeholder={t("onboarding.nodalEmail")}
+                        value={deptForm.nodalOfficerEmail}
+                        onChange={(e) =>
+                          setDeptForm({
+                            ...deptForm,
+                            nodalOfficerEmail: e.target.value,
+                          })
+                        }
+                        className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                      />
+                    </div>
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[#b94700] hover:bg-[#8f3800] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    {submitting && (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    )}
+                    {t("common.submit")}
+                  </button>
+                </form>
+              )}
 
               {/* Project Form */}
               <form
@@ -709,11 +722,13 @@ function OnboardingContent() {
                     className="px-3 py-2 rounded-lg border border-slate-200 text-sm sm:col-span-2"
                   >
                     <option value="">{t("onboarding.selectDept")}</option>
-                    {departmentOptions.items.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.code} — {d.name}
-                      </option>
-                    ))}
+                    {departmentOptions.items
+                      .filter((d) => d.status === "APPROVED")
+                      .map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.code} — {d.name}
+                        </option>
+                      ))}
                   </select>
                   <input
                     required
@@ -1620,7 +1635,12 @@ function OnboardingContent() {
                           type="button"
                           disabled={busyId === `${item.id}-APPROVED`}
                           onClick={() =>
-                            handleVerifyEntity(group.type, item.id, "APPROVED")
+                            handleVerifyEntity(
+                              group.type,
+                              item.id,
+                              "APPROVED",
+                              item.details.updatedAt,
+                            )
                           }
                           className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 disabled:opacity-60 text-white font-semibold cursor-pointer"
                         >
@@ -1635,7 +1655,12 @@ function OnboardingContent() {
                           type="button"
                           disabled={busyId === `${item.id}-REJECTED`}
                           onClick={() =>
-                            handleVerifyEntity(group.type, item.id, "REJECTED")
+                            handleVerifyEntity(
+                              group.type,
+                              item.id,
+                              "REJECTED",
+                              item.details.updatedAt,
+                            )
                           }
                           className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-600 disabled:opacity-60 text-white font-semibold cursor-pointer"
                         >

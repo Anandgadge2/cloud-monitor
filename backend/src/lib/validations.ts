@@ -33,6 +33,7 @@ export const createDepartmentSchema = z.object({
 });
 
 export const verifyOnboardingSchema = z.object({
+  reviewedAt: z.string().datetime(),
   status: z.enum([
     OnboardingStatus.UNDER_REVIEW,
     OnboardingStatus.APPROVED,
@@ -116,6 +117,7 @@ export const bulkRateCardSchema = z.object({
 });
 
 export const verifyRateCardItemSchema = z.object({
+  reviewedAt: z.string().datetime(),
   isApproved: z.boolean(),
 });
 

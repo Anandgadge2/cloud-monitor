@@ -1,3 +1,4 @@
+import { createHash, randomUUID } from 'node:crypto';
 import { prisma } from './prisma';
 import jwt, { JwtPayload } from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
@@ -14,6 +15,7 @@ function getJwtSecret(): string {
 }
 
 export interface SessionPayload {
+  sessionId?: string;
   version?: number;
   sub: string;
   email: string;
@@ -49,6 +51,7 @@ export async function signSessionToken(
     getJwtSecret(),
     {
       algorithm: 'HS256',
+      jwtid: randomUUID(),
       subject: payload.sub,
       expiresIn: SESSION_MAX_AGE_SECONDS,
     }
@@ -79,6 +82,7 @@ export async function verifySessionToken(
     }
 
     return {
+      sessionId: createHash('sha256').update(token).digest('hex'),
       version: Number(payload.version ?? 0),
       sub: payload.sub,
       email: payload.email,
@@ -106,7 +110,16 @@ export async function getSessionUser(
   const session = await verifySessionToken(token);
   if (!session) return null;
   const live = await prisma.user.findUnique({
-    where: { id: session.sub },
+    where: {
+      id: session.sub,
+      auditLogs: {
+        none: {
+          entityType: 'Session',
+          entityId: session.sessionId,
+          action: 'LOGOUT',
+        },
+      },
+    },
     select: {
       isActive: true,
       sessionVersion: true,

@@ -72,6 +72,11 @@ test(
       method = body ? 'POST' : 'GET',
       fail = false
     ) {
+      const id = path.match(/^invoices\/([^/]+)\//)?.[1];
+      if (id && body) {
+        const row = await prisma.invoice.findUniqueOrThrow({ where: { id } });
+        body = { reviewedAt: row.updatedAt.toISOString(), ...body };
+      }
       const response = await fetch(url + path, {
         method,
         headers: {
@@ -114,6 +119,67 @@ test(
       });
       await call(role, 'auth/login', { email, password });
     }
+    const { termEnd } = await import('../src/lib/workflow');
+    assert.equal(
+      termEnd(new Date('2028-01-31'), 1).toISOString().slice(0, 10),
+      '2028-02-29'
+    );
+    assert.equal(
+      termEnd(new Date('2027-12-31'), 2).toISOString().slice(0, 10),
+      '2028-02-29'
+    );
+    const blocked = await fetch(url + 'health', {
+      headers: { origin: 'https://cloud-monitor-untrusted.vercel.app' },
+    });
+    assert.equal(blocked.status, 403);
+    await call(
+      n,
+      'departments',
+      { name: 'Unrelated', code: uid + 'x' },
+      'POST',
+      true
+    );
+    const pending = (
+      await call(m, 'projects', {
+        code: uid + 'p',
+        name: 'New project',
+        departmentId: dept.id,
+        validUntil: '2099-12-31',
+        budgetHead: 'Health',
+        ddoCode: 'Pilot',
+        sanctionedBudget: '1000',
+      })
+    ).project;
+    assert.equal(pending.status, 'PENDING');
+    const approve = { reviewedAt: pending.updatedAt, status: 'APPROVED' };
+    await call(m, 'projects/' + pending.id + '/verify', approve, 'PATCH', true);
+    await call(r, 'projects/' + pending.id + '/verify', approve, 'PATCH');
+    const rates = 'providers/' + csp.id + '/rate-cards';
+    const before = (await call(r, rates)).rateCards[0];
+    const sku = {
+      skuCode: 'VM',
+      serviceName: 'Server',
+      unitRate: '1000',
+      unit: 'month',
+      serviceCategory: 'Compute',
+    };
+    await call(c, rates, { items: [sku] });
+    const verifyPrice = rates + '/' + before.id + '/verify';
+    await call(
+      r,
+      verifyPrice,
+      { isApproved: true, reviewedAt: before.updatedAt },
+      'PATCH',
+      true
+    );
+    const current = (await call(r, rates)).rateCards[0];
+    assert.equal(current.isApproved, false);
+    await call(
+      r,
+      verifyPrice,
+      { isApproved: true, reviewedAt: current.updatedAt },
+      'PATCH'
+    );
     const req = {
       projectId: project.id,
       cloudProviderId: csp.id,
@@ -137,6 +203,13 @@ test(
     await call(a, path + '/sanction', {}, 'PATCH', true);
     await call(r, path + '/mahait-review', review, 'PATCH');
     await call(f, path + '/sanction', {}, 'PATCH', true);
+    await call(
+      a,
+      path + '/sanction',
+      { validTo: '2099-01-01T00:00:00.000Z' },
+      'PATCH',
+      true
+    );
     const wo = (await call(a, path + '/sanction', {}, 'PATCH')).workOrder;
     await call(a, path + '/sanction', {}, 'PATCH', true);
     const day = new Date().toISOString().slice(0, 10);
@@ -209,6 +282,13 @@ test(
     }
     assert.equal((await call('outsider', 'analytics')).rows.length, 0);
     assert.equal((await call('outsider', 'usage')).usage.length, 0);
+    await call(
+      n,
+      invoice + '/verify',
+      { action: 'CONFIRM_RECEIPT', reviewedAt: '2020-01-01T00:00:00.000Z' },
+      'PATCH',
+      true
+    );
     const verify = invoice + '/verify';
     await call(
       a,
@@ -235,6 +315,34 @@ test(
     assert(
       (await call(a, verify, { action: 'APPROVE_DELIVERY' }, 'PATCH')).invoice
         .adviceNo
+    );
+    const original = await prisma.invoice.findUniqueOrThrow({
+      where: { id: invoice.split('/')[1] },
+    });
+    const { id: originalId, ...copy } = original;
+    await prisma.invoice.create({
+      data: {
+        ...copy,
+        invoiceNo: 'fixture' + uid,
+        usageId: null,
+        adviceNo: 'fixture' + uid,
+        status: 'DEPT_PAID_TO_MAHAIT',
+        deptPaymentRef: 'prior' + uid,
+        billingPeriodStart: new Date('2020-01-01'),
+        billingPeriodEnd: new Date('2020-01-31'),
+      },
+    });
+    await call(
+      a,
+      invoice + '/leg1-remittance',
+      { deptPaymentRef: ('prior' + uid).toUpperCase() },
+      'PATCH',
+      true
+    );
+    assert.equal(
+      (await prisma.invoice.findUniqueOrThrow({ where: { id: originalId } }))
+        .status,
+      'APPROVED_FOR_PAYMENT'
     );
     await call(
       a,
@@ -342,5 +450,51 @@ test(
     await call(m, 'users/' + user.id, { ...user, isActive: false }, 'PATCH');
     await call('outsider', 'users', undefined, 'GET', true);
     await call('guest', 'auth/me', undefined, 'GET', true);
+    const otherVendor = await prisma.cloudProvider.create({
+      data: {
+        code: 'other' + uid,
+        name: 'Second provider',
+        meityEmpanelmentNo: 'other' + uid,
+        contactEmail: 'sample@example.org',
+      },
+    });
+    const account = await prisma.user.findUniqueOrThrow({
+      where: { email: (c + uid + '@example.org').toLowerCase() },
+    });
+    await call(
+      m,
+      'users/' + account.id,
+      {
+        email: account.email,
+        name: account.name,
+        role: c,
+        cloudProviderId: otherVendor.id,
+        departmentId: null,
+        isActive: true,
+      },
+      'PATCH'
+    );
+    await call(c, 'auth/login', { email: account.email, password });
+    assert.equal(
+      (await fetch(fileLink, { headers: { cookie: cookies[c] } })).status,
+      404
+    );
+    const { ownsFiles } = await import('../src/lib/workflow');
+    assert.equal(
+      await ownsFiles(
+        {
+          sub: account.id,
+          name: account.name,
+          email: account.email,
+          role: Role.CSP_PROVIDER,
+          cloudProviderId: otherVendor.id,
+          departmentId: null,
+        },
+        [inv.invoiceDocUrl]
+      ),
+      false
+    );
+    await call(viewer, 'auth/logout', {}, 'POST');
+    await call(viewer, 'auth/me', undefined, 'GET', true);
   }
 );

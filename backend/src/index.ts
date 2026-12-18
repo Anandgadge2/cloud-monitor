@@ -35,7 +35,7 @@ const envOrigins = (process.env.FRONTEND_URL || '')
   .filter(Boolean);
 
 const allowedOrigins = new Set<string>([
-  'http://localhost:3000',
+  ...(process.env.NODE_ENV === 'production' ? [] : ['http://localhost:3000']),
   'https://cloud-monitor-frontend.vercel.app',
   ...envOrigins,
 ]);
@@ -48,10 +48,7 @@ const corsOptions: CorsOptions = {
     }
 
     const normalized = normalizeOrigin(requestOrigin);
-    if (
-      allowedOrigins.has(normalized) ||
-      /^https:\/\/cloud-monitor(?:-[a-z0-9-]+)?\.vercel\.app$/i.test(normalized)
-    ) {
+    if (allowedOrigins.has(normalized)) {
       callback(null, true);
       return;
     }
@@ -65,6 +62,14 @@ const corsOptions: CorsOptions = {
 };
 
 app.set('trust proxy', 1);
+app.use((req, res, next) => {
+  const origin = req.get('origin');
+  if (origin && !allowedOrigins.has(normalizeOrigin(origin))) {
+    apiError(res, 'Origin not permitted', 403);
+    return;
+  }
+  next();
+});
 app.use(cors(corsOptions));
 app.options('*', cors(corsOptions));
 app.use(

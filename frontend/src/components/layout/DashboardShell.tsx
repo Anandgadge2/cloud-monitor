@@ -138,6 +138,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [logoutFailed, setLogoutFailed] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   useEffect(() => {
@@ -213,7 +214,14 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
   const handleLogout = async () => {
     setLoggingOut(true);
-    await apiFetch("/api/auth/logout", { method: "POST" }).catch(() => null);
+    const result = await apiFetch("/api/auth/logout", { method: "POST" }).catch(
+      () => null,
+    );
+    if (!result?.ok) {
+      setLogoutFailed(true);
+      setLoggingOut(false);
+      return;
+    }
     router.replace("/login");
   };
 
@@ -305,6 +313,11 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               </motion.button>
             </div>
           </header>
+          {logoutFailed && (
+            <p role="alert" className="p-3 text-center bg-red-50 text-red-900">
+              Sign-out failed. Please retry. / साइन आउट अयशस्वी. पुन्हा प्रयत्न करा.
+            </p>
+          )}
 
           {user.id.startsWith("demo-") && (
             <div className="bg-orange-100 text-orange-950 py-1 px-4 text-center text-sm">

@@ -209,6 +209,7 @@ function PaymentsContent() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action,
+          reviewedAt: filteredInvoices.find((x) => x.id === id)?.updatedAt,
           disputeReason: notes[id],
           invoiceDocUrl: notes[id],
         }),
@@ -272,6 +273,7 @@ function PaymentsContent() {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          reviewedAt: inv.updatedAt,
           deptPaymentRef: ref,
           deptPaidAmount: inv.grossAmount,
         }),
@@ -311,6 +313,7 @@ function PaymentsContent() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "DISBURSE",
+          reviewedAt: inv.updatedAt,
           mahaitDisbursementRef: ref,
           mahaitDisbursedAmount: inv.netPayableToCsp,
         }),

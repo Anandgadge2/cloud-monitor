@@ -69,6 +69,7 @@ router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
           code: true,
           name: true,
           status: true,
+          updatedAt: true,
           platform: true,
           agreementExpiry: true,
           ...((user.role === Role.MAHAIT_REVIEWER ||
@@ -124,7 +125,7 @@ router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
 router.post(
   '/',
   requireAuth,
-  requireRole([Role.MAHAIT_ADMIN, Role.CSP_PROVIDER]),
+  requireRole([Role.MAHAIT_ADMIN]),
   async (req, res) => {
     try {
       const user = req.user!;
@@ -229,7 +230,7 @@ router.post(
         !data.pan ||
         !data.gstin ||
         !data.meityCertUrl ||
-        !(await ownsFiles(user.sub, [
+        !(await ownsFiles(user, [
           data.meityCertUrl,
           data.kycDocUrl,
           data.agreement,
@@ -389,6 +390,27 @@ router.patch(
         return;
       }
 
+      if (existing.updatedAt.toISOString() !== parsed.data.reviewedAt) {
+        apiError(res, 'Record changed. Refresh and review again.', 409);
+        return;
+      }
+      if (parsed.data.status === 'APPROVED') {
+        const latest = await prisma.auditLog.findFirst({
+          where: {
+            entityType: 'CloudProvider',
+            entityId: id,
+            action: {
+              in: ['CSP_ONBOARDED', 'CSP_ONBOARDING_UPDATED', 'CSP_CREATED'],
+            },
+          },
+          orderBy: { createdAt: 'desc' },
+          select: { actorId: true },
+        });
+        if (latest?.actorId === user.sub) {
+          apiError(res, 'Another officer must approve your submission.', 403);
+          return;
+        }
+      }
       const meta = getRequestMetadata(req);
 
       const updated = await prisma.$transaction(async (tx) => {
@@ -431,6 +453,10 @@ router.patch(
 
       apiSuccess(res, { provider: updated });
     } catch (error) {
+      if ((error as { code?: string }).code === 'P2025') {
+        apiError(res, 'Record changed. Refresh and review again.', 409);
+        return;
+      }
       if (error instanceof Error && error.message === 'Incomplete KYC') {
         apiError(res, 'Missing or expired provider evidence', 409);
         return;
@@ -705,11 +731,44 @@ router.patch(
         return;
       }
 
+      if (existing.updatedAt.toISOString() !== parsed.data.reviewedAt) {
+        apiError(res, 'Rate changed. Refresh and review again.', 409);
+        return;
+      }
+      if (
+        parsed.data.isApproved &&
+        (existing.currency !== 'INR' ||
+          !existing.gstPercent.equals(18) ||
+          (existing.effectiveTo && existing.effectiveTo <= new Date()))
+      ) {
+        apiError(
+          res,
+          'This rate has expired or uses an unsupported currency or tax rate.',
+          409
+        );
+        return;
+      }
       const meta = getRequestMetadata(req);
-
       const updated = await prisma.$transaction(async (tx) => {
+        if (parsed.data.isApproved) {
+          const author = await tx.auditLog.findFirst({
+            where: {
+              entityId: id,
+              entityType: 'CloudProvider',
+              action: 'RATE_CARDS_UPLOADED',
+              newState: {
+                path: ['skuCodes'],
+                array_contains: [existing.skuCode],
+              },
+            },
+            orderBy: { createdAt: 'desc' },
+            select: { actorId: true },
+          });
+          if (author?.actorId === user.sub)
+            throw new Error('Another officer must approve your rate card.');
+        }
         const item = await tx.rateCardItem.update({
-          where: { id: itemId },
+          where: { id: itemId, updatedAt: new Date(parsed.data.reviewedAt) },
           data: { isApproved: parsed.data.isApproved },
         });
 
@@ -734,7 +793,15 @@ router.patch(
       });
 
       apiSuccess(res, { rateCardItem: updated });
-    } catch {
+    } catch (err) {
+      if ((err as { code?: string }).code === 'P2025') {
+        apiError(res, 'Record changed. Refresh and review again.', 409);
+        return;
+      }
+      if (err instanceof Error && err.message.startsWith('Another officer')) {
+        apiError(res, err.message, 403);
+        return;
+      }
       apiError(res, 'Failed to verify rate card item', 500);
     }
   }

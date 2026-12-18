@@ -161,22 +161,26 @@ router.post('/login', loginLimiter, async (req, res) => {
 });
 
 router.post('/logout', async (req, res) => {
-  const user = await getSessionUser(req);
-  if (user) {
-    const meta = getRequestMetadata(req);
-    await recordAuditLog(prisma, {
-      actorId: user.sub,
-      actorEmail: user.email,
-      actorRole: user.role,
-      action: 'LOGOUT',
-      entityType: 'User',
-      entityId: user.sub,
-      ...meta,
-    }).catch(() => {});
-  }
+  try {
+    const user = await getSessionUser(req);
+    if (user?.sessionId) {
+      const meta = getRequestMetadata(req);
+      await recordAuditLog(prisma, {
+        actorId: user.sub,
+        actorEmail: user.email,
+        actorRole: user.role,
+        action: 'LOGOUT',
+        entityType: 'Session',
+        entityId: user.sessionId,
+        ...meta,
+      });
+    }
 
-  clearSessionCookie(res);
-  apiSuccess(res, { loggedOut: true });
+    clearSessionCookie(res);
+    apiSuccess(res, { loggedOut: true });
+  } catch {
+    apiError(res, 'Could not confirm sign-out. Retry.', 503);
+  }
 });
 
 router.get('/me', requireAuth, async (req, res) => {

@@ -71,6 +71,7 @@ router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
           id: true,
           cloudProvider: { select: { name: true } },
           invoiceNo: true,
+          updatedAt: true,
           adviceNo: true,
           invoiceDocUrl: true,
           disputeReason: true,
@@ -139,7 +140,7 @@ router.post(
   endpoint(async (req, res) => {
     const data = submission.parse(req.body);
     check(
-      await ownsFiles(req.user!.sub, [data.invoiceDocUrl]),
+      await ownsFiles(req.user!, [data.invoiceDocUrl]),
       'Upload the invoice first.',
       400
     );
@@ -230,7 +231,7 @@ function actionRoute(
       const data = schema.parse(req.body);
       if (data.action === 'RESUBMIT')
         check(
-          await ownsFiles(req.user!.sub, [data.invoiceDocUrl]),
+          await ownsFiles(req.user!, [data.invoiceDocUrl]),
           'Upload the correction first.',
           400
         );
@@ -240,7 +241,30 @@ function actionRoute(
           include: snapshot,
         });
         check(row, 'Unknown invoice', 404);
+        check(
+          row.updatedAt.toISOString() === req.body.reviewedAt,
+          'Invoice changed. Refresh and review again.'
+        );
         const update = transition(row, data, req);
+        if (typeof update.deptPaymentRef === 'string') {
+          const duplicate = await tx.invoice.findFirst({
+            where: {
+              workOrder: {
+                requisition: {
+                  departmentId: row.workOrder.requisition.departmentId,
+                },
+              },
+              deptPaymentRef: {
+                equals: update.deptPaymentRef,
+                mode: 'insensitive',
+              },
+            },
+          });
+          check(
+            !duplicate,
+            'Department reference is already recorded. Review the original entry.'
+          );
+        }
         if (typeof update.mahaitDisbursementRef === 'string') {
           const duplicate = await tx.invoice.findFirst({
             where: {
@@ -402,7 +426,8 @@ actionRoute(
     check(
       d.action === 'DISBURSE' &&
         d.mahaitDisbursementRef &&
-        d.mahaitDisbursementRef !== row.deptPaymentRef,
+        d.mahaitDisbursementRef.toLowerCase() !==
+          row.deptPaymentRef.toLowerCase(),
       'Enter a distinct settlement reference.'
     );
     check(

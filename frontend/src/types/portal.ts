@@ -48,6 +48,7 @@ export interface AuthUser {
 }
 
 export interface DepartmentRecord {
+  updatedAt?: string;
   id: string;
   code: string;
   name: string;
@@ -63,6 +64,7 @@ export interface DepartmentRecord {
 }
 
 export interface ProjectRecord {
+  updatedAt?: string;
   id: string;
   code: string;
   name: string;
@@ -77,6 +79,7 @@ export interface ProjectRecord {
 }
 
 export interface CloudProviderRecord {
+  updatedAt?: string;
   id: string;
   code: string;
   name: string;
@@ -92,6 +95,7 @@ export interface CloudProviderRecord {
 }
 
 export interface RateCardItemRecord {
+  updatedAt?: string;
   id: string;
   cloudProviderId: string;
   skuCode: string;
@@ -175,6 +179,7 @@ export interface WorkOrderRecord {
 }
 
 export interface InvoiceRecord {
+  updatedAt?: string;
   adviceNo?: string;
   usage?: {
     amount: string;

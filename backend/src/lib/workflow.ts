@@ -144,10 +144,28 @@ export const usageRow = z.object({
   quantity: z.string().trim(),
 });
 
-export async function ownsFiles(user: string, urls: string[]) {
+// Ownership alone does not survive a role change or transfer. A document
+// without assignment metadata can still be read through an authorized record.
+export function uploadContext(user: SessionPayload) {
+  return JSON.stringify([user.role, user.departmentId, user.cloudProviderId]);
+}
+export async function ownsFiles(user: SessionPayload, urls: string[]) {
   const ids = urls.map((url) => url.slice('/api/upload/'.length));
-  const files = await prisma.$queryRaw<
-    { id: string }[]
-  >`SELECT id FROM "UploadedFile" WHERE owner_id=${user} AND id IN (${Prisma.join(ids)})`;
+  const files = await prisma.$queryRaw<{ id: string }[]>`
+ SELECT f.id FROM "UploadedFile" f
+ WHERE f.owner_id=${user.sub} AND f.id IN (${Prisma.join(ids)})
+ AND EXISTS (SELECT 1 FROM "AuditLog" a WHERE a."entityType"='Upload'
+ AND a."entityId"=f.id AND a.action='DOCUMENT_UPLOADED'
+ AND a."actorId"=f.owner_id AND a."newState"->>'assignment'=${uploadContext(user)})`;
   return files.length === urls.length;
+}
+
+export function termEnd(start: Date, months: number) {
+  const end = new Date(start);
+  end.setUTCMonth(end.getUTCMonth() + months, 1);
+  const lastDay = new Date(
+    Date.UTC(end.getUTCFullYear(), end.getUTCMonth() + 1, 0)
+  ).getUTCDate();
+  end.setUTCDate(Math.min(start.getUTCDate(), lastDay));
+  return end;
 }

@@ -65,6 +65,7 @@ router.get(
             code: true,
             name: true,
             status: true,
+            updatedAt: true,
             departmentId: true,
             sanctionedBudget: true,
             ddoCode: true,
@@ -111,11 +112,7 @@ router.get(
 router.post(
   '/',
   requireAuth,
-  requireRole([
-    Role.DEPT_NODAL_OFFICER,
-    Role.DEPT_APPROVING_AUTH,
-    Role.MAHAIT_ADMIN,
-  ]),
+  requireRole([Role.DEPT_NODAL_OFFICER, Role.MAHAIT_ADMIN]),
   async (req, res) => {
     try {
       const user = req.user!;
@@ -154,6 +151,10 @@ router.post(
         return;
       }
 
+      if (department.status !== 'APPROVED') {
+        apiError(res, 'Department approval required', 409);
+        return;
+      }
       const meta = getRequestMetadata(req);
 
       const project = await prisma.$transaction(async (tx) => {
@@ -170,11 +171,7 @@ router.post(
             departmentId: data.departmentId,
             sanctionedBudget: round2(data.sanctionedBudget).toFixed(2),
             utilizedBudget: '0.00',
-            status:
-              user.role === Role.DEPT_APPROVING_AUTH ||
-              user.role === Role.MAHAIT_ADMIN
-                ? OnboardingStatus.APPROVED
-                : OnboardingStatus.PENDING,
+            status: OnboardingStatus.PENDING,
           },
         });
 
@@ -212,6 +209,10 @@ router.post(
         201
       );
     } catch (err: unknown) {
+      if ((err as { code?: string }).code === 'P2025') {
+        apiError(res, 'Record changed. Refresh and review again.', 409);
+        return;
+      }
       if (String(err).includes('Department allocation exceeded')) {
         apiError(res, 'Department allocation exceeded', 409);
         return;
@@ -272,11 +273,30 @@ router.patch(
         return;
       }
 
+      if (existing.updatedAt.toISOString() !== parsed.data.reviewedAt) {
+        apiError(res, 'Record changed. Refresh and review again.', 409);
+        return;
+      }
+      if (parsed.data.status === 'APPROVED') {
+        const latest = await prisma.auditLog.findFirst({
+          where: {
+            entityType: 'Project',
+            entityId: id,
+            action: { in: ['PROJECT_CREATED'] },
+          },
+          orderBy: { createdAt: 'desc' },
+          select: { actorId: true },
+        });
+        if (latest?.actorId === user.sub) {
+          apiError(res, 'Another officer must approve your submission.', 403);
+          return;
+        }
+      }
       const meta = getRequestMetadata(req);
 
       const updated = await prisma.$transaction(async (tx) => {
         const project = await tx.project.update({
-          where: { id },
+          where: { id, updatedAt: existing.updatedAt },
           data: { status: parsed.data.status },
         });
 

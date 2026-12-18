@@ -1,4 +1,4 @@
-import { approvedItems, Rule, serial } from '../lib/workflow';
+import { termEnd, approvedItems, Rule, serial } from '../lib/workflow';
 import { randomUUID } from 'node:crypto';
 import { listWindow } from '../lib/pagination';
 import { Router } from 'express';
@@ -288,8 +288,8 @@ router.get('/:id', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
     const requisition = await prisma.requisition.findUnique({
       where: { id },
       include: {
-        department: true,
-        project: true,
+        department: { select: { id: true, name: true, code: true } },
+        project: { select: { id: true, name: true, code: true } },
         cloudProvider: { select: { id: true, code: true, name: true } },
         requestedBy: {
           select: { id: true, name: true, email: true, role: true },
@@ -322,10 +322,13 @@ router.get('/:id', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
       return;
     }
 
-    const auditLogs = await prisma.auditLog.findMany({
-      where: { entityType: 'Requisition', entityId: id },
-      orderBy: { createdAt: 'desc' },
-    });
+    const auditLogs =
+      user.role === 'CSP_PROVIDER'
+        ? []
+        : await prisma.auditLog.findMany({
+            where: { entityType: 'Requisition', entityId: id },
+            orderBy: { createdAt: 'desc' },
+          });
 
     apiSuccess(res, { requisition, auditLogs });
   } catch {
@@ -712,14 +715,18 @@ router.patch(
         const validFrom = parsed.data.validFrom
           ? new Date(parsed.data.validFrom)
           : now;
+        const limit = termEnd(validFrom, requisition.durationMonths);
         const validTo = parsed.data.validTo
           ? new Date(parsed.data.validTo)
-          : new Date(
-              new Date(validFrom).setMonth(
-                validFrom.getMonth() + requisition.durationMonths
-              )
-            );
-
+          : limit;
+        if (
+          validFrom.toISOString().slice(0, 10) <
+            now.toISOString().slice(0, 10) ||
+          validTo > limit
+        )
+          throw new Rule(
+            'Order dates must start today or later and fit the approved duration.'
+          );
         if (
           validTo <= validFrom ||
           validTo <= now ||

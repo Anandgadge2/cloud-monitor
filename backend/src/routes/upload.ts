@@ -4,7 +4,15 @@ import multer from 'multer';
 import { prisma } from '../lib/prisma';
 import { apiSuccess } from '../lib/rbac';
 import { requireAuth, requireRole } from '../middleware/auth';
-import { audit, scope, endpoint, check, serial } from '../lib/workflow';
+import {
+  ownsFiles,
+  uploadContext,
+  audit,
+  scope,
+  endpoint,
+  check,
+  serial,
+} from '../lib/workflow';
 const router = Router();
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -37,6 +45,7 @@ router.post(
       await audit(tx, req, 'DOCUMENT_UPLOADED', 'Upload', id, {
         mime,
         bytes: file.size,
+        assignment: uploadContext(req.user!),
       });
     });
     apiSuccess(res, { url: '/api/upload/' + id }, 201);
@@ -49,13 +58,9 @@ router.get(
     const user = req.user!,
       id = String(req.params.id),
       url = '/api/upload/' + id;
-    const [owner] = await prisma.$queryRaw<
-      { owner_id: string }[]
-    >`SELECT owner_id FROM "UploadedFile" WHERE id=${id}`;
-    check(owner, 'File unavailable', 404);
     if (
-      owner.owner_id !== user.sub &&
-      !['MAHAIT_REVIEWER', 'MAHAIT_ADMIN', 'AUDITOR'].includes(user.role)
+      !['MAHAIT_REVIEWER', 'MAHAIT_ADMIN', 'AUDITOR'].includes(user.role) &&
+      !(await ownsFiles(user, [url]))
     ) {
       check(
         (!user.role.startsWith('DEPT_') || user.departmentId) &&
@@ -75,6 +80,7 @@ router.get(
     const [file] = await prisma.$queryRaw<
       { content: Buffer; mime: string }[]
     >`SELECT content,mime FROM "UploadedFile" WHERE id=${id}`;
+    check(file, 'File unavailable', 404);
     await audit(prisma, req, 'DOCUMENT_READ', 'Upload', id, {
       mime: file.mime,
     });
