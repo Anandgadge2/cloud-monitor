@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -13,10 +14,12 @@ import {
   X,
 } from "lucide-react";
 import { LanguageSwitcher } from "@/components/ui/LanguageSwitcher";
+import { cn } from "@/lib/utils";
 
 export function LandingNavbar() {
   const t = useTranslations();
-  const [openDropdown, setOpenDropdown] = useState<"modules" | "governance" | null>(null);
+  const pathname = usePathname();
+  const [openDropdown, setOpenDropdown] = useState<boolean>(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const moduleLinks = [
@@ -26,10 +29,11 @@ export function LandingNavbar() {
     { href: "/dashboard/audit", label: t("nav.audit") },
   ];
 
-  const governanceLinks = [
-    { href: "#pillars", label: t("landing.statsTitle") },
-    { href: "#about", label: t("landing.aboutNav") },
-    { href: "#roles", label: t("nav.rolesMatrix") },
+  const topLinks = [
+    { href: "/", label: t("footer.home") },
+    { href: "/about", label: t("landing.aboutNav") },
+    { href: "/workflow", label: t("landing.navWorkflow") },
+    { href: "/compliance", label: t("landing.navCompliance") },
   ];
 
   return (
@@ -55,30 +59,37 @@ export function LandingNavbar() {
             </div>
           </Link>
 
-          {/* Desktop Navigation with Dropdowns */}
+          {/* Desktop Navigation */}
           <nav className="hidden lg:flex items-center gap-6 text-sm font-medium text-slate-200">
-            <Link href="/" className="hover:text-[#00B388] transition-colors">
-              {t("footer.home")}
-            </Link>
+            {topLinks.map((lnk) => (
+              <Link
+                key={lnk.href}
+                href={lnk.href}
+                className={cn(
+                  "transition-colors hover:text-[#00B388]",
+                  pathname === lnk.href && "text-[#00B388] font-semibold"
+                )}
+              >
+                {lnk.label}
+              </Link>
+            ))}
 
             {/* Modules Dropdown */}
             <div
               className="relative"
-              onMouseEnter={() => setOpenDropdown("modules")}
-              onMouseLeave={() => setOpenDropdown(null)}
+              onMouseEnter={() => setOpenDropdown(true)}
+              onMouseLeave={() => setOpenDropdown(false)}
             >
               <button
                 type="button"
-                onClick={() =>
-                  setOpenDropdown(openDropdown === "modules" ? null : "modules")
-                }
+                onClick={() => setOpenDropdown((p) => !p)}
                 className="inline-flex items-center gap-1 hover:text-[#00B388] transition-colors py-2 cursor-pointer"
               >
                 <span>{t("landing.navModules")}</span>
                 <ChevronDown className="w-3.5 h-3.5 opacity-80" />
               </button>
               <AnimatePresence>
-                {openDropdown === "modules" && (
+                {openDropdown && (
                   <motion.div
                     initial={{ opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -91,7 +102,7 @@ export function LandingNavbar() {
                         <Link
                           key={m.href}
                           href={m.href}
-                          onClick={() => setOpenDropdown(null)}
+                          onClick={() => setOpenDropdown(false)}
                           className="block px-3 py-2 rounded-lg text-xs font-semibold hover:bg-[#F3F6FA] hover:text-[#043959] transition-colors"
                         >
                           {m.label}
@@ -102,57 +113,6 @@ export function LandingNavbar() {
                 )}
               </AnimatePresence>
             </div>
-
-            {/* Governance Dropdown */}
-            <div
-              className="relative"
-              onMouseEnter={() => setOpenDropdown("governance")}
-              onMouseLeave={() => setOpenDropdown(null)}
-            >
-              <button
-                type="button"
-                onClick={() =>
-                  setOpenDropdown(
-                    openDropdown === "governance" ? null : "governance"
-                  )
-                }
-                className="inline-flex items-center gap-1 hover:text-[#00B388] transition-colors py-2 cursor-pointer"
-              >
-                <span>{t("landing.navGovernance")}</span>
-                <ChevronDown className="w-3.5 h-3.5 opacity-80" />
-              </button>
-              <AnimatePresence>
-                {openDropdown === "governance" && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: 4 }}
-                    transition={{ duration: 0.16 }}
-                    className="absolute left-0 top-full pt-1 w-60"
-                  >
-                    <div className="rounded-xl bg-white text-slate-800 border border-slate-200 shadow-xl p-2 space-y-1">
-                      {governanceLinks.map((g) => (
-                        <a
-                          key={g.href}
-                          href={g.href}
-                          onClick={() => setOpenDropdown(null)}
-                          className="block px-3 py-2 rounded-lg text-xs font-semibold hover:bg-[#F3F6FA] hover:text-[#043959] transition-colors"
-                        >
-                          {g.label}
-                        </a>
-                      ))}
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-
-            <a
-              href="#lifecycle"
-              className="hover:text-[#00B388] transition-colors"
-            >
-              {t("landing.navWorkflow")}
-            </a>
           </nav>
 
           {/* Right Actions */}
@@ -192,30 +152,28 @@ export function LandingNavbar() {
               className="lg:hidden border-t border-white/10 bg-[#043959] px-4 py-4 space-y-3 overflow-hidden"
             >
               <div className="space-y-1">
-                {moduleLinks.map((m) => (
+                {topLinks.map((lnk) => (
                   <Link
-                    key={m.href}
-                    href={m.href}
+                    key={lnk.href}
+                    href={lnk.href}
                     onClick={() => setMobileOpen(false)}
                     className="block px-3 py-2 rounded-lg text-xs font-semibold text-slate-200 hover:bg-white/10"
                   >
-                    {m.label}
+                    {lnk.label}
                   </Link>
                 ))}
-                <a
-                  href="#lifecycle"
-                  onClick={() => setMobileOpen(false)}
-                  className="block px-3 py-2 rounded-lg text-xs font-semibold text-slate-200 hover:bg-white/10"
-                >
-                  {t("landing.navWorkflow")}
-                </a>
-                <a
-                  href="#roles"
-                  onClick={() => setMobileOpen(false)}
-                  className="block px-3 py-2 rounded-lg text-xs font-semibold text-slate-200 hover:bg-white/10"
-                >
-                  {t("nav.rolesMatrix")}
-                </a>
+                <div className="pt-2 border-t border-white/10">
+                  {moduleLinks.map((m) => (
+                    <Link
+                      key={m.href}
+                      href={m.href}
+                      onClick={() => setMobileOpen(false)}
+                      className="block px-3 py-2 rounded-lg text-xs font-medium text-slate-300 hover:bg-white/10"
+                    >
+                      {m.label}
+                    </Link>
+                  ))}
+                </div>
               </div>
               <Link
                 href="/login"

@@ -127,16 +127,19 @@ export default function LandingPage() {
       badge: t("landing.badge"),
       title: t("landing.heroTitle"),
       subtitle: t("landing.heroSubtitle"),
+      image: "/images/gov-command-center.jpg",
     },
     {
       badge: t("landing.slide2Badge"),
       title: t("landing.slide2Title"),
       subtitle: t("landing.slide2Subtitle"),
+      image: "/images/two-leg-ledger.jpg",
     },
     {
       badge: t("landing.slide3Badge"),
       title: t("landing.slide3Title"),
       subtitle: t("landing.slide3Subtitle"),
+      image: "/images/cloud-datacenter.jpg",
     },
   ];
 
@@ -156,6 +159,7 @@ export default function LandingPage() {
       desc: t("landing.eco1Desc"),
       metric: t("landing.eco1Metric"),
       accent: "bg-amber-500",
+      image: "/images/cloud-datacenter.jpg",
     },
     {
       icon: Globe,
@@ -164,6 +168,7 @@ export default function LandingPage() {
       desc: t("landing.eco2Desc"),
       metric: t("landing.eco2Metric"),
       accent: "bg-[#043959]",
+      image: "/images/gov-command-center.jpg",
     },
     {
       icon: Landmark,
@@ -172,6 +177,7 @@ export default function LandingPage() {
       desc: t("landing.eco3Desc"),
       metric: t("landing.eco3Metric"),
       accent: "bg-indigo-600",
+      image: "/images/cloud-datacenter.jpg",
     },
     {
       icon: Cloud,
@@ -180,6 +186,7 @@ export default function LandingPage() {
       desc: t("landing.eco4Desc"),
       metric: t("landing.eco4Metric"),
       accent: "bg-[#00B388]",
+      image: "/images/two-leg-ledger.jpg",
     },
   ];
 
@@ -356,18 +363,22 @@ export default function LandingPage() {
                     type="button"
                     onClick={() => setHeroIndex(i)}
                     aria-label={`Slide ${i + 1}`}
-                    className={`h-2 rounded-full transition-all cursor-pointer ${
-                      i === heroIndex
-                        ? "w-8 bg-[#00B388]"
-                        : "w-2 bg-white/35 hover:bg-white/60"
-                    }`}
-                  />
+                    className="relative h-2.5 px-1 flex items-center cursor-pointer"
+                  >
+                    <span
+                      className={`block h-2 rounded-full transition-all ${
+                        i === heroIndex
+                          ? "w-8 bg-[#00B388]"
+                          : "w-2 bg-white/35 hover:bg-white/60"
+                      }`}
+                    />
+                  </button>
                 ))}
               </div>
             </div>
           </div>
 
-          {/* 3D Network Legend Card */}
+          {/* 3D Network Legend & Visual Preview Card */}
           <motion.div
             initial={{ opacity: 0, scale: 0.96 }}
             animate={{ opacity: 1, scale: 1 }}
@@ -375,11 +386,26 @@ export default function LandingPage() {
             whileHover={{ y: -3 }}
             className="lg:col-span-5 lg:justify-self-end w-full max-w-sm"
           >
-            <div className="rounded-2xl border border-white/15 bg-[#043959]/80 backdrop-blur-md p-5 space-y-4 shadow-2xl">
-              <div className="text-xs uppercase tracking-wider text-[#38BDF8] font-bold">
-                {t("landing.networkLegendTitle")}
+            <div className="rounded-2xl border border-white/15 bg-[#043959]/85 backdrop-blur-md overflow-hidden shadow-2xl">
+              <div className="relative h-40 w-full overflow-hidden border-b border-white/10">
+                <AnimatePresence mode="wait">
+                  <motion.img
+                    key={activeSlide.image}
+                    src={activeSlide.image}
+                    alt={activeSlide.title}
+                    initial={{ opacity: 0.4, scale: 1.04 }}
+                    animate={{ opacity: 0.9, scale: 1 }}
+                    exit={{ opacity: 0.4 }}
+                    transition={{ duration: 0.45 }}
+                    className="w-full h-full object-cover"
+                  />
+                </AnimatePresence>
+                <div className="absolute inset-0 bg-gradient-to-t from-[#043959] via-[#043959]/35 to-transparent" />
+                <div className="absolute bottom-2.5 left-4 right-4 text-xs uppercase tracking-wider text-[#38BDF8] font-bold">
+                  {t("landing.networkLegendTitle")}
+                </div>
               </div>
-              <div className="space-y-3 text-sm">
+              <div className="p-5 space-y-3 text-sm">
                 <div className="flex items-center justify-between p-2.5 rounded-xl bg-amber-500/15 border border-amber-400/30">
                   <div className="flex items-center gap-2.5">
                     <span className="w-3 h-3 rounded-full bg-[#F59E0B] shadow-[0_0_10px_#F59E0B]" />
@@ -622,27 +648,37 @@ export default function LandingPage() {
                   key={item.title}
                   layout
                   whileHover={{ y: -3 }}
-                  className="rounded-2xl border border-slate-200 bg-[#F3F6FA]/70 hover:bg-white p-5 flex flex-col justify-between shadow-xs transition-colors"
+                  className="rounded-2xl border border-slate-200 bg-[#F3F6FA]/70 hover:bg-white overflow-hidden flex flex-col justify-between shadow-xs transition-colors"
                 >
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <div
-                        className={`w-10 h-10 rounded-xl ${item.accent} flex items-center justify-center text-white shadow-sm`}
-                      >
-                        <Icon className="w-5 h-5" />
-                      </div>
-                      <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white border border-slate-200 text-[#043959]">
+                  <div>
+                    <div className="relative h-32 w-full overflow-hidden border-b border-slate-200">
+                      <img
+                        src={item.image}
+                        alt={item.title}
+                        className="w-full h-full object-cover"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-[#043959]/70 via-transparent to-transparent" />
+                      <span className="absolute bottom-2.5 left-3 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-white/95 text-[#043959] shadow-xs">
                         {item.tag}
                       </span>
                     </div>
-                    <h3 className="text-sm font-bold text-[#043959]">
-                      {item.title}
-                    </h3>
-                    <p className="text-xs text-slate-600 leading-relaxed">
-                      {item.desc}
-                    </p>
+                    <div className="p-5 space-y-2.5">
+                      <div className="flex items-center gap-2.5">
+                        <div
+                          className={`w-8 h-8 rounded-lg ${item.accent} flex items-center justify-center text-white shadow-xs shrink-0`}
+                        >
+                          <Icon className="w-4 h-4" />
+                        </div>
+                        <h3 className="text-sm font-bold text-[#043959]">
+                          {item.title}
+                        </h3>
+                      </div>
+                      <p className="text-xs text-slate-600 leading-relaxed">
+                        {item.desc}
+                      </p>
+                    </div>
                   </div>
-                  <div className="mt-4 pt-3 border-t border-slate-200 text-xs font-bold text-[#00B388]">
+                  <div className="mx-5 mb-4 pt-3 border-t border-slate-200 text-xs font-bold text-[#00B388]">
                     {item.metric}
                   </div>
                 </motion.div>

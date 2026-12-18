@@ -13,15 +13,14 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
-  PanelLeftClose,
-  PanelLeftOpen,
+  Pin,
+  PinOff,
   ShieldAlert,
   X,
 } from "lucide-react";
 import { LanguageSwitcher } from "@/components/ui/LanguageSwitcher";
 import { RoleBadge } from "@/components/ui/StatusBadge";
 import { PortalLoader } from "@/components/ui/PortalLoader";
-import { PortalFooter } from "@/components/layout/PortalFooter";
 import { cn } from "@/lib/utils";
 import { apiFetch } from "@/lib/api";
 import type { AuthUser, Role } from "@/types/portal";
@@ -118,7 +117,7 @@ const NAV_ITEMS: NavItem[] = [
   },
 ];
 
-const SIDEBAR_STORAGE_KEY = "mahait_sidebar_collapsed";
+const SIDEBAR_PIN_KEY = "mahait_sidebar_pinned";
 
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   const t = useTranslations();
@@ -128,24 +127,27 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [loggingOut, setLoggingOut] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const [hovered, setHovered] = useState(false);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
-      const saved = window.localStorage.getItem(SIDEBAR_STORAGE_KEY);
-      if (saved === "true") setCollapsed(true);
+      const saved = window.localStorage.getItem(SIDEBAR_PIN_KEY);
+      if (saved === "true") setPinned(true);
     }
   }, []);
 
-  const toggleCollapsed = () => {
-    setCollapsed((prev) => {
+  const togglePinned = () => {
+    setPinned((prev) => {
       const next = !prev;
       if (typeof window !== "undefined") {
-        window.localStorage.setItem(SIDEBAR_STORAGE_KEY, String(next));
+        window.localStorage.setItem(SIDEBAR_PIN_KEY, String(next));
       }
       return next;
     });
   };
+
+  const isExpanded = pinned || hovered;
 
   const fetchUser = async () => {
     try {
@@ -181,7 +183,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F3F6FA]">
+      <div className="h-screen flex items-center justify-center bg-[#F3F6FA]">
         <PortalLoader size="lg" label={t("common.verifyingSession")} />
       </div>
     );
@@ -193,12 +195,12 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
   return (
     <DashboardUserContext.Provider value={{ user, refreshUser: fetchUser }}>
-      <div className="min-h-screen flex flex-col bg-[#F3F6FA] text-[#043959] overflow-x-hidden">
+      <div className="h-screen overflow-hidden flex flex-col bg-[#F3F6FA] text-[#043959]">
         {/* GIGW Tricolor Accent */}
-        <div className="h-1 w-full bg-gradient-to-r from-[#FF9933] via-white to-[#138808]" />
+        <div className="h-1 w-full bg-gradient-to-r from-[#FF9933] via-white to-[#138808] shrink-0" />
 
-        {/* Deep Marine #043959 Top Header */}
-        <header className="sticky top-0 z-30 h-16 bg-[#043959] border-b border-white/10 text-white px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2 shadow-sm">
+        {/* Fixed Deep Marine #043959 Top Header */}
+        <header className="shrink-0 z-30 h-16 bg-[#043959] border-b border-white/10 text-white px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2 shadow-sm">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
@@ -207,20 +209,6 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               aria-label="Toggle navigation menu"
             >
               {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-            </button>
-
-            <button
-              type="button"
-              onClick={toggleCollapsed}
-              className="hidden lg:inline-flex p-2 rounded-lg text-slate-200 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-              aria-label={collapsed ? t("common.expandSidebar") : t("common.collapseSidebar")}
-              title={collapsed ? t("common.expandSidebar") : t("common.collapseSidebar")}
-            >
-              {collapsed ? (
-                <PanelLeftOpen className="w-4 h-4" />
-              ) : (
-                <PanelLeftClose className="w-4 h-4" />
-              )}
             </button>
 
             <Link href="/dashboard" className="flex items-center gap-2.5 min-w-0">
@@ -260,7 +248,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <div className="flex-1 flex relative min-w-0">
+        {/* Body: Fixed Liquid Glass Sidebar + Independent Scrollable Main */}
+        <div className="flex-1 min-h-0 flex relative overflow-hidden">
           {/* Mobile Backdrop */}
           <AnimatePresence>
             {mobileOpen && (
@@ -274,69 +263,168 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             )}
           </AnimatePresence>
 
-          {/* Collapsible Sidebar (#043959 / #00B388 active states) */}
-          <aside
-            className={cn(
-              "fixed inset-y-0 left-0 z-20 bg-white border-r border-slate-200 text-[#043959] pt-20 lg:pt-5 pb-6 px-3 flex flex-col justify-between transition-all duration-200 ease-out lg:static lg:translate-x-0 shadow-sm lg:shadow-none shrink-0",
-              collapsed ? "lg:w-20" : "w-64",
-              mobileOpen ? "translate-x-0 w-64" : "-translate-x-full"
-            )}
+          {/* Desktop Liquid Glass Auto-Collapsible Sidebar (76px -> 260px on hover or pin) */}
+          <motion.aside
+            initial={false}
+            animate={{ width: isExpanded ? 260 : 76 }}
+            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+            onMouseEnter={() => setHovered(true)}
+            onMouseLeave={() => setHovered(false)}
+            className="hidden lg:flex flex-col justify-between shrink-0 h-full bg-white/75 backdrop-blur-2xl border-r border-white/60 shadow-[4px_0_24px_rgba(4,57,89,0.06)] py-4 px-3 overflow-hidden select-none z-20"
           >
-            <nav className="space-y-1.5">
-              {visibleNav.map((item) => {
-                const Icon = item.icon;
-                const active =
-                  item.href === "/dashboard"
-                    ? pathname === "/dashboard"
-                    : pathname.startsWith(item.href);
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={() => setMobileOpen(false)}
-                    title={collapsed ? t(`nav.${item.labelKey}`) : undefined}
-                    className={cn(
-                      "flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-all",
-                      collapsed && "lg:justify-center lg:px-2",
-                      active
-                        ? "bg-[#00B388] text-white shadow-sm shadow-[#00B388]/25"
-                        : "text-slate-600 hover:bg-[#F3F6FA] hover:text-[#043959]"
-                    )}
-                  >
-                    <Icon className="w-4 h-4 shrink-0" />
-                    <span className={cn("truncate", collapsed && "lg:hidden")}>
-                      {t(`nav.${item.labelKey}`)}
-                    </span>
-                  </Link>
-                );
-              })}
-            </nav>
-
-            {!collapsed && (
-              <div className="mt-6 rounded-xl bg-[#043959] text-white p-3.5 text-xs space-y-1.5 shadow-sm">
-                <div className="text-[#00B388] uppercase tracking-wider text-[10px] font-bold">
-                  {t("dashboard.roleBadge")}
-                </div>
-                <div className="font-bold text-white">
-                  {t(`roles.${user.role}`)}
-                </div>
-                {user.department && (
-                  <div className="text-[#38BDF8] font-medium truncate">
-                    {user.department.code} · {user.department.name}
-                  </div>
+            <div className="space-y-4">
+              {/* Pin Toggle Row */}
+              <div
+                className={cn(
+                  "flex items-center",
+                  isExpanded ? "justify-between px-2" : "justify-center"
                 )}
-                {user.cloudProvider && (
-                  <div className="text-emerald-300 font-medium truncate">
-                    {user.cloudProvider.code} · {user.cloudProvider.name}
-                  </div>
+              >
+                {isExpanded && (
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 whitespace-nowrap">
+                    {t("common.dashboard")}
+                  </span>
                 )}
+                <button
+                  type="button"
+                  onClick={togglePinned}
+                  title={pinned ? t("common.collapseSidebar") : t("common.expandSidebar")}
+                  aria-label={pinned ? t("common.collapseSidebar") : t("common.expandSidebar")}
+                  className={cn(
+                    "p-1.5 rounded-lg transition-colors cursor-pointer",
+                    pinned
+                      ? "bg-[#00B388]/15 text-[#00B388]"
+                      : "text-slate-400 hover:text-[#043959] hover:bg-slate-100/80"
+                  )}
+                >
+                  {pinned ? <Pin className="w-4 h-4" /> : <PinOff className="w-4 h-4" />}
+                </button>
               </div>
-            )}
-          </aside>
 
-          {/* Main Content + Footer */}
-          <div className="flex-1 min-w-0 flex flex-col">
-            <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
+              <nav className="space-y-1.5">
+                {visibleNav.map((item) => {
+                  const Icon = item.icon;
+                  const active =
+                    item.href === "/dashboard"
+                      ? pathname === "/dashboard"
+                      : pathname.startsWith(item.href);
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      title={!isExpanded ? t(`nav.${item.labelKey}`) : undefined}
+                      className={cn(
+                        "relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap",
+                        !isExpanded && "justify-center px-0",
+                        active
+                          ? "text-white"
+                          : "text-slate-600 hover:bg-[#F3F6FA]/90 hover:text-[#043959]"
+                      )}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="sidebarActivePill"
+                          transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+                          className="absolute inset-0 rounded-xl bg-[#00B388] shadow-sm shadow-[#00B388]/25"
+                        />
+                      )}
+                      <Icon className="w-4 h-4 shrink-0 relative z-10" />
+                      {isExpanded && (
+                        <span className="truncate relative z-10">
+                          {t(`nav.${item.labelKey}`)}
+                        </span>
+                      )}
+                    </Link>
+                  );
+                })}
+              </nav>
+            </div>
+
+            {/* Compact Bottom Role Badge */}
+            <div
+              className={cn(
+                "rounded-xl bg-[#043959] text-white transition-all overflow-hidden",
+                isExpanded ? "p-3.5 space-y-1" : "p-2.5 flex items-center justify-center"
+              )}
+            >
+              {isExpanded ? (
+                <>
+                  <div className="text-[#00B388] uppercase tracking-wider text-[10px] font-bold">
+                    {t("dashboard.roleBadge")}
+                  </div>
+                  <div className="font-bold text-xs text-white truncate">
+                    {t(`roles.${user.role}`)}
+                  </div>
+                  {user.department && (
+                    <div className="text-[#38BDF8] text-[11px] font-medium truncate">
+                      {user.department.code} · {user.department.name}
+                    </div>
+                  )}
+                  {user.cloudProvider && (
+                    <div className="text-emerald-300 text-[11px] font-medium truncate">
+                      {user.cloudProvider.code} · {user.cloudProvider.name}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <span
+                  title={t(`roles.${user.role}`)}
+                  className="text-[10px] font-extrabold tracking-tight text-[#00B388]"
+                >
+                  {user.role.slice(0, 3)}
+                </span>
+              )}
+            </div>
+          </motion.aside>
+
+          {/* Mobile Slide-Over Liquid Glass Drawer */}
+          <AnimatePresence>
+            {mobileOpen && (
+              <motion.aside
+                initial={{ x: -260 }}
+                animate={{ x: 0 }}
+                exit={{ x: -260 }}
+                transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                className="fixed inset-y-0 left-0 z-30 w-64 bg-white/90 backdrop-blur-2xl border-r border-slate-200 pt-20 pb-6 px-3 flex flex-col justify-between lg:hidden shadow-xl"
+              >
+                <nav className="space-y-1.5">
+                  {visibleNav.map((item) => {
+                    const Icon = item.icon;
+                    const active =
+                      item.href === "/dashboard"
+                        ? pathname === "/dashboard"
+                        : pathname.startsWith(item.href);
+                    return (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        onClick={() => setMobileOpen(false)}
+                        className={cn(
+                          "flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors",
+                          active
+                            ? "bg-[#00B388] text-white shadow-sm"
+                            : "text-slate-600 hover:bg-[#F3F6FA] hover:text-[#043959]"
+                        )}
+                      >
+                        <Icon className="w-4 h-4 shrink-0" />
+                        <span className="truncate">{t(`nav.${item.labelKey}`)}</span>
+                      </Link>
+                    );
+                  })}
+                </nav>
+                <div className="rounded-xl bg-[#043959] text-white p-3.5 text-xs space-y-1">
+                  <div className="text-[#00B388] uppercase tracking-wider text-[10px] font-bold">
+                    {t("dashboard.roleBadge")}
+                  </div>
+                  <div className="font-bold">{t(`roles.${user.role}`)}</div>
+                </div>
+              </motion.aside>
+            )}
+          </AnimatePresence>
+
+          {/* Independent Scrollable Main Content (NO Footer After Login) */}
+          <main className="flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 lg:p-8">
+            <div className="max-w-7xl mx-auto w-full">
               <AnimatePresence mode="wait">
                 <motion.div
                   key={pathname}
@@ -348,9 +436,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                   {children}
                 </motion.div>
               </AnimatePresence>
-            </main>
-            <PortalFooter compact />
-          </div>
+            </div>
+          </main>
         </div>
       </div>
     </DashboardUserContext.Provider>
