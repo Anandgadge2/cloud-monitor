@@ -78,6 +78,8 @@
     "requisitions": "Requisitions & Work Orders",
     "payments": "Invoices & Two-Leg Ledger",
     "audit": "Aging & Audit Logs",
+    "analytics": "Analytics",
+    "profile": "My Profile",
     "architecture": "Lifecycle",
     "rolesMatrix": "RBAC Matrix"
   },
@@ -200,7 +202,38 @@
     "faqTitle": "Frequently Asked Questions",
     "faqHelperTitle": "Need Technical Scrutiny Assistance?",
     "faqHelperDesc": "Schedule a BoQ architecture review or rate card onboarding session with the MahaIT Cloud Desk.",
-    "faqHelperBtn": "Book Technical Review"
+    "faqHelperBtn": "Book Technical Review",
+    "northbayEyebrow": "GOVERNMENT OF MAHARASHTRA · MAHAIT",
+    "accessPortal": "ACCESS PORTAL",
+    "exploreWorkflow": "EXPLORE WORKFLOW"
+  },
+  "analytics": {
+    "title": "Role-Tailored Cloud & Payment Analytics",
+    "subtitle": "Interactive telemetry for project budgets, Leg 1 treasury remittances, Leg 2 CSP UTR settlements, and MeitY SLA compliance.",
+    "filterQuarter": "Quarter",
+    "filterDept": "Department",
+    "filterCsp": "Cloud Provider",
+    "allDepts": "All Departments",
+    "allCsps": "All CSPs",
+    "roleInsightTitle": "Role-Specific Actionable Insight",
+    "deptSpendTitle": "Department-wise Cloud Spend (INR Cr)",
+    "slaTableTitle": "CSP SLA Compliance & Two-Leg Turnaround",
+    "avgTurnaround": "Avg Two-Leg Turnaround",
+    "slaCompliance": "SLA Compliance",
+    "tdsDeducted": "Statutory TDS (2% IT + 2% GST)"
+  },
+  "profile": {
+    "title": "Official Profile & RBAC Permissions",
+    "subtitle": "Manage your MahaIT GovPortal account details and inspect your active role-based access permissions.",
+    "editTitle": "Edit Profile Details",
+    "fullName": "Full Name",
+    "designation": "Designation",
+    "phone": "Mobile / Official Phone",
+    "emailReadOnly": "Official Email (Verified)",
+    "saveChanges": "Save Profile",
+    "savedToast": "Profile updated and recorded in AuditLog.",
+    "affiliationTitle": "Department / CSP Affiliation",
+    "permissionsTitle": "Active Role Permissions Matrix"
   },
   "login": {
     "title": "Portal Sign In",

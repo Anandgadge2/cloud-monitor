@@ -78,6 +78,8 @@
     "requisitions": "मागणी व कार्यादेश",
     "payments": "देयके व द्वि-टप्पा खातेवही",
     "audit": "प्रलंबित कालावधी व लेखापरीक्षण",
+    "analytics": "विश्लेषण (Analytics)",
+    "profile": "माझे प्रोफाइल",
     "architecture": "कार्यप्रणाली",
     "rolesMatrix": "RBAC भूमिका"
   },
@@ -200,7 +202,38 @@
     "faqTitle": "नेहमी विचारले जाणारे प्रश्न (FAQ)",
     "faqHelperTitle": "तांत्रिक छाननी मदत हवी आहे का?",
     "faqHelperDesc": "महाआयटी क्लाउड डेस्कसह BoQ समीक्षा किंवा दरपत्रक नोंदणी सत्र निश्चित करा.",
-    "faqHelperBtn": "तांत्रिक समीक्षा बुक करा"
+    "faqHelperBtn": "तांत्रिक समीक्षा बुक करा",
+    "northbayEyebrow": "महाराष्ट्र शासन · महाआयटी",
+    "accessPortal": "पोर्टल प्रवेश",
+    "exploreWorkflow": "कार्यप्रणाली पहा"
+  },
+  "analytics": {
+    "title": "भूमिकानुसार क्लाउड व पेमेंट विश्लेषण",
+    "subtitle": "प्रकल्प बजेट, टप्पा १ भरणा, टप्पा २ CSP UTR वितरण आणि MeitY SLA अनुपालनाचे थेट विश्लेषण.",
+    "filterQuarter": "तिमाही",
+    "filterDept": "विभाग",
+    "filterCsp": "क्लाउड प्रदाता",
+    "allDepts": "सर्व विभाग",
+    "allCsps": "सर्व CSPs",
+    "roleInsightTitle": "भूमिकानुसार महत्त्वाची सूचना",
+    "deptSpendTitle": "विभागानुसार क्लाउड खर्च (कोटी रुपये)",
+    "slaTableTitle": "CSP SLA अनुपालन व द्वि-टप्पा कालावधी",
+    "avgTurnaround": "सरासरी द्वि-टप्पा कालावधी",
+    "slaCompliance": "SLA अनुपालन",
+    "tdsDeducted": "वैधानिक TDS (२% आयकर + २% GST)"
+  },
+  "profile": {
+    "title": "अधिकृत प्रोफाइल व RBAC अधिकार",
+    "subtitle": "तुमच्या महाआयटी पोर्टल खात्याचा तपशील अद्ययावत करा आणि सक्रिय भूमिका अधिकार पहा.",
+    "editTitle": "प्रोफाइल तपशील संपादित करा",
+    "fullName": "पूर्ण नाव",
+    "designation": "पदनाम",
+    "phone": "मोबाईल / कार्यालयीन दूरध्वनी",
+    "emailReadOnly": "अधिकृत ईमेल (पडताळलेले)",
+    "saveChanges": "प्रोफाइल जतन करा",
+    "savedToast": "प्रोफाइल अद्ययावत झाले आणि AuditLog मध्ये नोंदवले गेले.",
+    "affiliationTitle": "विभाग / CSP संलग्नता",
+    "permissionsTitle": "सक्रिय भूमिका अधिकार तक्ता"
   },
   "login": {
     "title": "पोर्टल लॉगिन",

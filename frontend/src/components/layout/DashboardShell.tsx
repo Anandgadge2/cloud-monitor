@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  BarChart3,
   Building2,
   CreditCard,
   FileSpreadsheet,
@@ -16,6 +17,7 @@ import {
   Pin,
   PinOff,
   ShieldAlert,
+  UserCircle,
   X,
 } from "lucide-react";
 import { LanguageSwitcher } from "@/components/ui/LanguageSwitcher";
@@ -114,6 +116,18 @@ const NAV_ITEMS: NavItem[] = [
       "AUDITOR",
       "DEPT_APPROVING_AUTH",
     ],
+  },
+  {
+    href: "/dashboard/analytics",
+    labelKey: "analytics",
+    icon: BarChart3,
+    roles: ALL_ROLES,
+  },
+  {
+    href: "/dashboard/profile",
+    labelKey: "profile",
+    icon: UserCircle,
+    roles: ALL_ROLES,
   },
 ];
 
@@ -228,12 +242,16 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <LanguageSwitcher variant="dark" />
-            <div className="hidden md:flex flex-col items-end">
+            <Link
+              href="/dashboard/profile"
+              className="hidden md:flex flex-col items-end hover:opacity-85 transition-opacity"
+              title={t("nav.profile")}
+            >
               <span className="text-xs font-semibold text-white">
                 {user.name}
               </span>
               <span className="text-[11px] text-slate-300">{user.email}</span>
-            </div>
+            </Link>
             <RoleBadge role={user.role} className="hidden sm:inline-flex" />
             <motion.button
               type="button"

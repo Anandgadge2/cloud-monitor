@@ -21,7 +21,6 @@ import {
   Layers,
   MapPin,
   ShieldCheck,
-  Sparkles,
   Users,
 } from "lucide-react";
 import { LandingNavbar } from "@/components/layout/LandingNavbar";
@@ -274,11 +273,11 @@ export default function LandingPage() {
       <LandingNavbar />
 
       <main>
-        {/* 2. Full-Bleed Hero Image Carousel */}
+        {/* 2. NORTHBAY Editorial Full-Bleed Hero Image Carousel */}
         <section
           onMouseEnter={() => setHeroPaused(true)}
           onMouseLeave={() => setHeroPaused(false)}
-          className="relative min-h-[560px] sm:min-h-[640px] flex items-center overflow-hidden bg-[#072A46] text-white"
+          className="relative min-h-[620px] sm:min-h-[700px] flex items-center overflow-hidden bg-[#072A46] text-white pt-16"
         >
           <div className="absolute inset-0 z-0">
             <AnimatePresence mode="sync">
@@ -293,11 +292,11 @@ export default function LandingPage() {
                 className="absolute inset-0 w-full h-full object-cover"
               />
             </AnimatePresence>
-            <div className="absolute inset-0 bg-gradient-to-r from-[#072A46]/92 via-[#0B3B60]/78 to-[#0B3B60]/45 pointer-events-none" />
+            <div className="absolute inset-0 bg-gradient-to-r from-[#041E34]/92 via-[#0B3B60]/72 to-[#0B3B60]/35 pointer-events-none" />
           </div>
 
-          <div className="relative z-10 max-w-[1240px] mx-auto px-4 sm:px-6 py-16 sm:py-24 w-full">
-            <div className="max-w-3xl space-y-5 sm:space-y-6">
+          <div className="relative z-10 max-w-[1240px] mx-auto px-4 sm:px-6 py-20 sm:py-28 w-full">
+            <div className="max-w-3xl space-y-6">
               <AnimatePresence mode="wait">
                 <motion.div
                   key={heroIndex}
@@ -305,40 +304,47 @@ export default function LandingPage() {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -10 }}
                   transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-                  className="space-y-4 sm:space-y-5"
+                  className="space-y-5"
                 >
-                  <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#00A884]/20 border border-[#00A884]/45 text-emerald-200 text-[11px] sm:text-xs font-semibold backdrop-blur-xs">
-                    <Sparkles className="w-3.5 h-3.5 text-[#00A884] shrink-0" />
-                    <span>{activeSlide.badge}</span>
+                  {/* Thin Hairline Eyebrow */}
+                  <div className="flex items-center gap-3 text-[11px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-emerald-300">
+                    <span className="w-8 h-[1px] bg-emerald-300/80" />
+                    <span>{t("landing.northbayEyebrow")}</span>
                   </div>
 
-                  <h1 className="text-2xl sm:text-4xl lg:text-[3.25rem] font-extrabold tracking-tight text-white leading-tight">
+                  {/* Editorial Serif Display Headline */}
+                  <h1 className="font-serif text-4xl sm:text-5xl lg:text-6xl font-semibold tracking-tight text-white leading-[1.08]">
                     {activeSlide.title}
                   </h1>
 
-                  <p className="text-sm sm:text-lg text-slate-200 max-w-2xl leading-relaxed">
+                  {/* Thin Horizontal Rule */}
+                  <div className="w-20 h-[1px] bg-white/55" />
+
+                  <p className="text-sm sm:text-base text-slate-200 max-w-xl leading-relaxed line-clamp-2">
                     {activeSlide.subtitle}
                   </p>
                 </motion.div>
               </AnimatePresence>
 
-              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 sm:gap-4 pt-1">
+              {/* Sharp Rectangular Editorial CTAs */}
+              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 sm:gap-4 pt-2">
                 <Link
                   href="/login"
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full bg-[#00A884] hover:bg-[#009474] text-white font-semibold text-sm sm:text-base shadow-xl shadow-[#00A884]/30 transition-colors duration-180"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-7 py-3.5 bg-white text-[#0B3B60] hover:bg-slate-100 font-bold text-xs uppercase tracking-[0.16em] transition-colors duration-180 shadow-lg"
                 >
-                  {t("landing.ctaLogin")}
+                  {t("landing.accessPortal")}
                   <ArrowRight className="w-4 h-4" />
                 </Link>
                 <a
                   href="#popular-services"
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full border border-white/30 bg-white/10 hover:bg-white/20 text-white font-semibold text-sm sm:text-base transition-colors duration-180 backdrop-blur-xs"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 border border-white/75 text-white hover:bg-white/10 font-bold text-xs uppercase tracking-[0.16em] transition-colors duration-180 backdrop-blur-xs"
                 >
-                  {t("landing.ctaExplore")}
+                  {t("landing.exploreWorkflow")}
                 </a>
               </div>
 
-              <div className="flex items-center gap-4 pt-3">
+              {/* Subtle Slide Controls */}
+              <div className="flex items-center gap-4 pt-4">
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
@@ -348,7 +354,7 @@ export default function LandingPage() {
                       )
                     }
                     aria-label="Previous slide"
-                    className="w-9 h-9 rounded-full border border-white/25 bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors cursor-pointer backdrop-blur-xs"
+                    className="w-8 h-8 border border-white/30 bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors cursor-pointer backdrop-blur-xs"
                   >
                     <ChevronLeft className="w-4 h-4" />
                   </button>
@@ -358,7 +364,7 @@ export default function LandingPage() {
                       setHeroIndex((prev) => (prev + 1) % heroSlides.length)
                     }
                     aria-label="Next slide"
-                    className="w-9 h-9 rounded-full border border-white/25 bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors cursor-pointer backdrop-blur-xs"
+                    className="w-8 h-8 border border-white/30 bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors cursor-pointer backdrop-blur-xs"
                   >
                     <ChevronRight className="w-4 h-4" />
                   </button>
@@ -370,13 +376,13 @@ export default function LandingPage() {
                       type="button"
                       onClick={() => setHeroIndex(i)}
                       aria-label={`Slide ${i + 1}`}
-                      className="relative h-2.5 px-1 flex items-center cursor-pointer"
+                      className="relative h-2.5 px-0.5 flex items-center cursor-pointer"
                     >
                       <span
-                        className={`block h-2 rounded-full transition-all ${
+                        className={`block h-[3px] transition-all ${
                           i === heroIndex
                             ? "w-8 bg-[#00A884]"
-                            : "w-2 bg-white/40 hover:bg-white/70"
+                            : "w-3 bg-white/40 hover:bg-white/75"
                         }`}
                       />
                     </button>

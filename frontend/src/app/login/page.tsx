@@ -21,14 +21,14 @@ import { LanguageSwitcher } from "@/components/ui/LanguageSwitcher";
 import { apiFetch } from "@/lib/api";
 import type { Role } from "@/types/portal";
 
-const DEMO_USERS: Array<{ role: Role; email: string }> = [
-  { role: "DEPT_NODAL_OFFICER", email: "nodal@mahait.gov.in" },
-  { role: "DEPT_APPROVING_AUTH", email: "approving@mahait.gov.in" },
-  { role: "CSP_PROVIDER", email: "csp@cloudpartner.in" },
-  { role: "MAHAIT_REVIEWER", email: "reviewer@mahait.gov.in" },
-  { role: "MAHAIT_FINANCE", email: "finance@mahait.gov.in" },
-  { role: "MAHAIT_ADMIN", email: "admin@mahait.gov.in" },
-  { role: "AUDITOR", email: "auditor@mahait.gov.in" },
+const DEMO_USERS: Array<{ role: Role; email: string; accent: string }> = [
+  { role: "DEPT_NODAL_OFFICER", email: "nodal@mahait.gov.in", accent: "border-l-amber-500" },
+  { role: "DEPT_APPROVING_AUTH", email: "approving@mahait.gov.in", accent: "border-l-orange-500" },
+  { role: "CSP_PROVIDER", email: "csp@cloudpartner.in", accent: "border-l-[#00A884]" },
+  { role: "MAHAIT_REVIEWER", email: "reviewer@mahait.gov.in", accent: "border-l-sky-600" },
+  { role: "MAHAIT_FINANCE", email: "finance@mahait.gov.in", accent: "border-l-indigo-600" },
+  { role: "MAHAIT_ADMIN", email: "admin@mahait.gov.in", accent: "border-l-purple-600" },
+  { role: "AUDITOR", email: "auditor@mahait.gov.in", accent: "border-l-slate-600" },
 ];
 
 const DEMO_PASSWORD = "Password@123";
@@ -143,7 +143,7 @@ export default function LoginPage() {
                 <Landmark className="w-5 h-5 text-white" />
               </div>
               <div>
-                <h1 className="text-xl font-bold text-[#043959]">
+                <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#0B3B60]">
                   {t("login.title")}
                 </h1>
                 <p className="text-xs text-slate-500">
@@ -271,10 +271,10 @@ export default function LoginPage() {
                     whileHover={{ y: -2 }}
                     whileTap={{ scale: 0.98 }}
                     onClick={() => quickFill(u.email)}
-                    className={`text-left p-3 rounded-xl border transition-all cursor-pointer ${
+                    className={`text-left p-3 rounded-xl border border-l-4 transition-all cursor-pointer ${u.accent} ${
                       isSelected
-                        ? "border-[#00B388] bg-emerald-50/70 shadow-xs"
-                        : "border-slate-200 bg-[#F3F6FA]/70 hover:border-slate-300 hover:bg-white"
+                        ? "border-[#00A884] bg-emerald-50/70 shadow-xs"
+                        : "border-slate-200 bg-[#F6F8FB] hover:border-slate-300 hover:bg-white"
                     }`}
                   >
                     <div className="text-xs font-bold text-[#043959] truncate">

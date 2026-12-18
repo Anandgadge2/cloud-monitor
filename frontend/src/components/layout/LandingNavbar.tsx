@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -21,8 +21,22 @@ type DropdownKey = "services" | "governance" | "resources" | null;
 export function LandingNavbar() {
   const t = useTranslations();
   const pathname = usePathname();
+  const isHome = pathname === "/";
+  const [scrolled, setScrolled] = useState(false);
   const [openDropdown, setOpenDropdown] = useState<DropdownKey>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onScroll = () => {
+      setScrolled(window.scrollY >= 40);
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  const isTransparent = isHome && !scrolled;
 
   const servicesLinks = [
     { href: "/dashboard/onboarding", label: t("nav.onboarding") },
@@ -44,12 +58,24 @@ export function LandingNavbar() {
   ];
 
   return (
-    <div className="sticky top-0 z-40">
+    <div
+      className={cn(
+        "z-40 transition-all duration-300",
+        isHome ? "fixed top-0 left-0 right-0" : "sticky top-0"
+      )}
+    >
       {/* Subtle Tricolor Micro-Strip */}
       <div className="h-1 w-full bg-gradient-to-r from-[#FF9933] via-white to-[#138808]" />
 
-      {/* Main Institutional #0B3B60 Navbar */}
-      <header className="bg-[#0B3B60]/95 backdrop-blur-md border-b border-white/10 text-white shadow-md">
+      {/* Transparent-to-Solid Institutional Header */}
+      <header
+        className={cn(
+          "transition-all duration-300 text-white",
+          isTransparent
+            ? "bg-transparent border-b border-white/15"
+            : "bg-[#0B3B60]/95 backdrop-blur-xl border-b border-white/10 shadow-md"
+        )}
+      >
         <div className="max-w-[1240px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           {/* Brand */}
           <Link href="/" className="flex items-center gap-2.5 sm:gap-3 min-w-0">
@@ -60,7 +86,7 @@ export function LandingNavbar() {
               <div className="text-xs sm:text-base font-bold tracking-tight text-white truncate">
                 {t("common.portalShort")}
               </div>
-              <div className="text-[11px] text-sky-300 hidden sm:block font-medium truncate">
+              <div className="text-[11px] text-sky-200 hidden sm:block font-medium truncate">
                 {t("common.govtOfMaharashtra")} · MahaIT
               </div>
             </div>
@@ -69,13 +95,13 @@ export function LandingNavbar() {
           {/* Desktop Navigation with Accessible Dropdowns */}
           <nav
             aria-label="Primary Navigation"
-            className="hidden lg:flex items-center gap-6 text-sm font-medium text-slate-200"
+            className="hidden lg:flex items-center gap-6 text-sm font-medium text-white/90"
           >
             <Link
               href="/"
               className={cn(
                 "transition-colors duration-180 hover:text-[#00A884]",
-                pathname === "/" && "text-[#00A884] font-semibold"
+                pathname === "/" && "text-white font-semibold"
               )}
             >
               {t("footer.home")}
@@ -146,7 +172,12 @@ export function LandingNavbar() {
             <LanguageSwitcher variant="dark" />
             <Link
               href="/login"
-              className="hidden sm:inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[#00A884] hover:bg-[#009474] text-white text-xs sm:text-sm font-semibold transition-colors duration-180 shadow-md shadow-[#00A884]/25"
+              className={cn(
+                "hidden sm:inline-flex items-center gap-2 px-5 py-2 text-xs font-bold uppercase tracking-wider transition-all duration-180",
+                isTransparent
+                  ? "border border-white/85 text-white hover:bg-white hover:text-[#0B3B60]"
+                  : "rounded-full bg-[#00A884] hover:bg-[#009474] text-white shadow-md shadow-[#00A884]/25"
+              )}
             >
               <Lock className="w-3.5 h-3.5" />
               {t("landing.navSignIn")}
@@ -154,7 +185,7 @@ export function LandingNavbar() {
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="lg:hidden p-2 rounded-lg text-slate-200 hover:bg-white/10 cursor-pointer"
+              className="lg:hidden p-2 rounded-lg text-white hover:bg-white/10 cursor-pointer"
               aria-label="Open navigation drawer"
             >
               <Menu className="w-5 h-5" />
@@ -202,7 +233,6 @@ export function LandingNavbar() {
                   </button>
                 </div>
 
-                {/* Navigation */}
                 <div className="space-y-1.5">
                   <div className="px-3 text-[10px] font-bold uppercase tracking-wider text-[#00A884]">
                     {t("landing.drawerNavTitle")}
@@ -236,7 +266,6 @@ export function LandingNavbar() {
                   ))}
                 </div>
 
-                {/* Portal Modules */}
                 <div className="space-y-1.5 pt-2 border-t border-white/10">
                   <div className="px-3 text-[10px] font-bold uppercase tracking-wider text-sky-300">
                     {t("landing.drawerModulesTitle")}

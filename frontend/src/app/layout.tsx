@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import {
   Plus_Jakarta_Sans,
   Inter,
+  Cormorant_Garamond,
   Geist_Mono,
   Noto_Sans_Devanagari,
 } from "next/font/google";
@@ -19,6 +20,12 @@ const inter = Inter({
   variable: "--font-inter",
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
+});
+
+const cormorantGaramond = Cormorant_Garamond({
+  variable: "--font-cormorant",
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
 });
 
 const geistMono = Geist_Mono({
@@ -46,7 +53,7 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <body
-        className={`${plusJakartaSans.variable} ${inter.variable} ${geistMono.variable} ${notoDevanagari.variable} antialiased`}
+        className={`${plusJakartaSans.variable} ${inter.variable} ${cormorantGaramond.variable} ${geistMono.variable} ${notoDevanagari.variable} antialiased`}
       >
         <LocaleProvider>
           <SmoothScrollProvider>{children}</SmoothScrollProvider>
