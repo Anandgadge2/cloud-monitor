@@ -19,7 +19,11 @@ import {
   Trash2,
 } from "lucide-react";
 import { useDashboardUser } from "@/components/layout/DashboardShell";
-import { PortalLoader } from "@/components/ui/PortalLoader";
+import {
+  RowsPlaceholder,
+  Retry,
+  useOptions,
+} from "@/components/dashboard/queries";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { formatDate, formatINR } from "@/lib/utils";
 import { apiFetch, apiUrl } from "@/lib/api";
@@ -76,7 +80,6 @@ function RequisitionsContent() {
   const [activeTab, setActiveTab] = useState<ReqTab>(
     statusParam ? "workflow" : canBuild ? "builder" : "workflow",
   );
-  const [optionsLoading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
@@ -89,16 +92,12 @@ function RequisitionsContent() {
     initialStatus,
   );
 
-  const [projects, setProjects] = useState<ProjectRecord[]>([]);
-  const [providers, setProviders] = useState<CloudProviderRecord[]>([]);
-  const [rateCards, setRateCards] = useState<RateCardItemRecord[]>([]);
-
-  const [projectId, setProjectId] = useState("");
-  const [cloudProviderId, setCloudProviderId] = useState("");
+  const [projectChoice, setProjectId] = useState("");
+  const [providerChoice, setCloudProviderId] = useState("");
   const [title, setTitle] = useState("");
   const [justification, setJustification] = useState("");
   const [durationMonths, setDurationMonths] = useState(12);
-  const [selectedSku, setSelectedSku] = useState("");
+  const [skuChoice, setSelectedSku] = useState("");
   const [lineItems, setLineItems] = useState<DraftLineItem[]>([]);
   const [remarksMap, setRemarksMap] = useState<Record<string, string>>({});
 
@@ -123,66 +122,38 @@ function RequisitionsContent() {
   );
   const filteredRequisitions = requests.items,
     filteredWorkOrders = orders.items;
-  const loading =
-    activeTab === "builder"
-      ? optionsLoading
-      : requests.loading || orders.loading;
-  const loadOptions = async () => {
-    setLoading(true);
-    try {
-      const [pRes, cRes] = await Promise.all([
-        apiFetch("/api/projects").catch(() => null),
-        apiFetch("/api/providers").catch(() => null),
-      ]);
-
-      const pList: ProjectRecord[] =
-        pRes && pRes.ok ? ((await pRes.json()).data?.projects ?? []) : [];
-      const cList: CloudProviderRecord[] =
-        cRes && cRes.ok ? ((await cRes.json()).data?.providers ?? []) : [];
-      setProjects(pList);
-      setProviders(cList);
-
-      const approvedProj =
-        pList.find((p) => p.status === "APPROVED") || pList[0];
-      if (!projectId && approvedProj) setProjectId(approvedProj.id);
-
-      const approvedCsp =
-        cList.find((c) => c.status === "APPROVED") || cList[0];
-      if (!cloudProviderId && approvedCsp) setCloudProviderId(approvedCsp.id);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    if (activeTab === "builder") void loadOptions();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab]);
-
-  useEffect(() => {
-    if (!cloudProviderId) {
-      setRateCards([]);
-      return;
-    }
-    let active = true;
-    setRateCards([]);
-    apiFetch(`/api/providers/${cloudProviderId}/rate-cards?approvedOnly=true`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j) => {
-        if (active && j?.success) {
-          const items: RateCardItemRecord[] = j.data?.rateCards ?? [];
-          setRateCards(items);
-          setSelectedSku(items[0]?.id || "");
-        }
-      })
-      .catch(() => {
-        if (active) setRateCards([]);
-      });
-    return () => {
-      active = false;
-    };
-  }, [cloudProviderId]);
-
+  const builder = activeTab === "builder";
+  const projectQuery = useOptions<ProjectRecord>(
+    builder ? "/api/projects?view=options" : null,
+    "projects",
+  );
+  const providerQuery = useOptions<CloudProviderRecord>(
+    builder ? "/api/providers?view=options" : null,
+    "providers",
+  );
+  const projects = projectQuery.items;
+  const providers = providerQuery.items;
+  const projectId =
+    projectChoice ||
+    projects.find((p) => p.status === "APPROVED")?.id ||
+    projects[0]?.id ||
+    "";
+  const cloudProviderId =
+    providerChoice ||
+    providers.find((p) => p.status === "APPROVED")?.id ||
+    providers[0]?.id ||
+    "";
+  const rates = useOptions<RateCardItemRecord>(
+    builder && cloudProviderId
+      ? "/api/providers/" + cloudProviderId + "/rate-cards?approvedOnly=true"
+      : null,
+    "rateCards",
+  );
+  const rateCards = rates.items;
+  const selectedSku = rateCards.some((r) => r.id === skuChoice)
+    ? skuChoice
+    : rateCards[0]?.id || "";
+  const loading = requests.loading || orders.loading;
   const selectedProject = useMemo(
     () => projects.find((p) => p.id === projectId) || null,
     [projects, projectId],
@@ -285,7 +256,6 @@ function RequisitionsContent() {
       setJustification("");
       setLineItems([]);
       setActiveTab("workflow");
-      requests.refresh();
     } finally {
       setSubmitting(false);
     }
@@ -317,7 +287,6 @@ function RequisitionsContent() {
         type: "success",
         text: `Updated requisition (${decision})`,
       });
-      requests.refresh();
     } finally {
       setBusyKey(null);
     }
@@ -344,7 +313,6 @@ function RequisitionsContent() {
         return;
       }
       setFeedback({ type: "success", text: `Requisition updated (${action})` });
-      requests.refresh();
     } finally {
       setBusyKey(null);
     }
@@ -367,7 +335,6 @@ function RequisitionsContent() {
         return;
       }
       setFeedback({ type: "success", text: "Work Order issued successfully" });
-      requests.refresh();
     } finally {
       setBusyKey(null);
     }
@@ -475,8 +442,12 @@ function RequisitionsContent() {
         </div>
       )}
 
+      {builder &&
+        [projectQuery, providerQuery, rates].map((q, i) =>
+          q.isError ? <Retry key={i} retry={q.refetch} /> : null,
+        )}
       {loading ? (
-        <PortalLoader />
+        <RowsPlaceholder />
       ) : (
         <>
           {/* Tab 1: Requisition Builder */}
@@ -1038,7 +1009,7 @@ function RequisitionsContent() {
 
 export default function RequisitionsPage() {
   return (
-    <Suspense fallback={<PortalLoader />}>
+    <Suspense fallback={<RowsPlaceholder />}>
       <RequisitionsContent />
     </Suspense>
   );

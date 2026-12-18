@@ -13,7 +13,6 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { useDashboardUser } from "@/components/layout/DashboardShell";
-import { StaggerCard } from "@/components/motion/MotionPrimitives";
 import type { Role } from "@/types/portal";
 
 const QUARTERS = ["ALL", "Q1 FY26", "Q2 FY26", "Q3 FY26", "Q4 FY26"] as const;
@@ -255,10 +254,10 @@ export default function AnalyticsPage() {
             icon: Clock,
             border: "border-t-4 border-t-indigo-600",
           },
-        ].map((kpi, idx) => {
+        ].map((kpi) => {
           const Icon = kpi.icon;
           return (
-            <StaggerCard key={kpi.label} index={idx}>
+            <div key={kpi.label}>
               <div
                 className={`rounded-2xl bg-white border border-[#E2E8F0] p-5 shadow-xs ${kpi.border}`}
               >
@@ -273,7 +272,7 @@ export default function AnalyticsPage() {
                 </div>
                 <div className="text-xs text-[#475569] mt-1">{kpi.sub}</div>
               </div>
-            </StaggerCard>
+            </div>
           );
         })}
       </div>
@@ -309,21 +308,21 @@ export default function AnalyticsPage() {
               >
                 <div className="flex items-end gap-1.5 w-full justify-center h-40">
                   <motion.div
-                    initial={{ height: 0 }}
+                    initial={false}
                     animate={{ height: `${Math.round((qd.budget / 34) * 100)}%` }}
                     transition={{ duration: 0.45, delay: idx * 0.06 }}
                     className="w-3 sm:w-4 rounded-t bg-slate-300"
                     title={`Budget: ₹${qd.budget} Cr`}
                   />
                   <motion.div
-                    initial={{ height: 0 }}
+                    initial={false}
                     animate={{ height: `${Math.round((qd.leg1 / 34) * 100)}%` }}
                     transition={{ duration: 0.45, delay: idx * 0.06 + 0.05 }}
                     className="w-3 sm:w-4 rounded-t bg-[#190e09]"
                     title={`Leg 1: ₹${qd.leg1} Cr`}
                   />
                   <motion.div
-                    initial={{ height: 0 }}
+                    initial={false}
                     animate={{ height: `${Math.round((qd.leg2 / 34) * 100)}%` }}
                     transition={{ duration: 0.45, delay: idx * 0.06 + 0.1 }}
                     className="w-3 sm:w-4 rounded-t bg-[#b94700]"
@@ -420,7 +419,7 @@ export default function AnalyticsPage() {
                   </div>
                   <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
                     <motion.div
-                      initial={{ width: 0 }}
+                      initial={false}
                       animate={{ width: `${pct}%` }}
                       transition={{ duration: 0.5 }}
                       className="h-full rounded-full bg-gradient-to-r from-[#190e09] to-[#b94700]"

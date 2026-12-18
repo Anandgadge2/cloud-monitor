@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useEffect, useMemo, useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { AnimatePresence, motion } from "framer-motion";
@@ -17,7 +17,12 @@ import {
   XCircle,
 } from "lucide-react";
 import { useDashboardUser } from "@/components/layout/DashboardShell";
-import { PortalLoader } from "@/components/ui/PortalLoader";
+import { usePagedList } from "@/components/dashboard/PagedList";
+import {
+  RowsPlaceholder,
+  Retry,
+  useOptions,
+} from "@/components/dashboard/queries";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { formatINR } from "@/lib/utils";
 import { apiFetch } from "@/lib/api";
@@ -62,7 +67,6 @@ function OnboardingContent() {
             : "departments";
 
   const [activeTab, setActiveTab] = useState<TabKey>(resolvedInitialTab);
-  const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
@@ -75,12 +79,7 @@ function OnboardingContent() {
     "ALL",
   );
 
-  const [departments, setDepartments] = useState<DepartmentRecord[]>([]);
-  const [projects, setProjects] = useState<ProjectRecord[]>([]);
-  const [providers, setProviders] = useState<CloudProviderRecord[]>([]);
-  const [selectedProviderId, setSelectedProviderId] = useState<string>("");
-  const [rateCards, setRateCards] = useState<RateCardItemRecord[]>([]);
-
+  const [providerChoice, setSelectedProviderId] = useState("");
   const [deptForm, setDeptForm] = useState({
     code: "",
     name: "",
@@ -128,109 +127,59 @@ function OnboardingContent() {
     else if (tabParam === "departments") setActiveTab("departments");
   }, [searchParams, isAdmin]);
 
-  const loadId = React.useRef(0);
-  const loadData = async () => {
-    const current = ++loadId.current;
-    const needsDepartment =
-      activeTab === "departments" || activeTab === "verification";
-    const needsProvider = activeTab !== "departments";
-    setLoading(true);
-    try {
-      const [dRes, pRes, cRes] = await Promise.all([
-        needsDepartment ? apiFetch("/api/departments").catch(() => null) : null,
-        needsDepartment ? apiFetch("/api/projects").catch(() => null) : null,
-        needsProvider ? apiFetch("/api/providers").catch(() => null) : null,
-      ]);
-      const dList: DepartmentRecord[] =
-        dRes && dRes.ok ? ((await dRes.json()).data?.departments ?? []) : [];
-      const pList: ProjectRecord[] =
-        pRes && pRes.ok ? ((await pRes.json()).data?.projects ?? []) : [];
-      const cList: CloudProviderRecord[] =
-        cRes && cRes.ok ? ((await cRes.json()).data?.providers ?? []) : [];
-
-      if (current !== loadId.current) return;
-      setDepartments(dList);
-      setProjects(pList);
-      setProviders(cList);
-
-      if (!projectForm.departmentId && dList.length > 0) {
-        setProjectForm((prev) => ({ ...prev, departmentId: dList[0].id }));
-      }
-      const defaultCsp = user.cloudProviderId || cList[0]?.id || "";
-      if (!selectedProviderId && defaultCsp) {
-        setSelectedProviderId(defaultCsp);
-      }
-    } finally {
-      if (current === loadId.current) setLoading(false);
-    }
-  };
-
+  const verifying = activeTab === "verification";
+  const showDepts = activeTab === "departments";
+  const showRates = activeTab === "ratecards";
+  const search = verifying ? "" : searchQuery;
+  const status = verifying ? "ALL" : statusFilter;
+  const depts = usePagedList<DepartmentRecord>(
+    showDepts || verifying ? "/api/departments" : null,
+    "departments",
+    search,
+    status,
+  );
+  const plans = usePagedList<ProjectRecord>(
+    showDepts || verifying ? "/api/projects" : null,
+    "projects",
+    search,
+    status,
+  );
+  const csps = usePagedList<CloudProviderRecord>(
+    activeTab === "csps" || verifying ? "/api/providers" : null,
+    "providers",
+    search,
+    status,
+  );
+  const departmentOptions = useOptions<DepartmentRecord>(
+    showDepts && isNodalOrAdmin ? "/api/departments?view=options" : null,
+    "departments",
+  );
+  const providerOptions = useOptions<CloudProviderRecord>(
+    showRates ? "/api/providers?view=options" : null,
+    "providers",
+  );
+  const selectedProviderId =
+    providerChoice ||
+    user.cloudProviderId ||
+    providerOptions.items[0]?.id ||
+    "";
+  const rates = usePagedList<RateCardItemRecord>(
+    showRates && selectedProviderId
+      ? "/api/providers/" + selectedProviderId + "/rate-cards"
+      : null,
+    "rateCards",
+  );
+  const rateCards = rates.items;
+  const filteredDepartments = depts.items,
+    filteredProjects = plans.items,
+    filteredProviders = csps.items;
+  const defaultDept = departmentOptions.items[0]?.id;
   useEffect(() => {
-    loadData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab]);
-
-  useEffect(() => {
-    if (!selectedProviderId || activeTab !== "ratecards") {
-      setRateCards([]);
-      return;
-    }
-    let active = true;
-    setRateCards([]);
-    apiFetch(`/api/providers/${selectedProviderId}/rate-cards`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j) => {
-        if (active && j?.success) setRateCards(j.data?.rateCards ?? []);
-      })
-      .catch(() => {
-        if (active) setRateCards([]);
-      });
-    return () => {
-      active = false;
-    };
-  }, [selectedProviderId, activeTab]);
-
-  const filteredDepartments = useMemo(() => {
-    return departments.filter((d) => {
-      if (statusFilter !== "ALL" && d.status !== statusFilter) return false;
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        return (
-          d.code.toLowerCase().includes(q) || d.name.toLowerCase().includes(q)
-        );
-      }
-      return true;
-    });
-  }, [departments, statusFilter, searchQuery]);
-
-  const filteredProjects = useMemo(() => {
-    return projects.filter((p) => {
-      if (statusFilter !== "ALL" && p.status !== statusFilter) return false;
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        return (
-          p.code.toLowerCase().includes(q) || p.name.toLowerCase().includes(q)
-        );
-      }
-      return true;
-    });
-  }, [projects, statusFilter, searchQuery]);
-
-  const filteredProviders = useMemo(() => {
-    return providers.filter((c) => {
-      if (statusFilter !== "ALL" && c.status !== statusFilter) return false;
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        return (
-          c.code.toLowerCase().includes(q) ||
-          c.name.toLowerCase().includes(q) ||
-          c.meityEmpanelmentNo.toLowerCase().includes(q)
-        );
-      }
-      return true;
-    });
-  }, [providers, statusFilter, searchQuery]);
-
+    if (defaultDept)
+      setProjectForm((prev) =>
+        prev.departmentId ? prev : { ...prev, departmentId: defaultDept },
+      );
+  }, [defaultDept]);
   const handleFileUpload = async (
     file: File,
     field: "meityCertUrl" | "kycDocUrl",
@@ -297,7 +246,6 @@ function OnboardingContent() {
         allocatedBudget: "",
         address: "",
       });
-      await loadData();
     } finally {
       setSubmitting(false);
     }
@@ -341,7 +289,6 @@ function OnboardingContent() {
         isLegacy: false,
         description: "",
       }));
-      await loadData();
     } finally {
       setSubmitting(false);
     }
@@ -379,7 +326,6 @@ function OnboardingContent() {
         text: "CSP onboarding submitted for verification",
       });
       setCspStep(1);
-      await loadData();
     } finally {
       setSubmitting(false);
     }
@@ -443,13 +389,6 @@ function OnboardingContent() {
       });
       setCsvFile(null);
       setCsvText("");
-      const rcRes = await apiFetch(
-        `/api/providers/${selectedProviderId}/rate-cards`,
-      );
-      if (rcRes.ok) {
-        const rcJson = await rcRes.json();
-        setRateCards(rcJson.data?.rateCards ?? []);
-      }
     } catch {
       setFeedback({ type: "error", text: "Invalid CSV/JSON format" });
     } finally {
@@ -468,13 +407,8 @@ function OnboardingContent() {
           body: JSON.stringify({ isApproved: !item.isApproved }),
         },
       );
-      if (res.ok) {
-        setRateCards((prev) =>
-          prev.map((r) =>
-            r.id === item.id ? { ...r, isApproved: !item.isApproved } : r,
-          ),
-        );
-      }
+      if (!res.ok)
+        setFeedback({ type: "error", text: "Unable to update rate card" });
     } finally {
       setBusyId(null);
     }
@@ -502,7 +436,6 @@ function OnboardingContent() {
         return;
       }
       setFeedback({ type: "success", text: `Updated status to ${status}` });
-      await loadData();
     } finally {
       setBusyId(null);
     }
@@ -613,873 +546,874 @@ function OnboardingContent() {
         </div>
       )}
 
-      {loading ? (
-        <PortalLoader />
-      ) : (
-        <>
-          {/* Tab 1: Departments & Projects */}
-          {activeTab === "departments" && (
-            <div className="space-y-6">
-              {isNodalOrAdmin && (
-                <div className="grid lg:grid-cols-2 gap-6">
-                  {/* Department Form */}
-                  <form
-                    onSubmit={handleCreateDept}
-                    className="rounded-2xl bg-white border border-slate-200 p-5 space-y-4 shadow-xs"
-                  >
-                    <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                      <Building2 className="w-4 h-4 text-blue-700" />
-                      {t("onboarding.deptFormTitle")}
-                    </h2>
-                    <div className="grid sm:grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-600 mb-1">
-                          {t("onboarding.deptCode")}
-                        </label>
-                        <input
-                          required
-                          placeholder={t("onboarding.deptCode")}
-                          value={deptForm.code}
-                          onChange={(e) =>
-                            setDeptForm({ ...deptForm, code: e.target.value })
-                          }
-                          className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-600 mb-1">
-                          {t("onboarding.deptName")}
-                        </label>
-                        <input
-                          required
-                          placeholder={t("onboarding.deptName")}
-                          value={deptForm.name}
-                          onChange={(e) =>
-                            setDeptForm({ ...deptForm, name: e.target.value })
-                          }
-                          className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-600 mb-1">
-                          {t("onboarding.deptNameMr")}
-                        </label>
-                        <input
-                          placeholder={t("onboarding.deptNameMr")}
-                          value={deptForm.nameMr}
-                          onChange={(e) =>
-                            setDeptForm({ ...deptForm, nameMr: e.target.value })
-                          }
-                          className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-600 mb-1">
-                          {t("onboarding.allocatedBudget")}
-                        </label>
-                        <input
-                          placeholder={t("onboarding.allocatedBudget")}
-                          value={deptForm.allocatedBudget}
-                          onChange={(e) =>
-                            setDeptForm({
-                              ...deptForm,
-                              allocatedBudget: e.target.value,
-                            })
-                          }
-                          className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-600 mb-1">
-                          {t("onboarding.gstin")}
-                        </label>
-                        <input
-                          placeholder={t("onboarding.gstin")}
-                          value={deptForm.gstin}
-                          onChange={(e) =>
-                            setDeptForm({ ...deptForm, gstin: e.target.value })
-                          }
-                          className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-600 mb-1">
-                          {t("onboarding.tan")}
-                        </label>
-                        <input
-                          placeholder={t("onboarding.tan")}
-                          value={deptForm.tan}
-                          onChange={(e) =>
-                            setDeptForm({ ...deptForm, tan: e.target.value })
-                          }
-                          className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
-                        />
-                      </div>
-                      <div className="sm:col-span-2">
-                        <label className="block text-xs font-semibold text-slate-600 mb-1">
-                          {t("onboarding.nodalEmail")}
-                        </label>
-                        <input
-                          type="email"
-                          placeholder={t("onboarding.nodalEmail")}
-                          value={deptForm.nodalOfficerEmail}
-                          onChange={(e) =>
-                            setDeptForm({
-                              ...deptForm,
-                              nodalOfficerEmail: e.target.value,
-                            })
-                          }
-                          className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
-                        />
-                      </div>
-                    </div>
-                    <button
-                      type="submit"
-                      disabled={submitting}
-                      className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[#b94700] hover:bg-[#8f3800] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
-                    >
-                      {submitting && (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      )}
-                      {t("common.submit")}
-                    </button>
-                  </form>
-
-                  {/* Project Form */}
-                  <form
-                    onSubmit={handleCreateProject}
-                    className="rounded-2xl bg-white border border-slate-200 p-5 space-y-4 shadow-xs"
-                  >
-                    <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                      <FolderKanban className="w-4 h-4 text-indigo-700" />
-                      {t("onboarding.projectFormTitle")}
-                    </h2>
-                    <div className="grid sm:grid-cols-2 gap-3">
-                      <select
-                        required
-                        value={projectForm.departmentId}
-                        onChange={(e) =>
-                          setProjectForm({
-                            ...projectForm,
-                            departmentId: e.target.value,
-                          })
-                        }
-                        className="px-3 py-2 rounded-lg border border-slate-200 text-sm sm:col-span-2"
-                      >
-                        <option value="">{t("onboarding.selectDept")}</option>
-                        {departments.map((d) => (
-                          <option key={d.id} value={d.id}>
-                            {d.code} — {d.name}
-                          </option>
-                        ))}
-                      </select>
-                      <input
-                        required
-                        placeholder={t("onboarding.projectCode")}
-                        value={projectForm.code}
-                        onChange={(e) =>
-                          setProjectForm({
-                            ...projectForm,
-                            code: e.target.value,
-                          })
-                        }
-                        className="px-3 py-2 rounded-lg border border-slate-200 text-sm"
-                      />
-                      <input
-                        required
-                        placeholder={t("onboarding.sanctionedBudget")}
-                        value={projectForm.sanctionedBudget}
-                        onChange={(e) =>
-                          setProjectForm({
-                            ...projectForm,
-                            sanctionedBudget: e.target.value,
-                          })
-                        }
-                        className="px-3 py-2 rounded-lg border border-slate-200 text-sm"
-                      />
-                      <input
-                        required
-                        placeholder={t("onboarding.projectName")}
-                        value={projectForm.name}
-                        onChange={(e) =>
-                          setProjectForm({
-                            ...projectForm,
-                            name: e.target.value,
-                          })
-                        }
-                        className="px-3 py-2 rounded-lg border border-slate-200 text-sm"
-                      />
-                      <input
-                        placeholder={t("onboarding.projectNameMr")}
-                        value={projectForm.nameMr}
-                        onChange={(e) =>
-                          setProjectForm({
-                            ...projectForm,
-                            nameMr: e.target.value,
-                          })
-                        }
-                        className="px-3 py-2 rounded-lg border border-slate-200 text-sm"
-                      />
-                      <label className="flex items-center gap-2 text-xs text-slate-700 sm:col-span-2">
-                        <input
-                          type="checkbox"
-                          checked={projectForm.isLegacy}
-                          onChange={(e) =>
-                            setProjectForm({
-                              ...projectForm,
-                              isLegacy: e.target.checked,
-                            })
-                          }
-                        />
-                        {t("onboarding.legacyProject")}
-                      </label>
-                    </div>
-                    <button
-                      type="submit"
-                      disabled={submitting}
-                      className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[#190e09] hover:bg-[#492718] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
-                    >
-                      {submitting && (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      )}
-                      {t("common.submit")}
-                    </button>
-                  </form>
-                </div>
-              )}
-
-              {/* Registered Departments & Projects Tables */}
-              <div className="grid lg:grid-cols-2 gap-6">
-                <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-xs overflow-x-auto">
-                  <h3 className="text-sm font-bold text-slate-900 mb-3">
-                    {t("onboarding.departmentsList")} (
-                    {filteredDepartments.length})
-                  </h3>
-                  <table className="w-full text-left text-xs">
-                    <thead className="text-slate-500 border-b border-slate-200 whitespace-nowrap">
-                      <tr>
-                        <th className="py-2 pr-3">
-                          {t("onboarding.deptCode")}
-                        </th>
-                        <th className="py-2 pr-3">
-                          {t("onboarding.deptName")}
-                        </th>
-                        <th className="py-2 pr-3">
-                          {t("onboarding.allocatedBudget")}
-                        </th>
-                        <th className="py-2">{t("common.status")}</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {filteredDepartments.length === 0 ? (
-                        <tr>
-                          <td
-                            colSpan={4}
-                            className="py-6 text-center text-slate-500"
-                          >
-                            {t("common.noRecords")}
-                          </td>
-                        </tr>
-                      ) : (
-                        filteredDepartments.map((d) => (
-                          <tr key={d.id}>
-                            <td className="py-2.5 pr-3 font-mono font-semibold">
-                              {d.code}
-                            </td>
-                            <td className="py-2.5 pr-3">{d.name}</td>
-                            <td className="py-2.5 pr-3 font-mono">
-                              {formatINR(d.allocatedBudget)}
-                            </td>
-                            <td className="py-2.5">
-                              <StatusBadge status={d.status} />
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-
-                <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-xs overflow-x-auto">
-                  <h3 className="text-sm font-bold text-slate-900 mb-3">
-                    {t("onboarding.projectsList")} ({filteredProjects.length})
-                  </h3>
-                  <table className="w-full text-left text-xs">
-                    <thead className="text-slate-500 border-b border-slate-200 whitespace-nowrap">
-                      <tr>
-                        <th className="py-2 pr-3">
-                          {t("onboarding.projectCode")}
-                        </th>
-                        <th className="py-2 pr-3">
-                          {t("onboarding.projectName")}
-                        </th>
-                        <th className="py-2 pr-3">
-                          {t("dashboard.budgetUtilization")}
-                        </th>
-                        <th className="py-2">{t("common.status")}</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {filteredProjects.length === 0 ? (
-                        <tr>
-                          <td
-                            colSpan={4}
-                            className="py-6 text-center text-slate-500"
-                          >
-                            {t("common.noRecords")}
-                          </td>
-                        </tr>
-                      ) : (
-                        filteredProjects.map((p) => {
-                          const sanctioned = Number(p.sanctionedBudget || 0);
-                          const utilized = Number(p.utilizedBudget || 0);
-                          const pct =
-                            sanctioned > 0
-                              ? Math.min(
-                                  100,
-                                  Math.round((utilized / sanctioned) * 100),
-                                )
-                              : 0;
-                          return (
-                            <tr key={p.id}>
-                              <td className="py-2.5 pr-3 font-mono font-semibold">
-                                {p.code}
-                              </td>
-                              <td className="py-2.5 pr-3">{p.name}</td>
-                              <td className="py-2.5 pr-3 min-w-[140px]">
-                                <div className="flex justify-between font-mono text-[11px] mb-1">
-                                  <span>{formatINR(utilized)}</span>
-                                  <span className="text-slate-500">{pct}%</span>
-                                </div>
-                                <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
-                                  <div
-                                    className="h-full rounded-full bg-blue-600"
-                                    style={{ width: `${pct}%` }}
-                                  />
-                                </div>
-                              </td>
-                              <td className="py-2.5">
-                                <StatusBadge status={p.status} />
-                              </td>
-                            </tr>
-                          );
-                        })
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Tab 2: CSP Multi-Step Empanelment */}
-          {activeTab === "csps" && (
-            <div className="space-y-6">
-              {isCspOrAdmin && (
-                <div className="rounded-2xl bg-white border border-slate-200 p-6 shadow-xs space-y-5">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <h2 className="text-sm font-bold text-slate-900">
-                      {t("onboarding.cspFormTitle")}
-                    </h2>
-                    <div className="flex flex-wrap items-center gap-2 text-xs">
-                      {[1, 2, 3].map((step) => (
-                        <span
-                          key={step}
-                          className={`px-2.5 py-1 rounded-full font-semibold ${
-                            cspStep === step
-                              ? "bg-blue-700 text-white"
-                              : "bg-slate-100 text-slate-600"
-                          }`}
-                        >
-                          {t(`onboarding.cspStep${step}`)}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-
-                  {cspStep === 1 && (
-                    <div className="grid sm:grid-cols-2 gap-4">
-                      <input
-                        placeholder={t("onboarding.cspCode")}
-                        value={cspForm.code}
-                        onChange={(e) =>
-                          setCspForm({ ...cspForm, code: e.target.value })
-                        }
-                        className="px-3 py-2 rounded-lg border border-slate-200 text-sm"
-                      />
-                      <input
-                        required
-                        placeholder={t("onboarding.cspName")}
-                        value={cspForm.name}
-                        onChange={(e) =>
-                          setCspForm({ ...cspForm, name: e.target.value })
-                        }
-                        className="px-3 py-2 rounded-lg border border-slate-200 text-sm"
-                      />
-                      <input
-                        required
-                        placeholder={t("onboarding.meityNo")}
-                        value={cspForm.meityEmpanelmentNo}
-                        onChange={(e) =>
-                          setCspForm({
-                            ...cspForm,
-                            meityEmpanelmentNo: e.target.value,
-                          })
-                        }
-                        className="px-3 py-2 rounded-lg border border-slate-200 text-sm"
-                      />
-                      <input
-                        required
-                        type="email"
-                        placeholder={t("onboarding.contactEmail")}
-                        value={cspForm.contactEmail}
-                        onChange={(e) =>
-                          setCspForm({
-                            ...cspForm,
-                            contactEmail: e.target.value,
-                          })
-                        }
-                        className="px-3 py-2 rounded-lg border border-slate-200 text-sm"
-                      />
-                    </div>
-                  )}
-
-                  {cspStep === 2 && (
-                    <div className="grid sm:grid-cols-2 gap-4">
-                      <input
-                        placeholder={t("onboarding.gstin")}
-                        value={cspForm.gstin}
-                        onChange={(e) =>
-                          setCspForm({ ...cspForm, gstin: e.target.value })
-                        }
-                        className="px-3 py-2 rounded-lg border border-slate-200 text-sm"
-                      />
-                      <input
-                        placeholder={t("onboarding.pan")}
-                        value={cspForm.pan}
-                        onChange={(e) =>
-                          setCspForm({ ...cspForm, pan: e.target.value })
-                        }
-                        className="px-3 py-2 rounded-lg border border-slate-200 text-sm"
-                      />
-                      <div className="p-3 rounded-xl border border-dashed border-slate-300 space-y-2">
-                        <div className="text-xs font-semibold text-slate-700">
-                          {t("onboarding.meityCert")}
-                        </div>
-                        <input
-                          type="file"
-                          accept=".pdf,image/*"
-                          onChange={(e) => {
-                            const f = e.target.files?.[0];
-                            if (f) handleFileUpload(f, "meityCertUrl");
-                          }}
-                          className="text-xs"
-                        />
-                        {uploadingField === "meityCertUrl" && (
-                          <div className="inline-flex items-center gap-1.5 text-xs text-blue-700">
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            {t("common.uploading")}
-                          </div>
-                        )}
-                        {cspForm.meityCertUrl && (
-                          <div className="text-xs text-emerald-700 truncate">
-                            ✓ {cspForm.meityCertUrl}
-                          </div>
-                        )}
-                      </div>
-                      <div className="p-3 rounded-xl border border-dashed border-slate-300 space-y-2">
-                        <div className="text-xs font-semibold text-slate-700">
-                          {t("onboarding.kycDoc")}
-                        </div>
-                        <input
-                          type="file"
-                          accept=".pdf,image/*"
-                          onChange={(e) => {
-                            const f = e.target.files?.[0];
-                            if (f) handleFileUpload(f, "kycDocUrl");
-                          }}
-                          className="text-xs"
-                        />
-                        {uploadingField === "kycDocUrl" && (
-                          <div className="inline-flex items-center gap-1.5 text-xs text-blue-700">
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            {t("common.uploading")}
-                          </div>
-                        )}
-                        {cspForm.kycDocUrl && (
-                          <div className="text-xs text-emerald-700 truncate">
-                            ✓ {cspForm.kycDocUrl}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-
-                  {cspStep === 3 && (
-                    <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 text-xs space-y-1.5">
-                      <div>
-                        <strong>{t("onboarding.cspName")}:</strong>{" "}
-                        {cspForm.name}
-                      </div>
-                      <div>
-                        <strong>{t("onboarding.meityNo")}:</strong>{" "}
-                        {cspForm.meityEmpanelmentNo}
-                      </div>
-                      <div>
-                        <strong>
-                          {t("onboarding.gstin")} / {t("onboarding.pan")}:
-                        </strong>{" "}
-                        {cspForm.gstin || "—"} / {cspForm.pan || "—"}
-                      </div>
-                      <div>
-                        <strong>{t("onboarding.contactEmail")}:</strong>{" "}
-                        {cspForm.contactEmail}
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="flex items-center justify-between pt-2">
-                    <button
-                      type="button"
-                      disabled={cspStep === 1}
-                      onClick={() =>
-                        setCspStep((s) => (s > 1 ? ((s - 1) as 1 | 2) : s))
+      {departmentOptions.isError && <Retry retry={departmentOptions.refetch} />}
+      {providerOptions.isError && <Retry retry={providerOptions.refetch} />}
+      {/* Tab 1: Departments & Projects */}
+      {activeTab === "departments" && (
+        <div className="space-y-6">
+          {isNodalOrAdmin && (
+            <div className="grid lg:grid-cols-2 gap-6">
+              {/* Department Form */}
+              <form
+                onSubmit={handleCreateDept}
+                className="rounded-2xl bg-white border border-slate-200 p-5 space-y-4 shadow-xs"
+              >
+                <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <Building2 className="w-4 h-4 text-blue-700" />
+                  {t("onboarding.deptFormTitle")}
+                </h2>
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      {t("onboarding.deptCode")}
+                    </label>
+                    <input
+                      required
+                      placeholder={t("onboarding.deptCode")}
+                      value={deptForm.code}
+                      onChange={(e) =>
+                        setDeptForm({ ...deptForm, code: e.target.value })
                       }
-                      className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold disabled:opacity-40 cursor-pointer"
-                    >
-                      {t("common.back")}
-                    </button>
-                    {cspStep < 3 ? (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setCspStep((s) => (s < 3 ? ((s + 1) as 2 | 3) : s))
-                        }
-                        className="px-4 py-2 rounded-full bg-[#190e09] hover:bg-[#492718] text-white text-xs font-semibold cursor-pointer"
-                      >
-                        {t("common.next")}
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={submitting}
-                        onClick={handleCspSubmit}
-                        className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
-                      >
-                        {submitting && (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        )}
-                        {t("common.submit")}
-                      </button>
-                    )}
+                      className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      {t("onboarding.deptName")}
+                    </label>
+                    <input
+                      required
+                      placeholder={t("onboarding.deptName")}
+                      value={deptForm.name}
+                      onChange={(e) =>
+                        setDeptForm({ ...deptForm, name: e.target.value })
+                      }
+                      className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      {t("onboarding.deptNameMr")}
+                    </label>
+                    <input
+                      placeholder={t("onboarding.deptNameMr")}
+                      value={deptForm.nameMr}
+                      onChange={(e) =>
+                        setDeptForm({ ...deptForm, nameMr: e.target.value })
+                      }
+                      className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      {t("onboarding.allocatedBudget")}
+                    </label>
+                    <input
+                      placeholder={t("onboarding.allocatedBudget")}
+                      value={deptForm.allocatedBudget}
+                      onChange={(e) =>
+                        setDeptForm({
+                          ...deptForm,
+                          allocatedBudget: e.target.value,
+                        })
+                      }
+                      className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      {t("onboarding.gstin")}
+                    </label>
+                    <input
+                      placeholder={t("onboarding.gstin")}
+                      value={deptForm.gstin}
+                      onChange={(e) =>
+                        setDeptForm({ ...deptForm, gstin: e.target.value })
+                      }
+                      className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      {t("onboarding.tan")}
+                    </label>
+                    <input
+                      placeholder={t("onboarding.tan")}
+                      value={deptForm.tan}
+                      onChange={(e) =>
+                        setDeptForm({ ...deptForm, tan: e.target.value })
+                      }
+                      className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      {t("onboarding.nodalEmail")}
+                    </label>
+                    <input
+                      type="email"
+                      placeholder={t("onboarding.nodalEmail")}
+                      value={deptForm.nodalOfficerEmail}
+                      onChange={(e) =>
+                        setDeptForm({
+                          ...deptForm,
+                          nodalOfficerEmail: e.target.value,
+                        })
+                      }
+                      className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                    />
                   </div>
                 </div>
-              )}
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[#b94700] hover:bg-[#8f3800] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                >
+                  {submitting && (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  )}
+                  {t("common.submit")}
+                </button>
+              </form>
 
-              {/* Empaneled CSPs Table */}
-              <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-xs overflow-x-auto">
-                <h3 className="text-sm font-bold text-slate-900 mb-3">
-                  {t("onboarding.cspsList")} ({filteredProviders.length})
-                </h3>
-                <table className="w-full text-left text-xs">
-                  <thead className="text-slate-500 border-b border-slate-200">
-                    <tr>
-                      <th className="py-2 pr-3">{t("onboarding.cspCode")}</th>
-                      <th className="py-2 pr-3">{t("onboarding.cspName")}</th>
-                      <th className="py-2 pr-3">{t("onboarding.meityNo")}</th>
-                      <th className="py-2 pr-3">
-                        {t("onboarding.contactEmail")}
-                      </th>
-                      <th className="py-2">{t("common.status")}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {filteredProviders.length === 0 ? (
-                      <tr>
-                        <td
-                          colSpan={5}
-                          className="py-6 text-center text-slate-500"
-                        >
-                          {t("common.noRecords")}
-                        </td>
-                      </tr>
-                    ) : (
-                      filteredProviders.map((c) => (
-                        <tr key={c.id}>
-                          <td className="py-2.5 pr-3 font-mono font-semibold">
-                            {c.code}
-                          </td>
-                          <td className="py-2.5 pr-3">{c.name}</td>
-                          <td className="py-2.5 pr-3 font-mono">
-                            {c.meityEmpanelmentNo}
-                          </td>
-                          <td className="py-2.5 pr-3">{c.contactEmail}</td>
-                          <td className="py-2.5">
-                            <StatusBadge status={c.status} />
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-
-          {/* Tab 3: Rate Cards */}
-          {activeTab === "ratecards" && (
-            <div className="space-y-6">
-              <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-xs space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h2 className="text-sm font-bold text-slate-900">
-                    {t("onboarding.rateCardUploadTitle")}
-                  </h2>
+              {/* Project Form */}
+              <form
+                onSubmit={handleCreateProject}
+                className="rounded-2xl bg-white border border-slate-200 p-5 space-y-4 shadow-xs"
+              >
+                <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <FolderKanban className="w-4 h-4 text-indigo-700" />
+                  {t("onboarding.projectFormTitle")}
+                </h2>
+                <div className="grid sm:grid-cols-2 gap-3">
                   <select
-                    value={selectedProviderId}
-                    onChange={(e) => setSelectedProviderId(e.target.value)}
-                    className="px-3 py-2 rounded-lg border border-slate-200 text-xs font-medium"
+                    required
+                    value={projectForm.departmentId}
+                    onChange={(e) =>
+                      setProjectForm({
+                        ...projectForm,
+                        departmentId: e.target.value,
+                      })
+                    }
+                    className="px-3 py-2 rounded-lg border border-slate-200 text-sm sm:col-span-2"
                   >
-                    <option value="">{t("onboarding.selectCsp")}</option>
-                    {providers.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.code} — {c.name}
+                    <option value="">{t("onboarding.selectDept")}</option>
+                    {departmentOptions.items.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.code} — {d.name}
                       </option>
                     ))}
                   </select>
-                </div>
-
-                {isCspOrAdmin && selectedProviderId && (
-                  <form
-                    onSubmit={handleRateCardUpload}
-                    className="space-y-3 border-t border-slate-100 pt-4"
-                  >
-                    <p className="text-xs text-slate-500">
-                      {t("onboarding.csvHelp")}
-                    </p>
-                    <div className="flex flex-wrap items-center gap-3">
-                      <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-xs font-semibold cursor-pointer hover:bg-slate-100">
-                        <Upload className="w-3.5 h-3.5" />
-                        <span>
-                          {csvFile ? csvFile.name : "CSV / XLSX File"}
-                        </span>
-                        <input
-                          type="file"
-                          accept=".csv,.txt"
-                          onChange={(e) =>
-                            setCsvFile(e.target.files?.[0] || null)
-                          }
-                          className="hidden"
-                        />
-                      </label>
-                    </div>
-                    <textarea
-                      rows={3}
-                      placeholder="skuCode,serviceCategory,serviceName,unit,unitRate,gstPercent"
-                      value={csvText}
-                      onChange={(e) => setCsvText(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs font-mono"
+                  <input
+                    required
+                    placeholder={t("onboarding.projectCode")}
+                    value={projectForm.code}
+                    onChange={(e) =>
+                      setProjectForm({
+                        ...projectForm,
+                        code: e.target.value,
+                      })
+                    }
+                    className="px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                  />
+                  <input
+                    required
+                    placeholder={t("onboarding.sanctionedBudget")}
+                    value={projectForm.sanctionedBudget}
+                    onChange={(e) =>
+                      setProjectForm({
+                        ...projectForm,
+                        sanctionedBudget: e.target.value,
+                      })
+                    }
+                    className="px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                  />
+                  <input
+                    required
+                    placeholder={t("onboarding.projectName")}
+                    value={projectForm.name}
+                    onChange={(e) =>
+                      setProjectForm({
+                        ...projectForm,
+                        name: e.target.value,
+                      })
+                    }
+                    className="px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                  />
+                  <input
+                    placeholder={t("onboarding.projectNameMr")}
+                    value={projectForm.nameMr}
+                    onChange={(e) =>
+                      setProjectForm({
+                        ...projectForm,
+                        nameMr: e.target.value,
+                      })
+                    }
+                    className="px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                  />
+                  <label className="flex items-center gap-2 text-xs text-slate-700 sm:col-span-2">
+                    <input
+                      type="checkbox"
+                      checked={projectForm.isLegacy}
+                      onChange={(e) =>
+                        setProjectForm({
+                          ...projectForm,
+                          isLegacy: e.target.checked,
+                        })
+                      }
                     />
-                    <button
-                      type="submit"
-                      disabled={submitting || (!csvFile && !csvText.trim())}
-                      className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[#b94700] hover:bg-[#8f3800] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
-                    >
-                      {submitting && (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      )}
-                      {t("common.submit")}
-                    </button>
-                  </form>
-                )}
-
-                <div className="overflow-x-auto pt-2">
-                  <table className="w-full text-left text-xs">
-                    <thead className="text-slate-500 border-b border-slate-200 whitespace-nowrap">
-                      <tr>
-                        <th className="py-2 pr-3">{t("onboarding.skuCode")}</th>
-                        <th className="py-2 pr-3">
-                          {t("onboarding.category")}
-                        </th>
-                        <th className="py-2 pr-3">
-                          {t("onboarding.serviceName")}
-                        </th>
-                        <th className="py-2 pr-3">{t("onboarding.unit")}</th>
-                        <th className="py-2 pr-3">
-                          {t("onboarding.unitRate")}
-                        </th>
-                        <th className="py-2 pr-3">
-                          {t("onboarding.gstPercent")}
-                        </th>
-                        <th className="py-2 pr-3">{t("common.status")}</th>
-                        {isAdmin && (
-                          <th className="py-2">{t("common.actions")}</th>
-                        )}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {rateCards.map((item) => (
-                        <tr key={item.id}>
-                          <td className="py-2.5 pr-3 font-mono font-semibold">
-                            {item.skuCode}
-                          </td>
-                          <td className="py-2.5 pr-3">
-                            {item.serviceCategory}
-                          </td>
-                          <td className="py-2.5 pr-3">{item.serviceName}</td>
-                          <td className="py-2.5 pr-3">{item.unit}</td>
-                          <td className="py-2.5 pr-3 font-mono">
-                            {formatINR(item.unitRate)}
-                          </td>
-                          <td className="py-2.5 pr-3">{item.gstPercent}%</td>
-                          <td className="py-2.5 pr-3">
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${
-                                item.isApproved
-                                  ? "bg-emerald-50 text-emerald-700"
-                                  : "bg-amber-50 text-amber-700"
-                              }`}
-                            >
-                              {item.isApproved
-                                ? t("onboarding.approved")
-                                : t("onboarding.pendingApproval")}
-                            </span>
-                          </td>
-                          {isAdmin && (
-                            <td className="py-2.5">
-                              <button
-                                type="button"
-                                disabled={busyId === item.id}
-                                onClick={() =>
-                                  handleToggleRateCardApprove(item)
-                                }
-                                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#190e09] hover:bg-[#492718] disabled:opacity-60 text-white text-[11px] font-semibold cursor-pointer"
-                              >
-                                {busyId === item.id && (
-                                  <Loader2 className="w-3 h-3 animate-spin" />
-                                )}
-                                {t("onboarding.approveSku")}
-                              </button>
-                            </td>
-                          )}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                    {t("onboarding.legacyProject")}
+                  </label>
                 </div>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[#190e09] hover:bg-[#492718] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                >
+                  {submitting && (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  )}
+                  {t("common.submit")}
+                </button>
+              </form>
+            </div>
+          )}
+
+          {/* Registered Departments & Projects Tables */}
+          <div className="grid lg:grid-cols-2 gap-6">
+            <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-xs overflow-x-auto">
+              <h3 className="text-sm font-bold text-slate-900 mb-3">
+                {t("onboarding.departmentsList")}
+              </h3>
+              <table className="w-full text-left text-xs">
+                <thead className="text-slate-500 border-b border-slate-200 whitespace-nowrap">
+                  <tr>
+                    <th className="py-2 pr-3">{t("onboarding.deptCode")}</th>
+                    <th className="py-2 pr-3">{t("onboarding.deptName")}</th>
+                    <th className="py-2 pr-3">
+                      {t("onboarding.allocatedBudget")}
+                    </th>
+                    <th className="py-2">{t("common.status")}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {depts.loading && (
+                    <tr>
+                      <td colSpan={8}>
+                        <RowsPlaceholder rows={2} />
+                      </td>
+                    </tr>
+                  )}
+                  {depts.loading ||
+                  depts.failed ? null : filteredDepartments.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={4}
+                        className="py-6 text-center text-slate-500"
+                      >
+                        {t("common.noRecords")}
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredDepartments.map((d) => (
+                      <tr key={d.id}>
+                        <td className="py-2.5 pr-3 font-mono font-semibold">
+                          {d.code}
+                        </td>
+                        <td className="py-2.5 pr-3">{d.name}</td>
+                        <td className="py-2.5 pr-3 font-mono">
+                          {formatINR(d.allocatedBudget)}
+                        </td>
+                        <td className="py-2.5">
+                          <StatusBadge status={d.status} />
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+              {depts.controls}
+            </div>
+
+            <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-xs overflow-x-auto">
+              <h3 className="text-sm font-bold text-slate-900 mb-3">
+                {t("onboarding.projectsList")}
+              </h3>
+              <table className="w-full text-left text-xs">
+                <thead className="text-slate-500 border-b border-slate-200 whitespace-nowrap">
+                  <tr>
+                    <th className="py-2 pr-3">{t("onboarding.projectCode")}</th>
+                    <th className="py-2 pr-3">{t("onboarding.projectName")}</th>
+                    <th className="py-2 pr-3">
+                      {t("dashboard.budgetUtilization")}
+                    </th>
+                    <th className="py-2">{t("common.status")}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {plans.loading && (
+                    <tr>
+                      <td colSpan={8}>
+                        <RowsPlaceholder rows={2} />
+                      </td>
+                    </tr>
+                  )}
+                  {plans.loading ||
+                  plans.failed ? null : filteredProjects.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={4}
+                        className="py-6 text-center text-slate-500"
+                      >
+                        {t("common.noRecords")}
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredProjects.map((p) => {
+                      const sanctioned = Number(p.sanctionedBudget || 0);
+                      const utilized = Number(p.utilizedBudget || 0);
+                      const pct =
+                        sanctioned > 0
+                          ? Math.min(
+                              100,
+                              Math.round((utilized / sanctioned) * 100),
+                            )
+                          : 0;
+                      return (
+                        <tr key={p.id}>
+                          <td className="py-2.5 pr-3 font-mono font-semibold">
+                            {p.code}
+                          </td>
+                          <td className="py-2.5 pr-3">{p.name}</td>
+                          <td className="py-2.5 pr-3 min-w-[140px]">
+                            <div className="flex justify-between font-mono text-[11px] mb-1">
+                              <span>{formatINR(utilized)}</span>
+                              <span className="text-slate-500">{pct}%</span>
+                            </div>
+                            <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                              <div
+                                className="h-full rounded-full bg-blue-600"
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                          </td>
+                          <td className="py-2.5">
+                            <StatusBadge status={p.status} />
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+              {plans.controls}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Tab 2: CSP Multi-Step Empanelment */}
+      {activeTab === "csps" && (
+        <div className="space-y-6">
+          {isCspOrAdmin && (
+            <div className="rounded-2xl bg-white border border-slate-200 p-6 shadow-xs space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-sm font-bold text-slate-900">
+                  {t("onboarding.cspFormTitle")}
+                </h2>
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  {[1, 2, 3].map((step) => (
+                    <span
+                      key={step}
+                      className={`px-2.5 py-1 rounded-full font-semibold ${
+                        cspStep === step
+                          ? "bg-blue-700 text-white"
+                          : "bg-slate-100 text-slate-600"
+                      }`}
+                    >
+                      {t(`onboarding.cspStep${step}`)}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              {cspStep === 1 && (
+                <div className="grid sm:grid-cols-2 gap-4">
+                  <input
+                    placeholder={t("onboarding.cspCode")}
+                    value={cspForm.code}
+                    onChange={(e) =>
+                      setCspForm({ ...cspForm, code: e.target.value })
+                    }
+                    className="px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                  />
+                  <input
+                    required
+                    placeholder={t("onboarding.cspName")}
+                    value={cspForm.name}
+                    onChange={(e) =>
+                      setCspForm({ ...cspForm, name: e.target.value })
+                    }
+                    className="px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                  />
+                  <input
+                    required
+                    placeholder={t("onboarding.meityNo")}
+                    value={cspForm.meityEmpanelmentNo}
+                    onChange={(e) =>
+                      setCspForm({
+                        ...cspForm,
+                        meityEmpanelmentNo: e.target.value,
+                      })
+                    }
+                    className="px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                  />
+                  <input
+                    required
+                    type="email"
+                    placeholder={t("onboarding.contactEmail")}
+                    value={cspForm.contactEmail}
+                    onChange={(e) =>
+                      setCspForm({
+                        ...cspForm,
+                        contactEmail: e.target.value,
+                      })
+                    }
+                    className="px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                  />
+                </div>
+              )}
+
+              {cspStep === 2 && (
+                <div className="grid sm:grid-cols-2 gap-4">
+                  <input
+                    placeholder={t("onboarding.gstin")}
+                    value={cspForm.gstin}
+                    onChange={(e) =>
+                      setCspForm({ ...cspForm, gstin: e.target.value })
+                    }
+                    className="px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                  />
+                  <input
+                    placeholder={t("onboarding.pan")}
+                    value={cspForm.pan}
+                    onChange={(e) =>
+                      setCspForm({ ...cspForm, pan: e.target.value })
+                    }
+                    className="px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                  />
+                  <div className="p-3 rounded-xl border border-dashed border-slate-300 space-y-2">
+                    <div className="text-xs font-semibold text-slate-700">
+                      {t("onboarding.meityCert")}
+                    </div>
+                    <input
+                      type="file"
+                      accept=".pdf,image/*"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) handleFileUpload(f, "meityCertUrl");
+                      }}
+                      className="text-xs"
+                    />
+                    {uploadingField === "meityCertUrl" && (
+                      <div className="inline-flex items-center gap-1.5 text-xs text-blue-700">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        {t("common.uploading")}
+                      </div>
+                    )}
+                    {cspForm.meityCertUrl && (
+                      <div className="text-xs text-emerald-700 truncate">
+                        ✓ {cspForm.meityCertUrl}
+                      </div>
+                    )}
+                  </div>
+                  <div className="p-3 rounded-xl border border-dashed border-slate-300 space-y-2">
+                    <div className="text-xs font-semibold text-slate-700">
+                      {t("onboarding.kycDoc")}
+                    </div>
+                    <input
+                      type="file"
+                      accept=".pdf,image/*"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) handleFileUpload(f, "kycDocUrl");
+                      }}
+                      className="text-xs"
+                    />
+                    {uploadingField === "kycDocUrl" && (
+                      <div className="inline-flex items-center gap-1.5 text-xs text-blue-700">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        {t("common.uploading")}
+                      </div>
+                    )}
+                    {cspForm.kycDocUrl && (
+                      <div className="text-xs text-emerald-700 truncate">
+                        ✓ {cspForm.kycDocUrl}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {cspStep === 3 && (
+                <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 text-xs space-y-1.5">
+                  <div>
+                    <strong>{t("onboarding.cspName")}:</strong> {cspForm.name}
+                  </div>
+                  <div>
+                    <strong>{t("onboarding.meityNo")}:</strong>{" "}
+                    {cspForm.meityEmpanelmentNo}
+                  </div>
+                  <div>
+                    <strong>
+                      {t("onboarding.gstin")} / {t("onboarding.pan")}:
+                    </strong>{" "}
+                    {cspForm.gstin || "—"} / {cspForm.pan || "—"}
+                  </div>
+                  <div>
+                    <strong>{t("onboarding.contactEmail")}:</strong>{" "}
+                    {cspForm.contactEmail}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between pt-2">
+                <button
+                  type="button"
+                  disabled={cspStep === 1}
+                  onClick={() =>
+                    setCspStep((s) => (s > 1 ? ((s - 1) as 1 | 2) : s))
+                  }
+                  className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold disabled:opacity-40 cursor-pointer"
+                >
+                  {t("common.back")}
+                </button>
+                {cspStep < 3 ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCspStep((s) => (s < 3 ? ((s + 1) as 2 | 3) : s))
+                    }
+                    className="px-4 py-2 rounded-full bg-[#190e09] hover:bg-[#492718] text-white text-xs font-semibold cursor-pointer"
+                  >
+                    {t("common.next")}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={handleCspSubmit}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    {submitting && (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    )}
+                    {t("common.submit")}
+                  </button>
+                )}
               </div>
             </div>
           )}
 
-          {/* Tab 4: MahaIT Admin Verification Queue */}
-          {activeTab === "verification" && isAdmin && (
-            <div className="space-y-6">
-              {[
-                {
-                  title: t("onboarding.departmentsList"),
-                  type: "departments" as const,
-                  items: departments.map((d) => ({
-                    id: d.id,
-                    code: d.code,
-                    name: d.name,
-                    status: d.status,
-                  })),
-                },
-                {
-                  title: t("onboarding.projectsList"),
-                  type: "projects" as const,
-                  items: projects.map((p) => ({
-                    id: p.id,
-                    code: p.code,
-                    name: p.name,
-                    status: p.status,
-                  })),
-                },
-                {
-                  title: t("onboarding.cspsList"),
-                  type: "providers" as const,
-                  items: providers.map((c) => ({
-                    id: c.id,
-                    code: c.code,
-                    name: c.name,
-                    status: c.status,
-                  })),
-                },
-              ].map((group) => (
-                <div
-                  key={group.type}
-                  className="rounded-2xl bg-white border border-slate-200 p-5 shadow-xs overflow-x-auto"
-                >
-                  <h3 className="text-sm font-bold text-slate-900 mb-3">
-                    {group.title}
-                  </h3>
-                  <table className="w-full text-left text-xs">
-                    <thead className="text-slate-500 border-b border-slate-200 whitespace-nowrap">
-                      <tr>
-                        <th className="py-2 pr-3">Code</th>
-                        <th className="py-2 pr-3">Name</th>
-                        <th className="py-2 pr-3">{t("common.status")}</th>
-                        <th className="py-2">{t("common.actions")}</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {group.items.map((item) => (
-                        <tr key={item.id}>
-                          <td className="py-2.5 pr-3 font-mono font-semibold">
-                            {item.code}
-                          </td>
-                          <td className="py-2.5 pr-3">{item.name}</td>
-                          <td className="py-2.5 pr-3">
-                            <StatusBadge status={item.status} />
-                          </td>
-                          <td className="py-2.5 flex items-center gap-2">
-                            <button
-                              type="button"
-                              disabled={busyId === `${item.id}-APPROVED`}
-                              onClick={() =>
-                                handleVerifyEntity(
-                                  group.type,
-                                  item.id,
-                                  "APPROVED",
-                                )
-                              }
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 disabled:opacity-60 text-white font-semibold cursor-pointer"
-                            >
-                              {busyId === `${item.id}-APPROVED` ? (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                              ) : (
-                                <CheckCircle2 className="w-3.5 h-3.5" />
-                              )}
-                              {t("common.approve")}
-                            </button>
-                            <button
-                              type="button"
-                              disabled={busyId === `${item.id}-REJECTED`}
-                              onClick={() =>
-                                handleVerifyEntity(
-                                  group.type,
-                                  item.id,
-                                  "REJECTED",
-                                )
-                              }
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-600 disabled:opacity-60 text-white font-semibold cursor-pointer"
-                            >
-                              {busyId === `${item.id}-REJECTED` ? (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                              ) : (
-                                <XCircle className="w-3.5 h-3.5" />
-                              )}
-                              {t("common.reject")}
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ))}
+          {/* Empaneled CSPs Table */}
+          <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-xs overflow-x-auto">
+            <h3 className="text-sm font-bold text-slate-900 mb-3">
+              {t("onboarding.cspsList")}
+            </h3>
+            <table className="w-full text-left text-xs">
+              <thead className="text-slate-500 border-b border-slate-200">
+                <tr>
+                  <th className="py-2 pr-3">{t("onboarding.cspCode")}</th>
+                  <th className="py-2 pr-3">{t("onboarding.cspName")}</th>
+                  <th className="py-2 pr-3">{t("onboarding.meityNo")}</th>
+                  <th className="py-2 pr-3">{t("onboarding.contactEmail")}</th>
+                  <th className="py-2">{t("common.status")}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {csps.loading && (
+                  <tr>
+                    <td colSpan={8}>
+                      <RowsPlaceholder rows={2} />
+                    </td>
+                  </tr>
+                )}
+                {csps.loading ||
+                csps.failed ? null : filteredProviders.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-6 text-center text-slate-500">
+                      {t("common.noRecords")}
+                    </td>
+                  </tr>
+                ) : (
+                  filteredProviders.map((c) => (
+                    <tr key={c.id}>
+                      <td className="py-2.5 pr-3 font-mono font-semibold">
+                        {c.code}
+                      </td>
+                      <td className="py-2.5 pr-3">{c.name}</td>
+                      <td className="py-2.5 pr-3 font-mono">
+                        {c.meityEmpanelmentNo}
+                      </td>
+                      <td className="py-2.5 pr-3">{c.contactEmail}</td>
+                      <td className="py-2.5">
+                        <StatusBadge status={c.status} />
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+            {csps.controls}
+          </div>
+        </div>
+      )}
+
+      {/* Tab 3: Rate Cards */}
+      {activeTab === "ratecards" && (
+        <div className="space-y-6">
+          <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-xs space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-sm font-bold text-slate-900">
+                {t("onboarding.rateCardUploadTitle")}
+              </h2>
+              <select
+                value={selectedProviderId}
+                onChange={(e) => setSelectedProviderId(e.target.value)}
+                className="px-3 py-2 rounded-lg border border-slate-200 text-xs font-medium"
+              >
+                <option value="">{t("onboarding.selectCsp")}</option>
+                {providerOptions.items.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.code} — {c.name}
+                  </option>
+                ))}
+              </select>
             </div>
-          )}
-        </>
+
+            {isCspOrAdmin && selectedProviderId && (
+              <form
+                onSubmit={handleRateCardUpload}
+                className="space-y-3 border-t border-slate-100 pt-4"
+              >
+                <p className="text-xs text-slate-500">
+                  {t("onboarding.csvHelp")}
+                </p>
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-xs font-semibold cursor-pointer hover:bg-slate-100">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{csvFile ? csvFile.name : "CSV / XLSX File"}</span>
+                    <input
+                      type="file"
+                      accept=".csv,.txt"
+                      onChange={(e) => setCsvFile(e.target.files?.[0] || null)}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+                <textarea
+                  rows={3}
+                  placeholder="skuCode,serviceCategory,serviceName,unit,unitRate,gstPercent"
+                  value={csvText}
+                  onChange={(e) => setCsvText(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs font-mono"
+                />
+                <button
+                  type="submit"
+                  disabled={submitting || (!csvFile && !csvText.trim())}
+                  className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[#b94700] hover:bg-[#8f3800] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                >
+                  {submitting && (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  )}
+                  {t("common.submit")}
+                </button>
+              </form>
+            )}
+
+            <div className="overflow-x-auto pt-2">
+              <table className="w-full text-left text-xs">
+                <thead className="text-slate-500 border-b border-slate-200 whitespace-nowrap">
+                  <tr>
+                    <th className="py-2 pr-3">{t("onboarding.skuCode")}</th>
+                    <th className="py-2 pr-3">{t("onboarding.category")}</th>
+                    <th className="py-2 pr-3">{t("onboarding.serviceName")}</th>
+                    <th className="py-2 pr-3">{t("onboarding.unit")}</th>
+                    <th className="py-2 pr-3">{t("onboarding.unitRate")}</th>
+                    <th className="py-2 pr-3">{t("onboarding.gstPercent")}</th>
+                    <th className="py-2 pr-3">{t("common.status")}</th>
+                    {isAdmin && <th className="py-2">{t("common.actions")}</th>}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {rates.loading && (
+                    <tr>
+                      <td colSpan={8}>
+                        <RowsPlaceholder rows={2} />
+                      </td>
+                    </tr>
+                  )}
+                  {rateCards.map((item) => (
+                    <tr key={item.id}>
+                      <td className="py-2.5 pr-3 font-mono font-semibold">
+                        {item.skuCode}
+                      </td>
+                      <td className="py-2.5 pr-3">{item.serviceCategory}</td>
+                      <td className="py-2.5 pr-3">{item.serviceName}</td>
+                      <td className="py-2.5 pr-3">{item.unit}</td>
+                      <td className="py-2.5 pr-3 font-mono">
+                        {formatINR(item.unitRate)}
+                      </td>
+                      <td className="py-2.5 pr-3">{item.gstPercent}%</td>
+                      <td className="py-2.5 pr-3">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${
+                            item.isApproved
+                              ? "bg-emerald-50 text-emerald-700"
+                              : "bg-amber-50 text-amber-700"
+                          }`}
+                        >
+                          {item.isApproved
+                            ? t("onboarding.approved")
+                            : t("onboarding.pendingApproval")}
+                        </span>
+                      </td>
+                      {isAdmin && (
+                        <td className="py-2.5">
+                          <button
+                            type="button"
+                            disabled={busyId === item.id}
+                            onClick={() => handleToggleRateCardApprove(item)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#190e09] hover:bg-[#492718] disabled:opacity-60 text-white text-[11px] font-semibold cursor-pointer"
+                          >
+                            {busyId === item.id && (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            )}
+                            {t("onboarding.approveSku")}
+                          </button>
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {rates.controls}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Tab 4: MahaIT Admin Verification Queue */}
+      {activeTab === "verification" && isAdmin && (
+        <div className="space-y-6">
+          {[
+            {
+              title: t("onboarding.departmentsList"),
+              type: "departments" as const,
+              list: depts,
+              items: depts.items.map((d) => ({
+                id: d.id,
+                code: d.code,
+                name: d.name,
+                status: d.status,
+              })),
+            },
+            {
+              title: t("onboarding.projectsList"),
+              type: "projects" as const,
+              list: plans,
+              items: plans.items.map((p) => ({
+                id: p.id,
+                code: p.code,
+                name: p.name,
+                status: p.status,
+              })),
+            },
+            {
+              title: t("onboarding.cspsList"),
+              type: "providers" as const,
+              list: csps,
+              items: csps.items.map((c) => ({
+                id: c.id,
+                code: c.code,
+                name: c.name,
+                status: c.status,
+              })),
+            },
+          ].map((group) => (
+            <div
+              key={group.type}
+              className="rounded-2xl bg-white border border-slate-200 p-5 shadow-xs overflow-x-auto"
+            >
+              <h3 className="text-sm font-bold text-slate-900 mb-3">
+                {group.title}
+              </h3>
+              <table className="w-full text-left text-xs">
+                <thead className="text-slate-500 border-b border-slate-200 whitespace-nowrap">
+                  <tr>
+                    <th className="py-2 pr-3">Code</th>
+                    <th className="py-2 pr-3">Name</th>
+                    <th className="py-2 pr-3">{t("common.status")}</th>
+                    <th className="py-2">{t("common.actions")}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {group.list.loading && (
+                    <tr>
+                      <td colSpan={8}>
+                        <RowsPlaceholder rows={2} />
+                      </td>
+                    </tr>
+                  )}
+                  {group.items.map((item) => (
+                    <tr key={item.id}>
+                      <td className="py-2.5 pr-3 font-mono font-semibold">
+                        {item.code}
+                      </td>
+                      <td className="py-2.5 pr-3">{item.name}</td>
+                      <td className="py-2.5 pr-3">
+                        <StatusBadge status={item.status} />
+                      </td>
+                      <td className="py-2.5 flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={busyId === `${item.id}-APPROVED`}
+                          onClick={() =>
+                            handleVerifyEntity(group.type, item.id, "APPROVED")
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 disabled:opacity-60 text-white font-semibold cursor-pointer"
+                        >
+                          {busyId === `${item.id}-APPROVED` ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                          )}
+                          {t("common.approve")}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyId === `${item.id}-REJECTED`}
+                          onClick={() =>
+                            handleVerifyEntity(group.type, item.id, "REJECTED")
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-600 disabled:opacity-60 text-white font-semibold cursor-pointer"
+                        >
+                          {busyId === `${item.id}-REJECTED` ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <XCircle className="w-3.5 h-3.5" />
+                          )}
+                          {t("common.reject")}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {group.list.controls}
+            </div>
+          ))}
+        </div>
       )}
     </div>
   );
@@ -1487,7 +1421,7 @@ function OnboardingContent() {
 
 export default function OnboardingPage() {
   return (
-    <Suspense fallback={<PortalLoader />}>
+    <Suspense fallback={<RowsPlaceholder />}>
       <OnboardingContent />
     </Suspense>
   );

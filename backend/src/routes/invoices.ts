@@ -43,6 +43,34 @@ router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
 
     const {match, window, result} = listWindow(req);
     if (match) where.OR = [{invoiceNo: match}, {workOrder: {workOrderNo: match}}, {cloudProvider: {name: match}}];
+    if (req.query.view === 'list' && window.take) {
+      const rows = await prisma.invoice.findMany({
+        where,
+        ...window,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        select: {
+          id: true,
+          cloudProvider: { select: { name: true } },
+          invoiceNo: true,
+          status: true,
+          billingPeriodStart: true,
+          billingPeriodEnd: true,
+          deptPaidAmount: true,
+          deptPaidAt: true,
+          deptPaymentRef: true,
+          grossAmount: true,
+          gstTdsAmount: true,
+          itTdsAmount: true,
+          mahaitDisbursedAmount: true,
+          mahaitDisbursedAt: true,
+          mahaitDisbursementRef: true,
+          netPayableToCsp: true,
+          workOrder: { select: { workOrderNo: true } },
+        },
+      });
+      apiSuccess(res, result('invoices', rows));
+      return;
+    }
     const invoices = await prisma.invoice.findMany({
       where,
       include: {

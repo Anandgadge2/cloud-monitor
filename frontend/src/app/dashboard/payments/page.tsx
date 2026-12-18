@@ -16,7 +16,11 @@ import {
   Search,
 } from "lucide-react";
 import { useDashboardUser } from "@/components/layout/DashboardShell";
-import { PortalLoader } from "@/components/ui/PortalLoader";
+import {
+  RowsPlaceholder,
+  Retry,
+  useOptions,
+} from "@/components/dashboard/queries";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { computeInvoicePreview, formatDate, formatINR } from "@/lib/utils";
 import { apiFetch } from "@/lib/api";
@@ -86,7 +90,6 @@ function PaymentsContent() {
   const [activeTab, setActiveTab] = useState<PayTab>(
     statusParam ? "ledger" : canSubmitInvoice ? "submit" : "ledger",
   );
-  const [optionsLoading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
@@ -99,9 +102,7 @@ function PaymentsContent() {
     initialStatus,
   );
 
-  const [workOrders, setWorkOrders] = useState<WorkOrderRecord[]>([]);
-
-  const [workOrderId, setWorkOrderId] = useState("");
+  const [workOrderChoice, setWorkOrderId] = useState("");
   const [invoiceNo, setInvoiceNo] = useState("");
   const [billingPeriodStart, setBillingPeriodStart] = useState("");
   const [billingPeriodEnd, setBillingPeriodEnd] = useState("");
@@ -131,28 +132,13 @@ function PaymentsContent() {
     statusFilter,
   );
   const filteredInvoices = ledger.items;
-  const loading = activeTab === "submit" ? optionsLoading : ledger.loading;
-  const loadOptions = async () => {
-    setLoading(true);
-    try {
-      const woRes = await apiFetch("/api/work-orders?view=options").catch(
-        () => null,
-      );
-      const woList: WorkOrderRecord[] =
-        woRes && woRes.ok ? ((await woRes.json()).data?.workOrders ?? []) : [];
-      setWorkOrders(woList);
-
-      if (!workOrderId && woList[0]) setWorkOrderId(woList[0].id);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    if (activeTab === "submit") void loadOptions();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab]);
-
+  const options = useOptions<WorkOrderRecord>(
+    activeTab === "submit" ? "/api/work-orders?view=options" : null,
+    "workOrders",
+  );
+  const workOrders = options.items;
+  const workOrderId = workOrderChoice || workOrders[0]?.id || "";
+  const loading = ledger.loading;
   const handleInvoiceDocUpload = async (file: File) => {
     setUploadingDoc(true);
     setFeedback(null);
@@ -202,7 +188,6 @@ function PaymentsContent() {
       setBaseAmount("");
       setInvoiceDocUrl("");
       setActiveTab("ledger");
-      ledger.refresh();
     } finally {
       setSubmitting(false);
     }
@@ -229,7 +214,6 @@ function PaymentsContent() {
         return;
       }
       setFeedback({ type: "success", text: `Invoice updated (${action})` });
-      ledger.refresh();
     } finally {
       setBusyKey(null);
     }
@@ -267,7 +251,6 @@ function PaymentsContent() {
         type: "success",
         text: `Leg 1 recorded for ${inv.invoiceNo}`,
       });
-      ledger.refresh();
     } finally {
       setBusyKey(null);
     }
@@ -306,7 +289,6 @@ function PaymentsContent() {
         type: "success",
         text: `Leg 2 disbursed for ${inv.invoiceNo}`,
       });
-      ledger.refresh();
     } finally {
       setBusyKey(null);
     }
@@ -405,8 +387,9 @@ function PaymentsContent() {
         </div>
       )}
 
+      {options.isError && <Retry retry={options.refetch} />}
       {loading ? (
-        <PortalLoader />
+        <RowsPlaceholder />
       ) : (
         <>
           {/* Tab 1: Submit CSP Invoice */}
@@ -809,7 +792,7 @@ function PaymentsContent() {
 
 export default function PaymentsPage() {
   return (
-    <Suspense fallback={<PortalLoader />}>
+    <Suspense fallback={<RowsPlaceholder />}>
       <PaymentsContent />
     </Suspense>
   );

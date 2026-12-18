@@ -1,34 +1,40 @@
 "use client";
 import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAppLocale } from "@/i18n/LocaleProvider";
-import { apiFetch } from "@/lib/api";
+import { pageSize, portalQuery, Retry } from "./queries";
+
+interface Page<T> {
+  items: T[];
+  more: boolean;
+}
+interface PageResponse {
+  pagination?: { hasMore?: boolean; totalPages?: number };
+  [key: string]: unknown;
+}
 
 export function usePagedList<T>(
   endpoint: string | null,
   field: string,
-  query: string,
+  query = "",
   status = "ALL",
   entity = "",
 ) {
   const { locale } = useAppLocale();
-  const [version, setVersion] = useState(0);
+  const client = useQueryClient();
   const [position, setPosition] = useState({ key: "", page: 1 });
-  const [result, setResult] = useState<{
-    key: string;
-    items: T[];
-    more: boolean;
-    error?: boolean;
-  }>();
   const [filters, setFilters] = useState({ query, entity });
   useEffect(() => {
-    const delay = setTimeout(
+    if (filters.query === query && filters.entity === entity) return;
+    const id = setTimeout(
       () => setFilters({ query, entity }),
-      query || entity ? 200 : 0,
+      query || entity ? 180 : 0,
     );
-    return () => clearTimeout(delay);
-  }, [query, entity]);
-  const params = new URLSearchParams({ limit: "25" });
-  if (status !== "ALL") params.set("status", status);
+    return () => clearTimeout(id);
+  }, [query, entity, filters]);
+  const params = new URLSearchParams({ limit: String(pageSize) });
+  if (status !== "ALL")
+    params.set(field === "pendingInvoices" ? "bucket" : "status", status);
   if (filters.query.trim())
     params.set(field === "auditLogs" ? "action" : "q", filters.query.trim());
   if (field === "auditLogs") {
@@ -36,76 +42,77 @@ export function usePagedList<T>(
     if (filters.entity.trim())
       params.set("entitySearch", filters.entity.trim());
   }
+  if (["workOrders", "requisitions", "invoices"].includes(field))
+    params.set("view", "list");
   const key = endpoint + "?" + params;
   const page = position.key === key ? position.page : 1;
-  const url = key + "&page=" + page;
-  const request = url + "#" + version;
-  const refresh = () => setVersion((n) => n + 1);
+  const prefix = key + "&page=";
+  const result = useQuery({
+    ...portalQuery<PageResponse>(prefix + page),
+    enabled: !!endpoint,
+    placeholderData: (previous, last) =>
+      String(last?.queryKey[1]).startsWith(prefix) ? previous : undefined,
+    select: (data): Page<T> => {
+      const items = data[field] as T[];
+      if (!Array.isArray(items)) throw new Error("Missing list");
+      // Unpaged integrations still return the complete list.
+      if (!data.pagination)
+        return {
+          items: items.slice((page - 1) * pageSize, page * pageSize),
+          more: items.length > page * pageSize,
+        };
+      return {
+        items,
+        more:
+          data.pagination.hasMore ?? page < (data.pagination.totalPages ?? 1),
+      };
+    },
+  });
+  const more = result.data?.more;
+  const empty = result.data?.items.length === 0;
+  const moving = result.isPlaceholderData;
   useEffect(() => {
-    if (!endpoint) return;
-    let active = true;
-    apiFetch(url)
-      .then(async (response) => {
-        if (!response.ok) throw Error();
-        const { data } = await response.json();
-        if (!active) return;
-        const items: T[] = data[field];
-        if (!items.length && page > 1) {
-          setPosition({ key, page: page - 1 });
-          return;
-        }
-        setResult({
-          key: request,
-          items,
-          more: data.pagination.hasMore ?? page < data.pagination.totalPages,
-        });
-      })
-      .catch(() => {
-        if (active)
-          setResult({ key: request, items: [], more: false, error: true });
-      });
-    return () => {
-      active = false;
-    };
-  }, [endpoint, field, key, page, request, url]);
-  const loading = !!endpoint && request !== result?.key;
+    if (!endpoint || moving) return;
+    if (empty && page > 1) {
+      setPosition({ key, page: page - 1 });
+      return;
+    }
+    if (more) void client.prefetchQuery(portalQuery(prefix + (page + 1)));
+  }, [client, endpoint, key, page, prefix, moving, more, empty]);
   const mr = locale === "mr";
-  const controls =
-    !endpoint || loading ? null : result?.error ? (
-      <button type="button" className="pill orange" onClick={refresh}>
-        {mr ? "पुन्हा प्रयत्न करा" : "Unable to load. Retry"}
-      </button>
-    ) : (
-      (page > 1 || result?.more) && (
-        <div className="flex justify-end gap-3 items-center text-sm mt-4">
-          <button
-            type="button"
-            disabled={page === 1}
-            className="pill disabled:opacity-40"
-            onClick={() => setPosition({ key, page: page - 1 })}
-          >
-            {mr ? "मागील" : "Previous"}
-          </button>
-          <span aria-live="polite">
-            {mr ? "पृष्ठ" : "Page"} {page}
-          </span>
-          <button
-            type="button"
-            disabled={!result?.more}
-            className="pill disabled:opacity-40"
-            onClick={() => setPosition({ key, page: page + 1 })}
-          >
-            {mr ? "पुढील" : "Next"}
-          </button>
-        </div>
-      )
-    );
+  const controls = !endpoint ? null : result.isError ? (
+    <Retry retry={result.refetch} />
+  ) : (
+    (page > 1 || more) && (
+      <div className="flex justify-end gap-3 items-center text-sm mt-4">
+        <button
+          type="button"
+          disabled={moving || page === 1}
+          className="pill disabled:opacity-40"
+          onClick={() => setPosition({ key, page: page - 1 })}
+        >
+          {mr ? "मागील" : "Previous"}
+        </button>
+        <span aria-live="polite">
+          {mr ? "पृष्ठ" : "Page"} {page}
+          {moving ? " …" : ""}
+        </span>
+        <button
+          type="button"
+          disabled={moving || !more}
+          className="pill disabled:opacity-40"
+          onClick={() => setPosition({ key, page: page + 1 })}
+        >
+          {mr ? "पुढील" : "Next"}
+        </button>
+      </div>
+    )
+  );
   return {
-    items: loading ? [] : (result?.items ?? []),
+    items: result.data?.items ?? [],
+    loading: !!endpoint && result.isPending,
     controls,
-    loading,
-    refresh,
-    failed: !!result?.error,
-    searchKey: key,
+    failed: result.isError,
+    refresh: result.refetch,
   };
 }

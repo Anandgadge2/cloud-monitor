@@ -1,4 +1,4 @@
-import { PortalLoader } from "@/components/ui/PortalLoader";
+import { RowsPlaceholder } from "@/components/dashboard/queries";
 export default function Loading() {
-  return <PortalLoader />;
+  return <RowsPlaceholder rows={4} />;
 }

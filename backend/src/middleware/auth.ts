@@ -34,6 +34,15 @@ export function requireRole(allowedRoles: Role[]): RequestHandler {
     }
     req.user = user;
 
+    // A missing tenant must never turn a scoped list into an unfiltered read.
+    const department = user.role === Role.DEPT_NODAL_OFFICER ||
+      user.role === Role.DEPT_APPROVING_AUTH;
+    if ((department && !user.departmentId) ||
+        (user.role === Role.CSP_PROVIDER && !user.cloudProviderId)) {
+      apiError(res, 'Missing organisation assignment', 403);
+      return;
+    }
+
     if (allowedRoles.length > 0 && !allowedRoles.includes(user.role)) {
       apiError(
         res,

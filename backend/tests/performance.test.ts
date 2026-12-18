@@ -31,7 +31,9 @@ test('reads share requests, respect query keys, and expire after writes or sessi
   let calls = 0;
   globalThis.fetch = async () => Response.json({ call: ++calls });
   try {
-    const { apiFetch } = await import('../../frontend/src/lib/api');
+    const { apiFetch, subscribeToWrites } = await import('../../frontend/src/lib/api');
+    const writes: string[] = [];
+    const unsubscribe = subscribeToWrites(path => writes.push(path));
     const read = async (page = 1) =>
       (await apiFetch('/api/invoices?page=' + page)).json();
     const [first, concurrent] = await Promise.all([read(), read()]);
@@ -45,6 +47,10 @@ test('reads share requests, respect query keys, and expire after writes or sessi
     await apiFetch('/api/auth/me');
     assert.notDeepEqual(await read(), after);
     assert.equal(calls, 6);
+    assert.deepEqual(writes, ['/api/invoices']);
+    unsubscribe();
+    await apiFetch('/api/projects', { method: 'POST' });
+    assert.equal(writes.length, 1);
   } finally {
     globalThis.fetch = original;
     globals.BroadcastChannel = channel;

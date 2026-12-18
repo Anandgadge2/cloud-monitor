@@ -1,3 +1,4 @@
+import { listWindow } from '../lib/pagination';
 import { Router } from 'express';
 import { OnboardingStatus, Role } from '@prisma/client';
 import { prisma } from '../lib/prisma';
@@ -31,6 +32,36 @@ router.get(
         (user.role === Role.DEPT_NODAL_OFFICER ||
           user.role === Role.DEPT_APPROVING_AUTH) &&
         user.departmentId;
+
+      // Page table rows, but keep form choices complete and lightweight.
+      if (
+        req.query.page !== undefined ||
+        req.query.limit !== undefined ||
+        req.query.view === 'options'
+      ) {
+        const { match, window, result } = listWindow(req);
+        const status = req.query.status as OnboardingStatus;
+        const rows = await prisma.department.findMany({
+          where: {
+            ...(isDeptScoped ? { id: user.departmentId! } : {}),
+            ...(Object.values(OnboardingStatus).includes(status)
+              ? { status }
+              : {}),
+            ...(match ? { OR: [{ code: match }, { name: match }] } : {}),
+          },
+          select: {
+            id: true,
+            code: true,
+            name: true,
+            status: true,
+            allocatedBudget: true,
+          },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          ...window,
+        });
+        apiSuccess(res, result('departments', rows));
+        return;
+      }
 
       const departments = await prisma.department.findMany({
         where: isDeptScoped ? { id: user.departmentId! } : {},

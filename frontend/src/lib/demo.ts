@@ -348,8 +348,41 @@ function createSample(role: Role) {
         ),
       });
     }
-    if (pathname === "/api/reports/pending-payments")
-      return ok({ pendingInvoices });
+    if (pathname === "/api/reports/pending-payments") {
+      const band = (item: InvoiceRecord) => {
+        const days = Math.floor(
+          (Date.now() - Date.parse(item.createdAt)) / 86400000,
+        );
+        return days <= 15
+          ? "0_15"
+          : days <= 30
+            ? "16_30"
+            : days <= 60
+              ? "31_60"
+              : "60_PLUS";
+      };
+      if (params.get("view") === "buckets")
+        return ok(
+          Object.fromEntries(
+            ["0_15", "16_30", "31_60", "60_PLUS"].map((key) => [
+              key,
+              pendingInvoices.filter((item) => band(item) === key).length,
+            ]),
+          ),
+        );
+      const q = params.get("q")?.toLowerCase() ?? "";
+      return ok({
+        pendingInvoices: pendingInvoices.filter(
+          (item) =>
+            (!params.has("bucket") || band(item) === params.get("bucket")) &&
+            [
+              item.invoiceNo,
+              item.workOrder?.workOrderNo,
+              item.cloudProvider?.name,
+            ].some((name) => name?.toLowerCase().includes(q)),
+        ),
+      });
+    }
     if (resource === "providers" && step === "rate-cards")
       return ok({
         rateCards: params.has("approvedOnly") && !rate.isApproved ? [] : [rate],

@@ -51,6 +51,16 @@ function clearReads() {
   pending.clear();
   cache.clear();
 }
+const writeListeners = new Set<(path: string) => void>();
+export function subscribeToWrites(listener: (path: string) => void) {
+  writeListeners.add(listener);
+  return () => {
+    writeListeners.delete(listener);
+  };
+}
+function notifyWrite(path: string) {
+  writeListeners.forEach((listener) => listener(path));
+}
 const changes =
   typeof window !== "undefined" && typeof BroadcastChannel !== "undefined"
     ? new BroadcastChannel("mahait-data")
@@ -58,6 +68,8 @@ const changes =
 if (changes)
   changes.onmessage = ({ data }) => {
     clearReads();
+    if (typeof data === "string" && data.startsWith("/api/") && !currentDemo())
+      notifyWrite(data);
     if (data === "session" && location.pathname.startsWith("/dashboard"))
       location.reload();
   };
@@ -67,7 +79,11 @@ export async function apiFetch(
   init: RequestInit = {},
 ): Promise<Response> {
   const demo = currentDemo();
-  if (demo) return demo.respond(input, init);
+  if (demo) {
+    const res = demo.respond(input, init);
+    if (res.ok && (init.method ?? "GET") !== "GET") notifyWrite(input);
+    return res;
+  }
   const get = (init.method ?? "GET").toUpperCase() === "GET";
   const session = input.startsWith("/api/auth/");
   const request = () =>
@@ -79,10 +95,12 @@ export async function apiFetch(
   if (!get) {
     clearReads();
     try {
-      return await request();
+      const result = await request();
+      if (result.ok) notifyWrite(input);
+      return result;
     } finally {
       clearReads();
-      changes?.postMessage(session ? "session" : "write");
+      changes?.postMessage(session ? "session" : input);
     }
   }
   if (init.headers || init.signal || typeof window === "undefined")

@@ -1,3 +1,4 @@
+import { listWindow } from '../lib/pagination';
 import { Router } from 'express';
 import multer from 'multer';
 import { OnboardingStatus, Role } from '@prisma/client';
@@ -36,6 +37,45 @@ router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
         : statusParam && Object.values(OnboardingStatus).includes(statusParam)
           ? { status: statusParam }
           : {};
+
+    // Page table rows, but keep form choices complete and lightweight.
+    if (
+      req.query.page !== undefined ||
+      req.query.limit !== undefined ||
+      req.query.view === 'options'
+    ) {
+      const { match, window, result } = listWindow(req);
+      const status = req.query.status as OnboardingStatus;
+      const rows = await prisma.cloudProvider.findMany({
+        where: {
+          ...where,
+          ...(Object.values(OnboardingStatus).includes(status)
+            ? { status }
+            : {}),
+          ...(match
+            ? {
+                OR: [
+                  { code: match },
+                  { name: match },
+                  { meityEmpanelmentNo: match },
+                ],
+              }
+            : {}),
+        },
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          status: true,
+          meityEmpanelmentNo: true,
+          contactEmail: true,
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        ...window,
+      });
+      apiSuccess(res, result('providers', rows));
+      return;
+    }
 
     const providers = await prisma.cloudProvider.findMany({
       where,
@@ -333,7 +373,9 @@ router.get(
         return;
       }
 
+      const { window, result } = listWindow(req);
       const rateCards = await prisma.rateCardItem.findMany({
+        ...window,
         where: {
           cloudProviderId: id,
           ...(approvedOnly ? { isApproved: true } : {}),
@@ -341,7 +383,7 @@ router.get(
         orderBy: [{ serviceCategory: 'asc' }, { skuCode: 'asc' }],
       });
 
-      apiSuccess(res, { provider, rateCards });
+      apiSuccess(res, { provider, ...result('rateCards', rateCards) });
     } catch {
       apiError(res, 'Failed to fetch rate cards', 500);
     }

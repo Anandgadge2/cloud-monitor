@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import {
@@ -14,11 +14,15 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { useDashboardUser } from "@/components/layout/DashboardShell";
-import { StaggerCard } from "@/components/motion/MotionPrimitives";
-import { PortalLoader } from "@/components/ui/PortalLoader";
+import {
+  summaryPath,
+  useResource,
+  RowsPlaceholder,
+  Retry,
+} from "@/components/dashboard/queries";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { formatDate, formatINR } from "@/lib/utils";
-import { apiFetch } from "@/lib/api";
+
 import type { ProjectRecord, RequisitionRecord } from "@/types/portal";
 import { useAppLocale } from "@/i18n/LocaleProvider";
 
@@ -40,41 +44,16 @@ export default function DashboardOverviewPage() {
   const { locale } = useAppLocale();
   const { user } = useDashboardUser();
 
-  const [loading, setLoading] = useState(true);
-  const [summary, setSummary] = useState<DashboardSummary>({});
-  const [projects, setProjects] = useState<ProjectRecord[]>([]);
-  const [requisitions, setRequisitions] = useState<RequisitionRecord[]>([]);
-  const [error, setError] = useState(false);
-  const [retry, setRetry] = useState(0);
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setError(false);
-    apiFetch("/api/dashboard/summary")
-      .then(async (res) => {
-        if (!res.ok) throw Error();
-        const { data } = await res.json();
-        if (!active) return;
-        setSummary(data);
-        setProjects(data.projects);
-        setRequisitions(data.requisitions);
-      })
-      .catch(() => {
-        if (active) setError(true);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [retry]);
-  if (error)
-    return (
-      <button className="pill orange" onClick={() => setRetry((v) => v + 1)}>
-        {locale === "mr" ? "पुन्हा प्रयत्न करा" : "Dashboard unavailable. Retry"}
-      </button>
-    );
+  const overview = useResource<
+    DashboardSummary & {
+      projects: ProjectRecord[];
+      requisitions: RequisitionRecord[];
+    }
+  >(summaryPath);
+  const summary: DashboardSummary = overview.data ?? {};
+  const projects = overview.data?.projects ?? [];
+  const requisitions = overview.data?.requisitions ?? [];
+  const loading = overview.isPending;
   const kpiCards = [
     {
       href: "/dashboard/onboarding?tab=departments",
@@ -153,44 +132,48 @@ export default function DashboardOverviewPage() {
       </div>
 
       {/* Clickable KPI Grid */}
-      {loading ? (
-        <PortalLoader />
-      ) : (
-        <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          {kpiCards.map((card, idx) => {
-            const Icon = card.icon;
-            return (
-              <StaggerCard key={card.label} index={idx}>
-                <Link
-                  href={card.href}
-                  className={`group rounded-2xl bg-white border border-slate-200 hover:border-[#b94700] hover:shadow-md p-5 shadow-xs h-full flex flex-col justify-between transition-all ${card.topBorder}`}
+      {overview.isError && <Retry retry={overview.refetch} />}
+      <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        {kpiCards.map((card) => {
+          const Icon = card.icon;
+          return (
+            <Link
+              key={card.label}
+              href={card.href}
+              prefetch={true}
+              className={`group rounded-2xl bg-white border border-slate-200 hover:border-[#b94700] hover:shadow-md p-5 shadow-xs h-full flex flex-col justify-between transition-all ${card.topBorder}`}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <span className="text-xs font-semibold text-slate-500 group-hover:text-slate-700">
+                  {card.label}
+                </span>
+                <div
+                  className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${card.accent}`}
                 >
-                  <div className="flex items-start justify-between gap-3">
-                    <span className="text-xs font-semibold text-slate-500 group-hover:text-slate-700">
-                      {card.label}
-                    </span>
-                    <div
-                      className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${card.accent}`}
-                    >
-                      <Icon className="w-4 h-4" />
-                    </div>
-                  </div>
-                  <div className="mt-3">
-                    <div className="text-2xl font-bold text-slate-900">
-                      {card.value}
-                    </div>
-                    <div className="flex items-center justify-between gap-2 text-xs text-slate-500 mt-1.5">
-                      <span className="truncate">{card.sub}</span>
-                      <ArrowUpRight className="w-3.5 h-3.5 text-blue-600 opacity-70 group-hover:opacity-100 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform shrink-0" />
-                    </div>
-                  </div>
-                </Link>
-              </StaggerCard>
-            );
-          })}
-        </div>
-      )}
-
+                  <Icon className="w-4 h-4" />
+                </div>
+              </div>
+              <div className="mt-3">
+                <div className="text-2xl font-bold text-slate-900">
+                  {overview.data ? (
+                    card.value
+                  ) : loading ? (
+                    <span className="block w-3/5 h-8 rounded bg-slate-100 motion-safe:animate-pulse" />
+                  ) : (
+                    "—"
+                  )}
+                </div>
+                <div className="flex items-center justify-between gap-2 text-xs text-slate-500 mt-1.5">
+                  <span className="truncate">
+                    {overview.data ? card.sub : " "}
+                  </span>
+                  <ArrowUpRight className="w-3.5 h-3.5 text-blue-600 opacity-70 group-hover:opacity-100 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform shrink-0" />
+                </div>
+              </div>
+            </Link>
+          );
+        })}
+      </div>
       {/* Project Budget Utilization & Recent Requisitions */}
       <div className="grid lg:grid-cols-12 gap-6">
         <div className="lg:col-span-6 rounded-2xl bg-white border border-slate-200 p-5 shadow-xs">
@@ -206,7 +189,9 @@ export default function DashboardOverviewPage() {
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
-          {loading ? null : projects.length === 0 ? (
+          {loading ? (
+            <RowsPlaceholder rows={2} />
+          ) : projects.length === 0 ? (
             <p className="text-sm text-slate-500 py-6 text-center">
               {t("common.noRecords")}
             </p>
@@ -255,7 +240,9 @@ export default function DashboardOverviewPage() {
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
-          {loading ? null : requisitions.length === 0 ? (
+          {loading ? (
+            <RowsPlaceholder rows={2} />
+          ) : requisitions.length === 0 ? (
             <p className="text-sm text-slate-500 py-6 text-center">
               {t("common.noRecords")}
             </p>

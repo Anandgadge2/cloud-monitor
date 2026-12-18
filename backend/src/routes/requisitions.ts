@@ -48,6 +48,27 @@ router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
 
     const {match, window, result} = listWindow(req);
     if (match) where.OR = [{requisitionNo: match}, {title: match}, {department: {name: match}}];
+    if (req.query.view === 'list' && window.take) {
+      const rows = await prisma.requisition.findMany({
+        where,
+        ...window,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        select: {
+          id: true,
+          cloudProvider: { select: { name: true } },
+          requisitionNo: true,
+          title: true,
+          status: true,
+          durationMonths: true,
+          grandTotal: true,
+          scrutinyRemarks: true,
+          project: { select: { name: true } },
+          department: { select: { name: true } },
+        },
+      });
+      apiSuccess(res, result('requisitions', rows));
+      return;
+    }
     const requisitions = await prisma.requisition.findMany({
       where,
       include: {

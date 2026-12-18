@@ -1,6 +1,7 @@
+import { listWindow } from '../lib/pagination';
 import { Router } from 'express';
 import Decimal from 'decimal.js';
-import { PaymentLedgerStatus, Role } from '@prisma/client';
+import { Prisma, PaymentLedgerStatus, Role } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { ALL_ROLES, apiError, apiSuccess } from '../lib/rbac';
 import { round2 } from '../lib/finance';
@@ -19,11 +20,14 @@ router.get(
         status: { not: PaymentLedgerStatus.MAHAIT_DISBURSED_TO_CSP },
       };
 
-      if (
-        (user.role === Role.DEPT_NODAL_OFFICER ||
-          user.role === Role.DEPT_APPROVING_AUTH) &&
-        user.departmentId
-      ) {
+      const department = user.role === Role.DEPT_NODAL_OFFICER ||
+        user.role === Role.DEPT_APPROVING_AUTH;
+      const provider = user.role === Role.CSP_PROVIDER;
+      if ((department && !user.departmentId) || (provider && !user.cloudProviderId)) {
+        apiError(res, 'Missing organisation assignment', 403);
+        return;
+      }
+      if (department) {
         where.workOrder = {
           requisition: { departmentId: user.departmentId },
         };
@@ -31,6 +35,66 @@ router.get(
         where.cloudProviderId = user.cloudProviderId;
       }
 
+      const nowMs = Date.now();
+      const cutoff = (days: number) => new Date(nowMs - days * 86400000);
+      // Match floor(age in days), including the complete last day of each band.
+      const buckets = {
+        '0_15': { gt: cutoff(16) },
+        '16_30': { lte: cutoff(16), gt: cutoff(31) },
+        '31_60': { lte: cutoff(31), gt: cutoff(61) },
+        '60_PLUS': { lte: cutoff(61) },
+      };
+      if (req.query.view === 'buckets') {
+        const scope = provider
+          ? Prisma.sql`i."cloudProviderId" = ${user.cloudProviderId}`
+          : department
+            ? Prisma.sql`i."workOrderId" IN (
+                SELECT w.id FROM "WorkOrder" w JOIN "Requisition" r ON r.id = w."requisitionId"
+                WHERE r."departmentId" = ${user.departmentId}
+              )`
+            : Prisma.sql`TRUE`;
+        const [counts] = await prisma.$queryRaw<Record<string, number>[]>`
+          SELECT
+            count(*) FILTER (WHERE "createdAt" > ${cutoff(16)})::int AS "0_15",
+            count(*) FILTER (WHERE "createdAt" <= ${cutoff(16)} AND "createdAt" > ${cutoff(31)})::int AS "16_30",
+            count(*) FILTER (WHERE "createdAt" <= ${cutoff(31)} AND "createdAt" > ${cutoff(61)})::int AS "31_60",
+            count(*) FILTER (WHERE "createdAt" <= ${cutoff(61)})::int AS "60_PLUS"
+          FROM "Invoice" i WHERE ${scope} AND status <> 'MAHAIT_DISBURSED_TO_CSP'
+        `;
+        apiSuccess(res, counts);
+        return;
+      }
+      if (req.query.limit !== undefined || req.query.page !== undefined) {
+        const { match, window, result } = listWindow(req);
+        const band = String(req.query.bucket);
+        if (Object.hasOwn(buckets, band))
+          where.createdAt = buckets[band as keyof typeof buckets];
+        if (match)
+          where.OR = [
+            { invoiceNo: match },
+            { workOrder: { workOrderNo: match } },
+            { cloudProvider: { name: match } },
+          ];
+        const rows = await prisma.invoice.findMany({
+          where,
+          ...window,
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          select: {
+            id: true,
+            invoiceNo: true,
+            createdAt: true,
+            status: true,
+            grossAmount: true,
+            netPayableToCsp: true,
+            deptPaymentRef: true,
+            mahaitDisbursementRef: true,
+            workOrder: { select: { workOrderNo: true } },
+            cloudProvider: { select: { name: true } },
+          },
+        });
+        apiSuccess(res, result('pendingInvoices', rows));
+        return;
+      }
       const pendingInvoices = await prisma.invoice.findMany({
         where,
         include: {
