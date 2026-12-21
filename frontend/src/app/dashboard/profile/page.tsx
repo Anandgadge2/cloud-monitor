@@ -16,6 +16,7 @@ import {
 import { useDashboardUser } from "@/components/layout/DashboardShell";
 import { RoleBadge } from "@/components/ui/StatusBadge";
 import { apiFetch } from "@/lib/api";
+import { sanitizePhone, validatePhone } from "@/lib/validation";
 import type { Role } from "@/types/portal";
 
 const ROLE_PERMISSIONS: Record<Role, string[]> = {
@@ -71,6 +72,15 @@ export default function ProfilePage() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (name.trim().length < 2) {
+      setFeedback({ type: "error", text: "Name must be at least 2 characters." });
+      return;
+    }
+    const phoneErr = validatePhone(phone, false);
+    if (phoneErr) {
+      setFeedback({ type: "error", text: phoneErr });
+      return;
+    }
     setSaving(true);
     setFeedback(null);
     try {
@@ -170,6 +180,8 @@ export default function ProfilePage() {
               </label>
               <input
                 required
+                minLength={2}
+                maxLength={120}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 className="w-full h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm text-[#190e09] focus:outline-none focus:ring-2 focus:ring-[#b94700]"
@@ -181,6 +193,7 @@ export default function ProfilePage() {
                 {t("profile.designation")}
               </label>
               <input
+                maxLength={150}
                 value={designation}
                 onChange={(e) => setDesignation(e.target.value)}
                 placeholder="e.g. Joint Director (IT)"
@@ -195,12 +208,24 @@ export default function ProfilePage() {
               <div className="relative">
                 <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
+                  type="tel"
+                  inputMode="tel"
+                  maxLength={16}
                   value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="+91-22-2202-XXXX"
-                  className="w-full h-10 pl-9 pr-3 rounded-xl border border-[#E2E8F0] bg-white text-sm text-[#190e09] focus:outline-none focus:ring-2 focus:ring-[#b94700]"
+                  onChange={(e) => setPhone(sanitizePhone(e.target.value))}
+                  placeholder="+91 9876543210"
+                  className={`w-full h-10 pl-9 pr-3 rounded-xl border bg-white text-sm text-[#190e09] focus:outline-none focus:ring-2 ${
+                    phone && validatePhone(phone)
+                      ? "border-rose-400 focus:ring-rose-500"
+                      : "border-[#E2E8F0] focus:ring-[#b94700]"
+                  }`}
                 />
               </div>
+              {phone && validatePhone(phone) && (
+                <p className="text-[11px] text-rose-600 mt-1">
+                  {validatePhone(phone)}
+                </p>
+              )}
             </div>
           </div>
 

@@ -26,6 +26,19 @@ import {
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { formatINR } from "@/lib/utils";
 import { apiFetch, apiUrl, uploadEvidence } from "@/lib/api";
+import {
+  sanitizeCode,
+  sanitizeDecimal,
+  sanitizeGstin,
+  sanitizePan,
+  sanitizeTan,
+  validateEmail,
+  validateFutureDate,
+  validateGstin,
+  validateMoney,
+  validatePan,
+  validateTan,
+} from "@/lib/validation";
 import type {
   CloudProviderRecord,
   DepartmentRecord,
@@ -216,6 +229,20 @@ function OnboardingContent() {
 
   const handleCreateDept = async (e: React.FormEvent) => {
     e.preventDefault();
+    const budgetErr = deptForm.allocatedBudget
+      ? validateMoney(deptForm.allocatedBudget, {
+          allowZero: true,
+          label: "Allocated budget",
+        })
+      : null;
+    const gstinErr = validateGstin(deptForm.gstin);
+    const tanErr = validateTan(deptForm.tan);
+    const emailErr = validateEmail(deptForm.nodalOfficerEmail, false);
+    const firstErr = budgetErr || gstinErr || tanErr || emailErr;
+    if (firstErr) {
+      setFeedback({ type: "error", text: firstErr });
+      return;
+    }
     setSubmitting(true);
     setFeedback(null);
     try {
@@ -262,6 +289,20 @@ function OnboardingContent() {
 
   const handleCreateProject = async (e: React.FormEvent) => {
     e.preventDefault();
+    const budgetErr = validateMoney(projectForm.sanctionedBudget, {
+      required: true,
+      allowZero: false,
+      label: "Sanctioned budget",
+    });
+    const dateErr = validateFutureDate(
+      projectDetails.validUntil || "",
+      "Project valid until",
+    );
+    const firstErr = budgetErr || dateErr;
+    if (firstErr) {
+      setFeedback({ type: "error", text: firstErr });
+      return;
+    }
     setSubmitting(true);
     setFeedback(null);
     try {
@@ -304,7 +345,51 @@ function OnboardingContent() {
     }
   };
 
+  const handleCspNext = () => {
+    if (cspStep === 1) {
+      if (!cspForm.name.trim() || cspForm.name.trim().length < 2) {
+        setFeedback({ type: "error", text: "CSP name must be at least 2 characters." });
+        return;
+      }
+      if (!cspForm.meityEmpanelmentNo.trim() || cspForm.meityEmpanelmentNo.trim().length < 2) {
+        setFeedback({ type: "error", text: "MeitY empanelment number is required." });
+        return;
+      }
+      const emailErr = validateEmail(cspForm.contactEmail, true);
+      if (emailErr) {
+        setFeedback({ type: "error", text: emailErr });
+        return;
+      }
+    }
+    if (cspStep === 2) {
+      const gstinErr = validateGstin(cspForm.gstin);
+      const panErr = validatePan(cspForm.pan);
+      const expiryErr = evidence.agreementExpiry
+        ? validateFutureDate(evidence.agreementExpiry, "Agreement expiry")
+        : null;
+      const firstErr = gstinErr || panErr || expiryErr;
+      if (firstErr) {
+        setFeedback({ type: "error", text: firstErr });
+        return;
+      }
+    }
+    setFeedback(null);
+    setCspStep((s) => (s < 3 ? ((s + 1) as 2 | 3) : s));
+  };
+
   const handleCspSubmit = async () => {
+    const emailErr = validateEmail(cspForm.contactEmail, true);
+    const gstinErr = validateGstin(cspForm.gstin);
+    const panErr = validatePan(cspForm.pan);
+    const expiryErr = validateFutureDate(
+      evidence.agreementExpiry || "",
+      "Agreement expiry",
+    );
+    const firstErr = emailErr || gstinErr || panErr || expiryErr;
+    if (firstErr) {
+      setFeedback({ type: "error", text: firstErr });
+      return;
+    }
     setSubmitting(true);
     setFeedback(null);
     try {
@@ -592,12 +677,17 @@ function OnboardingContent() {
                       </label>
                       <input
                         required
-                        placeholder={t("onboarding.deptCode")}
+                        minLength={2}
+                        maxLength={50}
+                        placeholder="e.g. PWD"
                         value={deptForm.code}
                         onChange={(e) =>
-                          setDeptForm({ ...deptForm, code: e.target.value })
+                          setDeptForm({
+                            ...deptForm,
+                            code: sanitizeCode(e.target.value, 50),
+                          })
                         }
-                        className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                        className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm font-mono uppercase"
                       />
                     </div>
                     <div>
@@ -632,42 +722,80 @@ function OnboardingContent() {
                         {t("onboarding.allocatedBudget")}
                       </label>
                       <input
-                        placeholder={t("onboarding.allocatedBudget")}
+                        type="text"
+                        inputMode="decimal"
+                        placeholder="5000000.00"
                         value={deptForm.allocatedBudget}
                         onChange={(e) =>
                           setDeptForm({
                             ...deptForm,
-                            allocatedBudget: e.target.value,
+                            allocatedBudget: sanitizeDecimal(e.target.value),
                           })
                         }
-                        className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                        className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm font-mono"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-slate-600 mb-1">
-                        {t("onboarding.gstin")}
-                      </label>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="block text-xs font-semibold text-slate-600">
+                          {t("onboarding.gstin")}
+                        </label>
+                        <span className="text-[10px] font-mono text-slate-400">
+                          {deptForm.gstin.length}/15
+                        </span>
+                      </div>
                       <input
-                        placeholder={t("onboarding.gstin")}
+                        maxLength={15}
+                        placeholder="27ABCDE1234F1Z5"
                         value={deptForm.gstin}
                         onChange={(e) =>
-                          setDeptForm({ ...deptForm, gstin: e.target.value })
+                          setDeptForm({
+                            ...deptForm,
+                            gstin: sanitizeGstin(e.target.value),
+                          })
                         }
-                        className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                        className={`w-full px-3 py-2 rounded-lg border text-sm font-mono uppercase ${
+                          deptForm.gstin && validateGstin(deptForm.gstin)
+                            ? "border-rose-400 focus:outline-rose-500"
+                            : "border-slate-200"
+                        }`}
                       />
+                      {deptForm.gstin && validateGstin(deptForm.gstin) && (
+                        <p className="text-[11px] text-rose-600 mt-1">
+                          {validateGstin(deptForm.gstin)}
+                        </p>
+                      )}
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-slate-600 mb-1">
-                        {t("onboarding.tan")}
-                      </label>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="block text-xs font-semibold text-slate-600">
+                          {t("onboarding.tan")}
+                        </label>
+                        <span className="text-[10px] font-mono text-slate-400">
+                          {deptForm.tan.length}/10
+                        </span>
+                      </div>
                       <input
-                        placeholder={t("onboarding.tan")}
+                        maxLength={10}
+                        placeholder="MUMD12345A"
                         value={deptForm.tan}
                         onChange={(e) =>
-                          setDeptForm({ ...deptForm, tan: e.target.value })
+                          setDeptForm({
+                            ...deptForm,
+                            tan: sanitizeTan(e.target.value),
+                          })
                         }
-                        className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                        className={`w-full px-3 py-2 rounded-lg border text-sm font-mono uppercase ${
+                          deptForm.tan && validateTan(deptForm.tan)
+                            ? "border-rose-400 focus:outline-rose-500"
+                            : "border-slate-200"
+                        }`}
                       />
+                      {deptForm.tan && validateTan(deptForm.tan) && (
+                        <p className="text-[11px] text-rose-600 mt-1">
+                          {validateTan(deptForm.tan)}
+                        </p>
+                      )}
                     </div>
                     <div className="sm:col-span-2">
                       <label className="block text-xs font-semibold text-slate-600 mb-1">
@@ -732,27 +860,31 @@ function OnboardingContent() {
                   </select>
                   <input
                     required
+                    minLength={2}
+                    maxLength={50}
                     placeholder={t("onboarding.projectCode")}
                     value={projectForm.code}
                     onChange={(e) =>
                       setProjectForm({
                         ...projectForm,
-                        code: e.target.value,
+                        code: sanitizeCode(e.target.value, 50),
                       })
                     }
-                    className="px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                    className="px-3 py-2 rounded-lg border border-slate-200 text-sm font-mono uppercase"
                   />
                   <input
                     required
+                    type="text"
+                    inputMode="decimal"
                     placeholder={t("onboarding.sanctionedBudget")}
                     value={projectForm.sanctionedBudget}
                     onChange={(e) =>
                       setProjectForm({
                         ...projectForm,
-                        sanctionedBudget: e.target.value,
+                        sanctionedBudget: sanitizeDecimal(e.target.value),
                       })
                     }
-                    className="px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                    className="px-3 py-2 rounded-lg border border-slate-200 text-sm font-mono"
                   />
                   <input
                     required
@@ -790,12 +922,23 @@ function OnboardingContent() {
                       <input
                         required
                         type={key === "validUntil" ? "date" : "text"}
+                        min={
+                          key === "validUntil"
+                            ? new Date(Date.now() + 86400000)
+                                .toISOString()
+                                .slice(0, 10)
+                            : undefined
+                        }
+                        maxLength={key === "ddoCode" ? 80 : 120}
                         className="block mt-2 border border-slate-200 rounded-lg w-full p-2"
                         value={projectDetails[key] ?? ""}
                         onChange={(e) =>
                           setProjectDetails({
                             ...projectDetails,
-                            [key]: e.target.value,
+                            [key]:
+                              key === "ddoCode"
+                                ? sanitizeCode(e.target.value, 80)
+                                : e.target.value,
                           })
                         }
                       />
@@ -1015,12 +1158,17 @@ function OnboardingContent() {
               {cspStep === 1 && (
                 <div className="grid sm:grid-cols-2 gap-4">
                   <input
+                    minLength={2}
+                    maxLength={50}
                     placeholder={t("onboarding.cspCode")}
                     value={cspForm.code}
                     onChange={(e) =>
-                      setCspForm({ ...cspForm, code: e.target.value })
+                      setCspForm({
+                        ...cspForm,
+                        code: sanitizeCode(e.target.value, 50),
+                      })
                     }
-                    className="px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                    className="px-3 py-2 rounded-lg border border-slate-200 text-sm font-mono uppercase"
                   />
                   <input
                     required
@@ -1061,22 +1209,68 @@ function OnboardingContent() {
 
               {cspStep === 2 && (
                 <div className="grid sm:grid-cols-2 gap-4">
-                  <input
-                    placeholder={t("onboarding.gstin")}
-                    value={cspForm.gstin}
-                    onChange={(e) =>
-                      setCspForm({ ...cspForm, gstin: e.target.value })
-                    }
-                    className="px-3 py-2 rounded-lg border border-slate-200 text-sm"
-                  />
-                  <input
-                    placeholder={t("onboarding.pan")}
-                    value={cspForm.pan}
-                    onChange={(e) =>
-                      setCspForm({ ...cspForm, pan: e.target.value })
-                    }
-                    className="px-3 py-2 rounded-lg border border-slate-200 text-sm"
-                  />
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-xs font-semibold text-slate-600">
+                        {t("onboarding.gstin")}
+                      </label>
+                      <span className="text-[10px] font-mono text-slate-400">
+                        {cspForm.gstin.length}/15
+                      </span>
+                    </div>
+                    <input
+                      maxLength={15}
+                      placeholder="27ABCDE1234F1Z5"
+                      value={cspForm.gstin}
+                      onChange={(e) =>
+                        setCspForm({
+                          ...cspForm,
+                          gstin: sanitizeGstin(e.target.value),
+                        })
+                      }
+                      className={`w-full px-3 py-2 rounded-lg border text-sm font-mono uppercase ${
+                        cspForm.gstin && validateGstin(cspForm.gstin)
+                          ? "border-rose-400 focus:outline-rose-500"
+                          : "border-slate-200"
+                      }`}
+                    />
+                    {cspForm.gstin && validateGstin(cspForm.gstin) && (
+                      <p className="text-[11px] text-rose-600 mt-1">
+                        {validateGstin(cspForm.gstin)}
+                      </p>
+                    )}
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-xs font-semibold text-slate-600">
+                        {t("onboarding.pan")}
+                      </label>
+                      <span className="text-[10px] font-mono text-slate-400">
+                        {cspForm.pan.length}/10
+                      </span>
+                    </div>
+                    <input
+                      maxLength={10}
+                      placeholder="ABCDE1234F"
+                      value={cspForm.pan}
+                      onChange={(e) =>
+                        setCspForm({
+                          ...cspForm,
+                          pan: sanitizePan(e.target.value),
+                        })
+                      }
+                      className={`w-full px-3 py-2 rounded-lg border text-sm font-mono uppercase ${
+                        cspForm.pan && validatePan(cspForm.pan)
+                          ? "border-rose-400 focus:outline-rose-500"
+                          : "border-slate-200"
+                      }`}
+                    />
+                    {cspForm.pan && validatePan(cspForm.pan) && (
+                      <p className="text-[11px] text-rose-600 mt-1">
+                        {validatePan(cspForm.pan)}
+                      </p>
+                    )}
+                  </div>
                   <div className="p-3 rounded-xl border border-dashed border-slate-300 space-y-2">
                     <div className="text-xs font-semibold text-slate-700">
                       {t("onboarding.meityCert")}
@@ -1150,6 +1344,14 @@ function OnboardingContent() {
                         <input
                           className="w-full border rounded-lg p-2"
                           type={key === "platform" ? "text" : "date"}
+                          min={
+                            key === "agreementExpiry"
+                              ? new Date(Date.now() + 86400000)
+                                  .toISOString()
+                                  .slice(0, 10)
+                              : undefined
+                          }
+                          maxLength={key === "platform" ? 100 : undefined}
                           value={evidence[key] ?? ""}
                           onChange={(e) =>
                             setEvidence({ ...evidence, [key]: e.target.value })
@@ -1222,9 +1424,7 @@ function OnboardingContent() {
                 {cspStep < 3 ? (
                   <button
                     type="button"
-                    onClick={() =>
-                      setCspStep((s) => (s < 3 ? ((s + 1) as 2 | 3) : s))
-                    }
+                    onClick={handleCspNext}
                     className="px-4 py-2 rounded-full bg-[#190e09] hover:bg-[#492718] text-white text-xs font-semibold cursor-pointer"
                   >
                     {t("common.next")}

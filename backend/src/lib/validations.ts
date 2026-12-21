@@ -19,13 +19,58 @@ export const loginSchema = z.object({
   password: z.string().min(6, 'Password must be at least 6 characters'),
 });
 
+const gstinSchema = z
+  .string()
+  .trim()
+  .transform((v) => v.toUpperCase())
+  .refine(
+    (v) => /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(v),
+    {
+      message:
+        'GSTIN must be 15 characters in valid format (e.g. 27ABCDE1234F1Z5)',
+    }
+  );
+
+const tanSchema = z
+  .string()
+  .trim()
+  .transform((v) => v.toUpperCase())
+  .refine((v) => /^[A-Z]{4}[0-9]{5}[A-Z]$/.test(v), {
+    message: 'TAN must be 10 characters in valid format (e.g. MUMD12345A)',
+  });
+
+const panSchema = z
+  .string()
+  .trim()
+  .transform((v) => v.toUpperCase())
+  .refine((v) => /^[A-Z]{5}[0-9]{4}[A-Z]$/.test(v), {
+    message: 'PAN must be 10 characters in valid format (e.g. ABCDE1234F)',
+  });
+
+const phoneSchema = z
+  .string()
+  .trim()
+  .refine(
+    (v) => {
+      const digits = v.replace(/\D/g, '');
+      return (
+        digits.length >= 10 &&
+        digits.length <= 13 &&
+        /^(?:\+91[\-\s]?)?[6-9]\d{9}$|^(?:\+91[\-\s]?|0)?\d{2,4}[\-\s]?\d{6,8}$/.test(
+          v
+        )
+      );
+    },
+    { message: 'Enter a valid 10-digit mobile or Indian landline number' }
+  );
+
 // Departments
 export const createDepartmentSchema = z.object({
   code: z.string().trim().min(2).max(50),
   name: z.string().trim().min(2).max(200),
   nameMr: z.string().trim().max(200).optional(),
-  gstin: z.string().trim().max(20).optional(),
-  tan: z.string().trim().max(20).optional(),
+  gstin: gstinSchema.optional(),
+  tan: tanSchema.optional(),
   address: z.string().trim().max(500).optional(),
   nodalOfficerEmail: z.string().trim().email().optional(),
   kycDocUrl: z.string().trim().url().optional(),
@@ -66,10 +111,10 @@ export const createProviderSchema = z.object({
   code: z.string().trim().min(2).max(50),
   name: z.string().trim().min(2).max(200),
   meityEmpanelmentNo: z.string().trim().min(2).max(100),
-  gstin: z.string().trim().max(20).optional(),
-  pan: z.string().trim().max(20).optional(),
+  gstin: gstinSchema.optional(),
+  pan: panSchema.optional(),
   contactEmail: z.string().trim().email(),
-  contactPhone: z.string().trim().max(30).optional(),
+  contactPhone: phoneSchema.optional(),
   meityCertUrl: z.string().trim().url().optional(),
   kycDocUrl: z.string().trim().url().optional(),
 });
@@ -89,10 +134,10 @@ export const onboardProviderSchema = z.object({
   code: z.string().trim().min(2).max(50).optional(),
   name: z.string().trim().min(2).max(200),
   meityEmpanelmentNo: z.string().trim().min(2).max(100),
-  gstin: z.string().trim().max(20).optional(),
-  pan: z.string().trim().max(20).optional(),
+  gstin: gstinSchema.optional(),
+  pan: panSchema.optional(),
   contactEmail: z.string().trim().email(),
-  contactPhone: z.string().trim().max(30).optional(),
+  contactPhone: phoneSchema.optional(),
   meityCertUrl: savedFile,
   kycDocUrl: savedFile,
 });

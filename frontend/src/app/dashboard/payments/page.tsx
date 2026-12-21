@@ -24,6 +24,11 @@ import {
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { computeInvoicePreview, formatDate, formatINR } from "@/lib/utils";
 import { apiFetch, apiUrl, uploadEvidence } from "@/lib/api";
+import {
+  sanitizeDecimal,
+  sanitizeRef,
+  validateMoney,
+} from "@/lib/validation";
 import { useAppLocale } from "@/i18n/LocaleProvider";
 import type {
   InvoiceRecord,
@@ -159,6 +164,26 @@ function PaymentsContent() {
 
   const handleCreateInvoice = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (invoiceNo.trim().length < 2) {
+      setFeedback({ type: "error", text: "Invoice number must be at least 2 characters." });
+      return;
+    }
+    const amountErr = validateMoney(baseAmount, {
+      required: true,
+      allowZero: false,
+      label: "Base amount",
+    });
+    if (amountErr) {
+      setFeedback({ type: "error", text: amountErr });
+      return;
+    }
+    if (billingPeriodStart && billingPeriodEnd && billingPeriodEnd < billingPeriodStart) {
+      setFeedback({
+        type: "error",
+        text: "Billing period end date must be on or after the start date.",
+      });
+      return;
+    }
     setSubmitting(true);
     setFeedback(null);
     try {
@@ -466,10 +491,12 @@ function PaymentsContent() {
                     </label>
                     <input
                       required
+                      minLength={2}
+                      maxLength={100}
                       value={invoiceNo}
-                      onChange={(e) => setInvoiceNo(e.target.value)}
+                      onChange={(e) => setInvoiceNo(sanitizeRef(e.target.value, 100))}
                       placeholder="INV-CSP-2026-001"
-                      className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                      className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm font-mono uppercase"
                     />
                   </div>
                   <div>
@@ -478,11 +505,10 @@ function PaymentsContent() {
                     </label>
                     <input
                       required
-                      type="number"
-                      step="0.01"
-                      min="1"
+                      type="text"
+                      inputMode="decimal"
                       value={baseAmount}
-                      onChange={(e) => setBaseAmount(e.target.value)}
+                      onChange={(e) => setBaseAmount(sanitizeDecimal(e.target.value))}
                       placeholder="100000.00"
                       className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm font-mono"
                     />
@@ -916,6 +942,7 @@ function PaymentsContent() {
                               inv.status === "DEPT_PAID_TO_MAHAIT")) && (
                             <>
                               <input
+                                maxLength={100}
                                 placeholder={
                                   inv.status === "APPROVED_FOR_PAYMENT"
                                     ? t("payments.leg1Ref")
@@ -925,10 +952,10 @@ function PaymentsContent() {
                                 onChange={(e) =>
                                   setLegRefMap((prev) => ({
                                     ...prev,
-                                    [inv.id]: e.target.value,
+                                    [inv.id]: sanitizeRef(e.target.value, 100),
                                   }))
                                 }
-                                className="flex-1 min-w-[210px] px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-mono"
+                                className="flex-1 min-w-[210px] px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-mono uppercase"
                               />
                               {inv.status === "APPROVED_FOR_PAYMENT" &&
                                 canRecordLeg1 && (

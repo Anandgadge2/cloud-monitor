@@ -20,7 +20,25 @@ const updateMeSchema = z
       .min(2, 'Name must be at least 2 characters')
       .max(120)
       .optional(),
-    phone: z.string().trim().max(30).nullable().optional(),
+    phone: z
+      .string()
+      .trim()
+      .refine(
+        (v) => {
+          if (!v) return true;
+          const digits = v.replace(/\D/g, '');
+          return (
+            digits.length >= 10 &&
+            digits.length <= 13 &&
+            /^(?:\+91[\-\s]?)?[6-9]\d{9}$|^(?:\+91[\-\s]?|0)?\d{2,4}[\-\s]?\d{6,8}$/.test(
+              v
+            )
+          );
+        },
+        { message: 'Enter a valid 10-digit mobile or Indian landline number' }
+      )
+      .nullable()
+      .optional(),
     designation: z.string().trim().max(150).nullable().optional(),
   })
   .refine(

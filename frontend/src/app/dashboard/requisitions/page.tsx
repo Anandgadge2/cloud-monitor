@@ -29,6 +29,7 @@ import {
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { formatDate, formatINR } from "@/lib/utils";
 import { apiFetch, apiUrl } from "@/lib/api";
+import { sanitizeInteger } from "@/lib/validation";
 import { useAppLocale } from "@/i18n/LocaleProvider";
 import type {
   CloudProviderRecord,
@@ -620,14 +621,16 @@ function RequisitionsContent() {
                       {t("requisitions.durationMonths")}
                     </label>
                     <input
-                      type="number"
-                      min={1}
-                      max={120}
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={3}
                       value={durationMonths}
-                      onChange={(e) =>
-                        setDurationMonths(Number(e.target.value) || 1)
-                      }
-                      className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                      onChange={(e) => {
+                        const raw = sanitizeInteger(e.target.value, 3);
+                        const num = raw ? Math.min(120, Math.max(1, Number(raw))) : 1;
+                        setDurationMonths(num);
+                      }}
+                      className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm font-mono"
                     />
                   </div>
 
@@ -722,14 +725,13 @@ function RequisitionsContent() {
                                   className="py-2 pr-3"
                                 >
                                   <input
-                                    type="number"
-                                    min={1}
+                                    type="text"
+                                    inputMode="numeric"
+                                    maxLength={6}
                                     value={item.quantity}
                                     onChange={(e) => {
-                                      const qty = Math.max(
-                                        1,
-                                        Number(e.target.value) || 1,
-                                      );
+                                      const raw = sanitizeInteger(e.target.value, 6);
+                                      const qty = Math.max(1, Number(raw) || 1);
                                       setLineItems((prev) =>
                                         prev.map((x) =>
                                           x.skuCode === item.skuCode
@@ -738,7 +740,7 @@ function RequisitionsContent() {
                                         ),
                                       );
                                     }}
-                                    className="w-20 px-2 py-1 rounded border border-slate-200 text-xs"
+                                    className="w-20 px-2 py-1 rounded border border-slate-200 text-xs font-mono"
                                   />
                                 </td>
                                 <td
