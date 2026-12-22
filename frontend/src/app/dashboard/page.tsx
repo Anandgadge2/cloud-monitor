@@ -198,16 +198,23 @@ export default function DashboardOverviewPage() {
         </div>
       </div>
 
-      <section className="rounded-2xl border border-orange-100 bg-white p-4">
-        <h2 className="mb-3 font-semibold">
-          {user.role === "AUDITOR"
-            ? mr
-              ? "लेखापरीक्षण"
-              : "Audit watchlist"
-            : mr
-              ? "तुमच्या भूमिकेनुसार कामे"
-              : "Work for your role"}
-        </h2>
+      <section className="rounded-2xl border border-orange-100 bg-white p-4 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold">
+            {user.role === "AUDITOR"
+              ? mr
+                ? "लेखापरीक्षण"
+                : "Audit watchlist"
+              : mr
+                ? "तुमच्या भूमिकेनुसार कामे"
+                : "Work for your role"}
+          </h2>
+          <span className="text-xs text-slate-500">
+            {mr
+              ? "पुढील कार्यवाहीसाठी खालील टॅबवर क्लिक करा"
+              : "Click any badge below to jump directly to items waiting for your action"}
+          </span>
+        </div>
         <div className="flex gap-2 flex-wrap">
           {queue.map((status) => {
             const invoice = [

@@ -27,6 +27,7 @@ import {
   useOptions,
 } from "@/components/dashboard/queries";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { RequisitionStepper } from "@/components/ui/WorkflowStepper";
 import { formatDate, formatINR } from "@/lib/utils";
 import { apiFetch, apiUrl } from "@/lib/api";
 import { sanitizeInteger } from "@/lib/validation";
@@ -915,6 +916,8 @@ function RequisitionsContent() {
                         </div>
                       </div>
                     </div>
+
+                    <RequisitionStepper status={req.status} locale={locale} />
 
                     {user.role !== "CSP_PROVIDER" && <History id={req.id} />}
                     {req.scrutinyRemarks && (

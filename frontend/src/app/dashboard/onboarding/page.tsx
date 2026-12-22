@@ -574,6 +574,66 @@ function OnboardingContent() {
         )}
       </AnimatePresence>
 
+      {/* 4-Step Setup Order Guide */}
+      <div className="rounded-2xl bg-gradient-to-r from-orange-50 via-amber-50/70 to-white border border-orange-200/80 p-4 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-bold text-[#7c2d12]">
+            Setup Order (1 → 2 → 3 → 4)
+          </span>
+          <span className="text-[11px] text-slate-600">
+            Maker–Checker rule: A second Reviewer or Admin must approve every new registration.
+          </span>
+        </div>
+        <div className="grid sm:grid-cols-4 gap-2 text-xs">
+          <button
+            type="button"
+            onClick={() => user.role !== "CSP_PROVIDER" && setActiveTab("departments")}
+            className={`text-left px-3 py-2 rounded-xl border transition-colors cursor-pointer ${
+              activeTab === "departments"
+                ? "bg-white border-[#b94700] text-[#190e09] font-semibold shadow-2xs"
+                : "bg-white/60 border-orange-100 text-slate-700 hover:bg-white"
+            }`}
+          >
+            1. Dept & Project
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("csps")}
+            className={`text-left px-3 py-2 rounded-xl border transition-colors cursor-pointer ${
+              activeTab === "csps"
+                ? "bg-white border-[#b94700] text-[#190e09] font-semibold shadow-2xs"
+                : "bg-white/60 border-orange-100 text-slate-700 hover:bg-white"
+            }`}
+          >
+            2. Onboard CSP
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("ratecards")}
+            className={`text-left px-3 py-2 rounded-xl border transition-colors cursor-pointer ${
+              activeTab === "ratecards"
+                ? "bg-white border-[#b94700] text-[#190e09] font-semibold shadow-2xs"
+                : "bg-white/60 border-orange-100 text-slate-700 hover:bg-white"
+            }`}
+          >
+            3. Rate Card SKUs
+          </button>
+          <button
+            type="button"
+            onClick={() => isAdmin && setActiveTab("verification")}
+            className={`text-left px-3 py-2 rounded-xl border transition-colors ${
+              isAdmin ? "cursor-pointer" : "opacity-60 cursor-default"
+            } ${
+              activeTab === "verification"
+                ? "bg-white border-[#b94700] text-[#190e09] font-semibold shadow-2xs"
+                : "bg-white/60 border-orange-100 text-slate-700 hover:bg-white"
+            }`}
+          >
+            4. Reviewer Approval
+          </button>
+        </div>
+      </div>
+
       {/* Tabs */}
       <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
         {[

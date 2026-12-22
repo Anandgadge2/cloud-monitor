@@ -22,6 +22,7 @@ import {
   useOptions,
 } from "@/components/dashboard/queries";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { InvoiceStepper } from "@/components/ui/WorkflowStepper";
 import { computeInvoicePreview, formatDate, formatINR } from "@/lib/utils";
 import { apiFetch, apiUrl, uploadEvidence } from "@/lib/api";
 import {
@@ -689,7 +690,8 @@ function PaymentsContent() {
                         </div>
                       </div>
 
-                      {/* Leg 1 -> Leg 2 Settlement Progress Bar */}
+                      {/* Leg 1 -> Leg 2 Stepper */}
+                      <InvoiceStepper status={inv.status} locale={locale} />
                       <div className="space-y-1">
                         <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
                           <div
