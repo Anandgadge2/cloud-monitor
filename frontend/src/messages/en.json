@@ -75,6 +75,7 @@
     "DISPUTED": "Disputed"
   },
   "nav": {
+    "office": "Office & Workload",
     "operations": "Usage & support",
     "users": "Manage users",
     "overview": "Overview",

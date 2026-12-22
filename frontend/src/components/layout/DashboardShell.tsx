@@ -11,6 +11,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  Briefcase,
   Users,
   Database,
   BarChart3,
@@ -115,6 +116,19 @@ const NAV_ITEMS: NavItem[] = [
     labelKey: "analytics",
     icon: BarChart3,
     roles: ALL_ROLES,
+  },
+  {
+    href: "/dashboard/office",
+    labelKey: "office",
+    icon: Briefcase,
+    roles: [
+      "MAHAIT_ADMIN",
+      "MAHAIT_REVIEWER",
+      "MAHAIT_FINANCE",
+      "AUDITOR",
+      "DEPT_APPROVING_AUTH",
+      "DEPT_NODAL_OFFICER",
+    ],
   },
   {
     href: "/dashboard/users",
