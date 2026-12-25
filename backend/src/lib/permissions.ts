@@ -513,13 +513,16 @@ export interface ResolvedAccess {
   dynamicRoles: DynamicRoleSummary[];
 }
 
-const ACCESS_CACHE_TTL_MS = 60_000;
+const ACCESS_CACHE_TTL_MS = 5 * 60_000;
+const MISSING_TABLE_BACKOFF_MS = 5 * 60_000;
+let rbacTableUnavailableUntil = 0;
 const accessCache = new Map<
   string,
   { expiresAt: number; access: ResolvedAccess }
 >();
 
 export function invalidateAccessCache(userId?: string): void {
+  rbacTableUnavailableUntil = 0;
   if (!userId) {
     accessCache.clear();
     return;
@@ -541,6 +544,14 @@ export async function resolveUserAccess(
   const cached = accessCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
     return cached.access;
+  }
+
+  // If the optional RBAC tables are not yet created on this DB, skip failing queries temporarily.
+  if (rbacTableUnavailableUntil > Date.now()) {
+    return {
+      permissions: getLegacyDefaultPermissions(legacyRole),
+      dynamicRoles: [],
+    };
   }
 
   let access: ResolvedAccess;
@@ -600,8 +611,15 @@ export async function resolveUserAccess(
         dynamicRoles,
       };
     }
-  } catch {
+  } catch (err) {
     // Graceful fallback if additive rbac.sql tables have not yet been applied.
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code)
+        : '';
+    if (code === 'P2021' || code === 'P2022') {
+      rbacTableUnavailableUntil = Date.now() + MISSING_TABLE_BACKOFF_MS;
+    }
     access = {
       permissions: getLegacyDefaultPermissions(legacyRole),
       dynamicRoles: [],

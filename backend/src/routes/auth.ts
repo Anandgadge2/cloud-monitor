@@ -130,34 +130,31 @@ router.post('/login', loginLimiter, async (req, res) => {
         return;
       }
     }
-    const token = await signSessionToken({
-      factor,
-      version: user.sessionVersion,
-      sub: user.id,
-      email: user.email,
-      name: user.name,
-      role: user.role,
-      departmentId: user.departmentId,
-      cloudProviderId: user.cloudProviderId,
-    });
-
-    await recordAuditLog(prisma, {
-      actorId: user.id,
-      actorEmail: user.email,
-      actorRole: user.role,
-      action: 'LOGIN_SUCCESS',
-      entityType: 'User',
-      entityId: user.id,
-      newState: { role: user.role },
-      ...meta,
-    });
+    const [token, access] = await Promise.all([
+      signSessionToken({
+        factor,
+        version: user.sessionVersion,
+        sub: user.id,
+        email: user.email,
+        name: user.name,
+        role: user.role,
+        departmentId: user.departmentId,
+        cloudProviderId: user.cloudProviderId,
+      }),
+      resolveUserAccess(user.id, user.sessionVersion, user.role),
+      recordAuditLog(prisma, {
+        actorId: user.id,
+        actorEmail: user.email,
+        actorRole: user.role,
+        action: 'LOGIN_SUCCESS',
+        entityType: 'User',
+        entityId: user.id,
+        newState: { role: user.role },
+        ...meta,
+      }),
+    ]);
 
     attachSessionCookie(res, token);
-    const access = await resolveUserAccess(
-      user.id,
-      user.sessionVersion,
-      user.role
-    );
     apiSuccess(res, {
       user: {
         id: user.id,
