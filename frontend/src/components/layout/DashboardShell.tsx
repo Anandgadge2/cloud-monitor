@@ -266,7 +266,11 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       (item.requiredPermission &&
         (user.permissions ?? []).includes(item.requiredPermission))
   );
-  const allowed = visibleNav.some((item) => item.href === pathname);
+  const allowed = visibleNav.some(
+    (item) =>
+      item.href === pathname ||
+      (item.href !== "/dashboard" && pathname.startsWith(`${item.href}/`))
+  );
 
   return (
     <SessionQueries
