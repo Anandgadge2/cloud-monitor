@@ -25,8 +25,7 @@ EDU,School Education Department,4000000,nodal.edu@maharashtra.gov.in,,`;
 
 export default function DepartmentsOnboardingPage() {
   const { user } = useDashboardUser();
-  const canCreate =
-    user.role === "MAHAIT_ADMIN" || user.role === "DEPT_NODAL_OFFICER";
+  const canCreate = user.role === "MAHAIT_ADMIN";
 
   const [departments, setDepartments] = useState<DepartmentRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -52,6 +51,7 @@ export default function DepartmentsOnboardingPage() {
     gstin: "",
     tan: "",
     address: "",
+    kycDocUrl: "",
   });
 
   const [bulkCsv, setBulkCsv] = useState(SAMPLE_DEPT_CSV);
@@ -107,6 +107,7 @@ export default function DepartmentsOnboardingPage() {
           gstin: form.gstin.trim().toUpperCase() || undefined,
           tan: form.tan.trim().toUpperCase() || undefined,
           address: form.address.trim() || undefined,
+          kycDocUrl: form.kycDocUrl.trim() || undefined,
         }),
       });
       setFeedback({
@@ -123,6 +124,7 @@ export default function DepartmentsOnboardingPage() {
         gstin: "",
         tan: "",
         address: "",
+        kycDocUrl: "",
       });
       await loadDepartments();
     } catch (err) {
@@ -502,6 +504,34 @@ export default function DepartmentsOnboardingPage() {
                       className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono"
                     />
                   </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Address (optional)
+                  </label>
+                  <input
+                    value={form.address}
+                    onChange={(e) =>
+                      setForm({ ...form, address: e.target.value })
+                    }
+                    placeholder="Mantralaya, Mumbai 400032"
+                    maxLength={500}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    KYC Document URL (optional)
+                  </label>
+                  <input
+                    type="url"
+                    value={form.kycDocUrl}
+                    onChange={(e) =>
+                      setForm({ ...form, kycDocUrl: e.target.value })
+                    }
+                    placeholder="https://..."
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
                 </div>
                 <div className="flex justify-end gap-2 pt-3">
                   <button
