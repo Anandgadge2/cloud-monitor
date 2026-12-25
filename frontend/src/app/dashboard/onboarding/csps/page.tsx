@@ -12,8 +12,7 @@ import type { CloudProviderRecord, OnboardingStatus } from "@/types/portal";
 
 export default function CspsOnboardingPage() {
   const { user } = useDashboardUser();
-  const canCreate =
-    user.role === "MAHAIT_ADMIN" || user.role === "CSP_PROVIDER";
+  const canCreate = user.role === "MAHAIT_ADMIN";
 
   const [providers, setProviders] = useState<CloudProviderRecord[]>([]);
   const [loading, setLoading] = useState(true);

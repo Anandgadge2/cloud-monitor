@@ -16,9 +16,13 @@ import {
   Database,
   BarChart3,
   Building2,
+  ChevronDown,
+  Cloud,
   CreditCard,
   FileSpreadsheet,
+  FolderKanban,
   LayoutDashboard,
+  LayoutGrid,
   LogOut,
   Menu,
   Pin,
@@ -153,6 +157,52 @@ const NAV_ITEMS: NavItem[] = [
   },
 ];
 
+interface SubNavItem {
+  href: string;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  visible: (role: Role) => boolean;
+}
+
+const ONBOARDING_SUB_ITEMS: SubNavItem[] = [
+  {
+    href: "/dashboard/onboarding",
+    label: "Overview",
+    icon: LayoutGrid,
+    visible: () => true,
+  },
+  {
+    href: "/dashboard/onboarding/departments",
+    label: "Departments",
+    icon: Building2,
+    visible: (r) => r !== "CSP_PROVIDER",
+  },
+  {
+    href: "/dashboard/onboarding/projects",
+    label: "Projects",
+    icon: FolderKanban,
+    visible: (r) => r !== "CSP_PROVIDER",
+  },
+  {
+    href: "/dashboard/onboarding/csps",
+    label: "Cloud Providers",
+    icon: Cloud,
+    visible: () => true,
+  },
+  {
+    href: "/dashboard/onboarding/rate-cards",
+    label: "Rate Cards",
+    icon: FileSpreadsheet,
+    visible: () => true,
+  },
+  {
+    href: "/dashboard/onboarding/verification",
+    label: "Approvals",
+    icon: ShieldCheck,
+    visible: (r) => r === "MAHAIT_ADMIN" || r === "MAHAIT_REVIEWER",
+  },
+];
+
 const SIDEBAR_PIN_KEY = "mahait_sidebar_pinned";
 
 export function DashboardShell({ children }: { children: React.ReactNode }) {
@@ -180,6 +230,15 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   }, [mobileOpen]);
   const [pinned, setPinned] = useState(false);
   const [hovered, setHovered] = useState(false);
+  const [onboardingOpen, setOnboardingOpen] = useState(() =>
+    pathname.startsWith("/dashboard/onboarding"),
+  );
+
+  useEffect(() => {
+    if (pathname.startsWith("/dashboard/onboarding")) {
+      setOnboardingOpen(true);
+    }
+  }, [pathname]);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -445,43 +504,96 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                 <nav className="space-y-1.5">
                   {visibleNav.map((item) => {
                     const Icon = item.icon;
+                    const isOnboarding = item.href === "/dashboard/onboarding";
                     const active =
                       item.href === "/dashboard"
                         ? pathname === "/dashboard"
                         : pathname.startsWith(item.href);
+                    const subItems = isOnboarding
+                      ? ONBOARDING_SUB_ITEMS.filter((s) => s.visible(user.role))
+                      : [];
                     return (
-                      <Link
-                        key={item.href}
-                        href={item.href}
-                        prefetch={true}
-                        title={
-                          !isExpanded ? t(`nav.${item.labelKey}`) : undefined
-                        }
-                        className={cn(
-                          "relative flex min-h-11 items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap",
-                          !isExpanded && "justify-center px-0",
-                          active
-                            ? "text-white"
-                            : "text-slate-600 hover:bg-[#f3f3f3]/90 hover:text-[#190e09]",
+                      <div key={item.href} className="space-y-1">
+                        <div
+                          className={cn(
+                            "relative flex items-center rounded-xl transition-colors",
+                            active
+                              ? "text-white"
+                              : "text-slate-600 hover:bg-[#f3f3f3]/90 hover:text-[#190e09]",
+                          )}
+                        >
+                          {active && (
+                            <motion.span
+                              layoutId="sidebarActivePill"
+                              transition={{
+                                duration: 0.25,
+                                ease: [0.22, 1, 0.36, 1],
+                              }}
+                              className="absolute inset-0 rounded-xl bg-[#b64700] shadow-sm shadow-[#b94700]/25"
+                            />
+                          )}
+                          <Link
+                            href={item.href}
+                            prefetch={true}
+                            title={
+                              !isExpanded
+                                ? t(`nav.${item.labelKey}`)
+                                : undefined
+                            }
+                            className={cn(
+                              "relative z-10 flex-1 flex min-h-11 items-center gap-3 px-3 py-2.5 text-sm font-semibold whitespace-nowrap min-w-0",
+                              !isExpanded && "justify-center px-0",
+                            )}
+                          >
+                            <Icon className="w-4 h-4 shrink-0" />
+                            {isExpanded && (
+                              <span className="truncate">
+                                {t(`nav.${item.labelKey}`)}
+                              </span>
+                            )}
+                          </Link>
+                          {isOnboarding && isExpanded && (
+                            <button
+                              type="button"
+                              aria-label="Toggle onboarding submenu"
+                              aria-expanded={onboardingOpen}
+                              onClick={() => setOnboardingOpen((v) => !v)}
+                              className="relative z-10 mr-1.5 p-1.5 rounded-lg hover:bg-black/10 cursor-pointer shrink-0"
+                            >
+                              <ChevronDown
+                                className={cn(
+                                  "w-3.5 h-3.5 transition-transform",
+                                  onboardingOpen && "rotate-180",
+                                )}
+                              />
+                            </button>
+                          )}
+                        </div>
+                        {isOnboarding && isExpanded && onboardingOpen && (
+                          <div className="ml-4 pl-3 border-l border-slate-200 space-y-0.5 py-0.5">
+                            {subItems.map((sub) => {
+                              const SubIcon = sub.icon;
+                              const subActive = pathname === sub.href;
+                              return (
+                                <Link
+                                  key={sub.href}
+                                  href={sub.href}
+                                  prefetch={true}
+                                  className={cn(
+                                    "flex min-h-9 items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap",
+                                    subActive
+                                      ? "bg-orange-50 text-[#b94700] font-semibold"
+                                      : "text-slate-600 hover:bg-slate-100 hover:text-[#190e09]",
+                                  )}
+                                >
+                                  <SubIcon className="w-3.5 h-3.5 shrink-0" />
+                                  <span className="truncate">{sub.label}</span>
+                                </Link>
+                              );
+                            })}
+                          </div>
                         )}
-                      >
-                        {active && (
-                          <motion.span
-                            layoutId="sidebarActivePill"
-                            transition={{
-                              duration: 0.25,
-                              ease: [0.22, 1, 0.36, 1],
-                            }}
-                            className="absolute inset-0 rounded-xl bg-[#b64700] shadow-sm shadow-[#b94700]/25"
-                          />
-                        )}
-                        <Icon className="w-4 h-4 shrink-0 relative z-10" />
-                        {isExpanded && (
-                          <span className="truncate relative z-10">
-                            {t(`nav.${item.labelKey}`)}
-                          </span>
-                        )}
-                      </Link>
+                      </div>
                     );
                   })}
                 </nav>
@@ -585,26 +697,81 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                     <nav className="space-y-1.5">
                       {visibleNav.map((item) => {
                         const Icon = item.icon;
+                        const isOnboarding =
+                          item.href === "/dashboard/onboarding";
                         const active =
                           item.href === "/dashboard"
                             ? pathname === "/dashboard"
                             : pathname.startsWith(item.href);
+                        const subItems = isOnboarding
+                          ? ONBOARDING_SUB_ITEMS.filter((s) =>
+                              s.visible(user.role),
+                            )
+                          : [];
                         return (
-                          <Link
-                            key={item.href}
-                            href={item.href}
-                            prefetch={true}
-                            onClick={() => setMobileOpen(false)}
-                            className={cn(
-                              "flex min-h-11 items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors",
-                              active
-                                ? "bg-[#b64700] text-white shadow-sm"
-                                : "text-slate-600 hover:bg-[#f3f3f3] hover:text-[#190e09]",
+                          <div key={item.href} className="space-y-1">
+                            <div
+                              className={cn(
+                                "flex items-center rounded-xl transition-colors",
+                                active
+                                  ? "bg-[#b64700] text-white shadow-sm"
+                                  : "text-slate-600 hover:bg-[#f3f3f3] hover:text-[#190e09]",
+                              )}
+                            >
+                              <Link
+                                href={item.href}
+                                prefetch={true}
+                                onClick={() => setMobileOpen(false)}
+                                className="flex-1 flex min-h-11 items-center gap-3 px-3 py-2.5 text-sm font-semibold min-w-0"
+                              >
+                                <Icon className="w-4 h-4 shrink-0" />
+                                <span className="truncate">
+                                  {t(`nav.${item.labelKey}`)}
+                                </span>
+                              </Link>
+                              {isOnboarding && (
+                                <button
+                                  type="button"
+                                  aria-label="Toggle onboarding submenu"
+                                  aria-expanded={onboardingOpen}
+                                  onClick={() => setOnboardingOpen((v) => !v)}
+                                  className="mr-1.5 p-2 rounded-lg hover:bg-black/10 cursor-pointer shrink-0 min-w-[40px] min-h-[40px] flex items-center justify-center"
+                                >
+                                  <ChevronDown
+                                    className={cn(
+                                      "w-4 h-4 transition-transform",
+                                      onboardingOpen && "rotate-180",
+                                    )}
+                                  />
+                                </button>
+                              )}
+                            </div>
+                            {isOnboarding && onboardingOpen && (
+                              <div className="ml-4 pl-3 border-l border-slate-200 space-y-0.5 py-0.5">
+                                {subItems.map((sub) => {
+                                  const SubIcon = sub.icon;
+                                  const subActive = pathname === sub.href;
+                                  return (
+                                    <Link
+                                      key={sub.href}
+                                      href={sub.href}
+                                      prefetch={true}
+                                      onClick={() => setMobileOpen(false)}
+                                      className={cn(
+                                        "flex min-h-10 items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors",
+                                        subActive
+                                          ? "bg-orange-50 text-[#b94700] font-semibold"
+                                          : "text-slate-600 hover:bg-slate-100 hover:text-[#190e09]",
+                                      )}
+                                    >
+                                      <SubIcon className="w-3.5 h-3.5 shrink-0" />
+                                      <span>{sub.label}</span>
+                                    </Link>
+                                  );
+                                })}
+                              </div>
                             )}
-                          >
-                            <Icon className="w-4 h-4 shrink-0" />
-                            <span>{t(`nav.${item.labelKey}`)}</span>
-                          </Link>
+                          </div>
                         );
                       })}
                     </nav>

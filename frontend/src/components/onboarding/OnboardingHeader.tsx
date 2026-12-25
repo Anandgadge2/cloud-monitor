@@ -3,16 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  Building2,
-  ChevronRight,
-  Cloud,
-  FileSpreadsheet,
-  FolderKanban,
-  LayoutGrid,
-  ShieldCheck,
-} from "lucide-react";
-import { useDashboardUser } from "@/components/layout/DashboardShell";
+import { ArrowLeft, ChevronRight } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 
 export async function apiJson<T>(
@@ -31,52 +22,6 @@ export async function apiJson<T>(
   return json.data as T;
 }
 
-interface SubNavItem {
-  href: string;
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
-  visible: (role: string) => boolean;
-}
-
-const SUB_NAV: SubNavItem[] = [
-  {
-    href: "/dashboard/onboarding",
-    label: "Overview",
-    icon: LayoutGrid,
-    visible: () => true,
-  },
-  {
-    href: "/dashboard/onboarding/departments",
-    label: "Departments",
-    icon: Building2,
-    visible: (r) => r !== "CSP_PROVIDER",
-  },
-  {
-    href: "/dashboard/onboarding/projects",
-    label: "Projects",
-    icon: FolderKanban,
-    visible: (r) => r !== "CSP_PROVIDER",
-  },
-  {
-    href: "/dashboard/onboarding/csps",
-    label: "Cloud Providers",
-    icon: Cloud,
-    visible: () => true,
-  },
-  {
-    href: "/dashboard/onboarding/rate-cards",
-    label: "Rate Cards",
-    icon: FileSpreadsheet,
-    visible: () => true,
-  },
-  {
-    href: "/dashboard/onboarding/verification",
-    label: "Approvals",
-    icon: ShieldCheck,
-    visible: (r) => r === "MAHAIT_ADMIN" || r === "MAHAIT_REVIEWER",
-  },
-];
-
 export function OnboardingHeader({
   title,
   subtitle,
@@ -87,23 +32,22 @@ export function OnboardingHeader({
   actions?: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const { user } = useDashboardUser();
-  const items = SUB_NAV.filter((i) => i.visible(user.role));
   const isHub = pathname === "/dashboard/onboarding";
 
   return (
-    <div className="space-y-4">
+    <div className="pb-4 border-b border-slate-200/80">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           {!isHub && (
-            <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500 mb-1.5">
+            <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-slate-500 mb-2">
               <Link
                 href="/dashboard/onboarding"
-                className="hover:text-[#0f295c] transition-colors"
+                className="inline-flex items-center gap-1 hover:text-[#b94700] transition-colors"
               >
+                <ArrowLeft className="w-3.5 h-3.5" />
                 Onboarding
               </Link>
-              <ChevronRight className="w-3.5 h-3.5" />
+              <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
               <span className="text-slate-800">{title}</span>
             </div>
           )}
@@ -114,30 +58,6 @@ export function OnboardingHeader({
         </div>
         {actions && <div className="flex flex-wrap gap-2 shrink-0">{actions}</div>}
       </div>
-
-      <nav
-        aria-label="Onboarding sections"
-        className="flex items-center gap-1.5 overflow-x-auto pb-1 border-b border-slate-200"
-      >
-        {items.map((item) => {
-          const active = pathname === item.href;
-          const Icon = item.icon;
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-t-lg px-3.5 py-2.5 text-xs font-semibold border-b-2 transition-colors ${
-                active
-                  ? "border-[#0f295c] text-[#0f295c] bg-white"
-                  : "border-transparent text-slate-500 hover:text-slate-900 hover:bg-white/60"
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5" />
-              {item.label}
-            </Link>
-          );
-        })}
-      </nav>
     </div>
   );
 }
