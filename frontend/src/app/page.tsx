@@ -387,7 +387,7 @@ export default function LandingPage() {
             <div>
               {[0, 1, 2, 3].map((n) => (
                 <span key={n}>
-                  {services.map((s) => s[1]).join("　✦　")}　✦　
+                  {services.map((s) => s[1]).join("　✦　")}　✦
                 </span>
               ))}
             </div>

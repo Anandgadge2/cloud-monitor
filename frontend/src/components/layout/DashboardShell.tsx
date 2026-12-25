@@ -285,12 +285,12 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     >
       <DashboardUserContext.Provider value={{ user, refreshUser: fetchUser }}>
         <div className="workspace h-dvh overflow-hidden flex flex-col bg-[#f3f3f3] text-[#190e09]">
-          <header className="shrink-0 z-30 h-16 bg-[#190e09] border-b border-white/10 text-white px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2 shadow-sm">
-            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <header className="shrink-0 z-30 min-h-16 bg-white border-b border-slate-200 text-[#190e09] px-3 sm:px-4 lg:px-6 py-2 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-3 shadow-xs">
+            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
               <button
                 type="button"
                 onClick={() => setMobileOpen(!mobileOpen)}
-                className="lg:hidden p-2 rounded-lg text-slate-200 hover:bg-white/10 cursor-pointer"
+                className="lg:hidden p-2 rounded-lg text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
                 aria-label="Toggle navigation menu"
                 aria-expanded={mobileOpen}
               >
@@ -305,44 +305,44 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                 href="/dashboard"
                 aria-label="MahaIT Cloud"
                 onClick={() => setMobileOpen(false)}
-                className="flex items-center gap-2.5 min-w-0"
+                className="flex items-center gap-2.5 shrink-0"
               >
-                <i className="brand-icon" />
+                <i className="brand-icon shrink-0" />
                 <div className="hidden sm:block min-w-0">
-                  <div className="text-sm font-bold text-white leading-tight truncate">
+                  <div className="text-sm font-bold text-[#190e09] leading-tight whitespace-nowrap">
                     MahaIT Cloud
                   </div>
-                  <div className="text-[11px] text-[#ffb37b] truncate">
+                  <div className="text-[11px] font-medium text-[#b94700] leading-tight whitespace-nowrap">
                     {t("common.govtOfMaharashtra")}
                   </div>
                 </div>
               </Link>
             </div>
 
-            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-              <LanguageSwitcher variant="dark" />
+            <div className="flex items-center justify-end gap-2 sm:gap-3 min-w-0 flex-1">
+              <LanguageSwitcher variant="light" className="shrink-0" />
+              <RoleBadge
+                role={user.role}
+                light
+                className="hidden xl:inline-flex whitespace-normal text-center leading-tight"
+              />
               <Link
                 href="/dashboard/profile"
-                className="hidden md:flex flex-col items-end hover:opacity-85 transition-opacity"
+                onClick={() => setMobileOpen(false)}
+                className="group flex items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 hover:bg-orange-50/70 hover:border-[#b94700]/30 px-2.5 py-1.5 min-w-0 max-w-[180px] sm:max-w-[240px] md:max-w-[280px] transition-colors cursor-pointer"
                 title={t("nav.profile")}
+                aria-label={`${user.name} — ${t("nav.profile")}`}
               >
-                <span className="text-xs font-semibold text-white">
-                  {user.name}
+                <UserCircle className="w-5 h-5 shrink-0 text-[#b94700] group-hover:scale-105 transition-transform" />
+                <span className="flex flex-col items-start min-w-0 text-left">
+                  <span className="text-xs font-semibold text-[#190e09] group-hover:text-[#b94700] leading-snug whitespace-normal break-words transition-colors">
+                    {user.name}
+                  </span>
+                  <span className="hidden sm:block text-[11px] text-slate-500 leading-tight whitespace-normal break-all">
+                    {user.email}
+                  </span>
                 </span>
-                <span className="text-[11px] text-slate-300">{user.email}</span>
               </Link>
-              <RoleBadge role={user.role} className="hidden sm:inline-flex" />
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.97 }}
-                aria-label={t("common.logout")}
-                disabled={loggingOut}
-                onClick={handleLogout}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/10 border border-white/20 hover:bg-rose-500 hover:border-rose-400 disabled:opacity-60 text-xs font-semibold text-white transition-colors cursor-pointer"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">{t("common.logout")}</span>
-              </motion.button>
             </div>
           </header>
           {logoutFailed && (
@@ -387,7 +387,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
                   onClick={() => setMobileOpen(false)}
-                  className="fixed inset-0 z-20 bg-slate-900/40 backdrop-blur-xs lg:hidden"
+                  className="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-xs lg:hidden"
                 />
               )}
             </AnimatePresence>
@@ -487,42 +487,62 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                 </nav>
               </div>
 
-              {/* Compact Bottom Role Badge */}
-              <div
-                className={cn(
-                  "rounded-xl bg-[#190e09] text-white transition-all overflow-hidden",
-                  isExpanded
-                    ? "p-3.5 space-y-1"
-                    : "p-2.5 flex items-center justify-center",
-                )}
-              >
-                {isExpanded ? (
-                  <>
-                    <div className="text-[#ffb37b] uppercase tracking-wider text-[10px] font-bold">
-                      {t("dashboard.roleBadge")}
-                    </div>
-                    <div className="font-bold text-xs text-white truncate">
-                      {t(`roles.${user.role}`)}
-                    </div>
-                    {user.department && (
-                      <div className="text-[#ffb37b] text-[11px] font-medium truncate">
-                        {user.department.code} · {user.department.name}
+              {/* Compact Bottom Role Badge & Sign Out */}
+              <div className="space-y-2 pt-3 border-t border-slate-200/70">
+                <div
+                  className={cn(
+                    "rounded-xl bg-slate-100 border border-slate-200/80 text-[#190e09] transition-all overflow-hidden",
+                    isExpanded
+                      ? "p-3 space-y-1"
+                      : "p-2 flex items-center justify-center",
+                  )}
+                >
+                  {isExpanded ? (
+                    <>
+                      <div className="text-[#b94700] uppercase tracking-wider text-[10px] font-bold">
+                        {t("dashboard.roleBadge")}
                       </div>
-                    )}
-                    {user.cloudProvider && (
-                      <div className="text-emerald-300 text-[11px] font-medium truncate">
-                        {user.cloudProvider.code} · {user.cloudProvider.name}
+                      <div className="font-bold text-xs text-[#190e09] leading-snug break-words">
+                        {t(`roles.${user.role}`)}
                       </div>
-                    )}
-                  </>
-                ) : (
-                  <span
-                    title={t(`roles.${user.role}`)}
-                    className="text-[10px] font-extrabold tracking-tight text-[#b94700]"
-                  >
-                    {user.role.slice(0, 3)}
-                  </span>
-                )}
+                      {user.department && (
+                        <div className="text-slate-600 text-[11px] font-medium leading-snug break-words">
+                          {user.department.code} · {user.department.name}
+                        </div>
+                      )}
+                      {user.cloudProvider && (
+                        <div className="text-emerald-700 text-[11px] font-medium leading-snug break-words">
+                          {user.cloudProvider.code} · {user.cloudProvider.name}
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <span
+                      title={t(`roles.${user.role}`)}
+                      className="text-[10px] font-extrabold tracking-tight text-[#b94700]"
+                    >
+                      {user.role.slice(0, 3)}
+                    </span>
+                  )}
+                </div>
+
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.98 }}
+                  aria-label={t("common.logout")}
+                  title={!isExpanded ? t("common.logout") : undefined}
+                  disabled={loggingOut}
+                  onClick={handleLogout}
+                  className={cn(
+                    "w-full flex min-h-11 items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-rose-700 bg-rose-50/70 border border-rose-200/70 hover:bg-rose-600 hover:border-rose-600 hover:text-white disabled:opacity-60 transition-colors cursor-pointer",
+                    !isExpanded && "justify-center px-0",
+                  )}
+                >
+                  <LogOut className="w-4 h-4 shrink-0" />
+                  {isExpanded && (
+                    <span className="truncate">{t("common.logout")}</span>
+                  )}
+                </motion.button>
               </div>
             </motion.aside>
 
@@ -534,39 +554,93 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                   animate={{ x: 0 }}
                   exit={{ x: "-100%" }}
                   transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-                  className="fixed inset-y-0 left-0 z-20 w-80 max-w-[90vw] overflow-y-auto overscroll-contain gap-5 bg-white/95 backdrop-blur-2xl border-r border-slate-200 pt-20 pb-6 px-3 flex flex-col justify-between lg:hidden shadow-xl"
+                  className="fixed inset-y-0 left-0 z-50 w-80 max-w-[90vw] overflow-y-auto overscroll-contain gap-4 bg-white/95 backdrop-blur-2xl border-r border-slate-200 py-4 px-3 flex flex-col justify-between lg:hidden shadow-xl"
                 >
-                  <nav className="space-y-1.5">
-                    {visibleNav.map((item) => {
-                      const Icon = item.icon;
-                      const active =
-                        item.href === "/dashboard"
-                          ? pathname === "/dashboard"
-                          : pathname.startsWith(item.href);
-                      return (
-                        <Link
-                          key={item.href}
-                          href={item.href}
-                          prefetch={true}
-                          onClick={() => setMobileOpen(false)}
-                          className={cn(
-                            "flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors",
-                            active
-                              ? "bg-[#b64700] text-white shadow-sm"
-                              : "text-slate-600 hover:bg-[#f3f3f3] hover:text-[#190e09]",
-                          )}
-                        >
-                          <Icon className="w-4 h-4 shrink-0" />
-                          <span>{t(`nav.${item.labelKey}`)}</span>
-                        </Link>
-                      );
-                    })}
-                  </nav>
-                  <div className="rounded-xl bg-[#190e09] text-white p-3.5 text-xs space-y-1">
-                    <div className="text-[#ffb37b] uppercase tracking-wider text-[10px] font-bold">
-                      {t("dashboard.roleBadge")}
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between px-1 pb-3 border-b border-slate-200/80">
+                      <Link
+                        href="/dashboard"
+                        onClick={() => setMobileOpen(false)}
+                        className="flex items-center gap-2.5 min-w-0"
+                      >
+                        <i className="brand-icon shrink-0" />
+                        <div className="min-w-0">
+                          <div className="text-sm font-bold text-[#190e09] leading-tight">
+                            MahaIT Cloud
+                          </div>
+                          <div className="text-[11px] font-medium text-[#b94700] leading-tight">
+                            {t("common.govtOfMaharashtra")}
+                          </div>
+                        </div>
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => setMobileOpen(false)}
+                        className="p-2 rounded-lg text-slate-600 hover:bg-slate-100 cursor-pointer min-w-[44px] min-h-[44px] flex items-center justify-center"
+                        aria-label="Close navigation menu"
+                      >
+                        <X className="w-5 h-5" />
+                      </button>
                     </div>
-                    <div className="font-bold">{t(`roles.${user.role}`)}</div>
+                    <nav className="space-y-1.5">
+                      {visibleNav.map((item) => {
+                        const Icon = item.icon;
+                        const active =
+                          item.href === "/dashboard"
+                            ? pathname === "/dashboard"
+                            : pathname.startsWith(item.href);
+                        return (
+                          <Link
+                            key={item.href}
+                            href={item.href}
+                            prefetch={true}
+                            onClick={() => setMobileOpen(false)}
+                            className={cn(
+                              "flex min-h-11 items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors",
+                              active
+                                ? "bg-[#b64700] text-white shadow-sm"
+                                : "text-slate-600 hover:bg-[#f3f3f3] hover:text-[#190e09]",
+                            )}
+                          >
+                            <Icon className="w-4 h-4 shrink-0" />
+                            <span>{t(`nav.${item.labelKey}`)}</span>
+                          </Link>
+                        );
+                      })}
+                    </nav>
+                  </div>
+                  <div className="space-y-2.5 pt-3 border-t border-slate-200/80">
+                    <div className="rounded-xl bg-slate-100 border border-slate-200/80 text-[#190e09] p-3.5 text-xs space-y-1">
+                      <div className="text-[#b94700] uppercase tracking-wider text-[10px] font-bold">
+                        {t("dashboard.roleBadge")}
+                      </div>
+                      <div className="font-bold leading-snug break-words">
+                        {t(`roles.${user.role}`)}
+                      </div>
+                      {user.department && (
+                        <div className="text-slate-600 text-[11px] font-medium leading-snug break-words">
+                          {user.department.code} · {user.department.name}
+                        </div>
+                      )}
+                      {user.cloudProvider && (
+                        <div className="text-emerald-700 text-[11px] font-medium leading-snug break-words">
+                          {user.cloudProvider.code} · {user.cloudProvider.name}
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      aria-label={t("common.logout")}
+                      disabled={loggingOut}
+                      onClick={() => {
+                        setMobileOpen(false);
+                        void handleLogout();
+                      }}
+                      className="w-full flex min-h-11 items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-sm font-semibold text-rose-700 bg-rose-50 border border-rose-200 hover:bg-rose-600 hover:border-rose-600 hover:text-white disabled:opacity-60 transition-colors cursor-pointer"
+                    >
+                      <LogOut className="w-4 h-4 shrink-0" />
+                      <span>{t("common.logout")}</span>
+                    </button>
                   </div>
                 </motion.aside>
               )}

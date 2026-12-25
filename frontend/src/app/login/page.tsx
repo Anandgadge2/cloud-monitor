@@ -141,14 +141,14 @@ export default function LoginPage() {
           <p>
             {verify
               ? c(
-                  "Enter the six-digit code for " + email,
-                  email + " साठी सहा अंकी कोड भरा",
-                )
+                "Enter the six-digit code for " + email,
+                email + " साठी सहा अंकी कोड भरा",
+              )
               : demoEmail
                 ? c(
-                    "Demo uses sample data in this tab. Changes reset on refresh or sign-out.",
-                    "डेमोमध्ये नमुना माहिती वापरली जाते. रिफ्रेश किंवा लॉगआउट केल्यावर बदल हटवले जातील.",
-                  )
+                  "Demo uses sample data in this tab. Changes reset on refresh or sign-out.",
+                  "डेमोमध्ये नमुना माहिती वापरली जाते. रिफ्रेश किंवा लॉगआउट केल्यावर बदल हटवले जातील.",
+                )
                 : t("login.subtitle")}
           </p>
           {error && (
