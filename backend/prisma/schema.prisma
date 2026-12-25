@@ -19,6 +19,14 @@ enum Role {
   AUDITOR
 }
 
+enum RoleScope {
+  PLATFORM
+  MAHAIT
+  DEPARTMENT
+  CSP
+  GLOBAL_AUDIT
+}
+
 enum OnboardingStatus {
   PENDING
   UNDER_REVIEW
@@ -64,6 +72,7 @@ model User {
   cloudProvider   CloudProvider? @relation(fields: [cloudProviderId], references: [id], onDelete: SetNull)
   requisitions    Requisition[]  @relation("RequestedBy")
   auditLogs       AuditLog[]
+  dynamicRoles    UserDynamicRole[]
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
 
@@ -87,6 +96,8 @@ model Department {
   users             User[]
   projects          Project[]
   requisitions      Requisition[]
+  dynamicRoles      DynamicRole[]
+  invites           UserInvite[]
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
 
@@ -318,4 +329,83 @@ model Ticket {
   resolvedAt  DateTime?
 
   @@index([workOrderId, createdAt])
+}
+
+model Permission {
+  id            String                  @id @default(cuid())
+  key           String                  @unique
+  module        String
+  description   String
+  allowedScopes RoleScope[]
+  roles         DynamicRolePermission[]
+  createdAt     DateTime                @default(now())
+
+  @@index([module])
+}
+
+model DynamicRole {
+  id           String                  @id @default(cuid())
+  code         String
+  name         String
+  description  String?
+  scope        RoleScope
+  departmentId String?
+  department   Department?             @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  isSystem     Boolean                 @default(false)
+  isActive     Boolean                 @default(true)
+  permissions  DynamicRolePermission[]
+  assignments  UserDynamicRole[]
+  createdById  String?
+  createdAt    DateTime                @default(now())
+  updatedAt    DateTime                @updatedAt
+
+  @@unique([code, departmentId])
+  @@index([scope, departmentId])
+  @@index([isActive])
+}
+
+model DynamicRolePermission {
+  roleId       String
+  permissionId String
+  role         DynamicRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission  @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+model UserDynamicRole {
+  id           String      @id @default(cuid())
+  userId       String
+  roleId       String
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role         DynamicRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  assignedById String?
+  assignedAt   DateTime    @default(now())
+  isActive     Boolean     @default(true)
+
+  @@unique([userId, roleId])
+  @@index([userId, isActive])
+  @@index([roleId])
+}
+
+model UserInvite {
+  id              String      @id @default(cuid())
+  email           String
+  name            String
+  designation     String?
+  scope           RoleScope
+  legacyRole      Role
+  departmentId    String?
+  department      Department? @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  cloudProviderId String?
+  roleIds         String[]
+  tokenHash       String      @unique
+  expiresAt       DateTime
+  acceptedAt      DateTime?
+  revokedAt       DateTime?
+  invitedById     String
+  createdAt       DateTime    @default(now())
+
+  @@index([email, expiresAt])
+  @@index([departmentId])
 }

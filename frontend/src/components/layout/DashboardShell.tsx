@@ -24,6 +24,7 @@ import {
   Pin,
   PinOff,
   ShieldAlert,
+  ShieldCheck,
   UserCircle,
   X,
 } from "lucide-react";
@@ -54,6 +55,7 @@ interface NavItem {
   labelKey: string;
   icon: React.ComponentType<{ className?: string }>;
   roles: Role[];
+  requiredPermission?: string;
 }
 
 const ALL_ROLES: Role[] = [
@@ -135,6 +137,13 @@ const NAV_ITEMS: NavItem[] = [
     labelKey: "users",
     icon: Users,
     roles: ["MAHAIT_ADMIN"],
+  },
+  {
+    href: "/dashboard/rbac",
+    labelKey: "rbac",
+    icon: ShieldCheck,
+    roles: ["MAHAIT_ADMIN", "AUDITOR"],
+    requiredPermission: "rbac:read",
   },
   {
     href: "/dashboard/profile",
@@ -251,7 +260,12 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
   if (!user) return null;
 
-  const visibleNav = NAV_ITEMS.filter((item) => item.roles.includes(user.role));
+  const visibleNav = NAV_ITEMS.filter(
+    (item) =>
+      item.roles.includes(user.role) ||
+      (item.requiredPermission &&
+        (user.permissions ?? []).includes(item.requiredPermission))
+  );
   const allowed = visibleNav.some((item) => item.href === pathname);
 
   return (

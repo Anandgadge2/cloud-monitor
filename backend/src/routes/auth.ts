@@ -10,6 +10,7 @@ import {
   signSessionToken,
   verifyPassword,
 } from '../lib/auth';
+import { resolveUserAccess } from '../lib/permissions';
 import { apiError, apiSuccess } from '../lib/rbac';
 import { formatZodError, loginSchema } from '../lib/validations';
 import { getRequestMetadata, recordAuditLog } from '../lib/audit';
@@ -152,6 +153,11 @@ router.post('/login', loginLimiter, async (req, res) => {
     });
 
     attachSessionCookie(res, token);
+    const access = await resolveUserAccess(
+      user.id,
+      user.sessionVersion,
+      user.role
+    );
     apiSuccess(res, {
       user: {
         id: user.id,
@@ -164,6 +170,8 @@ router.post('/login', loginLimiter, async (req, res) => {
         cloudProviderId: user.cloudProviderId,
         department: user.department,
         cloudProvider: user.cloudProvider,
+        permissions: access.permissions,
+        dynamicRoles: access.dynamicRoles,
       },
     });
   } catch (err) {
@@ -240,7 +248,13 @@ router.get('/me', requireAuth, async (req, res) => {
       return;
     }
 
-    apiSuccess(res, { user });
+    apiSuccess(res, {
+      user: {
+        ...user,
+        permissions: sessionUser.permissions ?? [],
+        dynamicRoles: sessionUser.dynamicRoles ?? [],
+      },
+    });
   } catch {
     apiError(res, 'Failed to fetch user profile', 500);
   }

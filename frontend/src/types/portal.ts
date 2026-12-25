@@ -7,6 +7,60 @@ export type Role =
   | "MAHAIT_ADMIN"
   | "AUDITOR";
 
+export type RoleScope =
+  | "PLATFORM"
+  | "MAHAIT"
+  | "DEPARTMENT"
+  | "CSP"
+  | "GLOBAL_AUDIT";
+
+export interface DynamicRoleSummary {
+  id: string;
+  code: string;
+  name: string;
+  scope: RoleScope;
+  departmentId: string | null;
+}
+
+export interface PermissionItem {
+  key: string;
+  module: string;
+  description: string;
+  allowedScopes: RoleScope[];
+}
+
+export interface DynamicRoleItem {
+  id: string;
+  code: string;
+  name: string;
+  description?: string | null;
+  scope: RoleScope;
+  departmentId: string | null;
+  department?: { id: string; code: string; name: string } | null;
+  isSystem: boolean;
+  isActive: boolean;
+  activeUsersCount?: number;
+  permissions: string[];
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface InviteItem {
+  id: string;
+  email: string;
+  name: string;
+  designation?: string | null;
+  scope: RoleScope;
+  departmentId?: string | null;
+  department?: { id: string; code: string; name: string } | null;
+  cloudProviderId?: string | null;
+  roles: Array<{ id: string; code: string; name: string; scope: RoleScope }>;
+  expiresAt: string;
+  acceptedAt?: string | null;
+  revokedAt?: string | null;
+  createdAt: string;
+}
+
 export type OnboardingStatus =
   "PENDING" | "UNDER_REVIEW" | "APPROVED" | "REJECTED" | "SUSPENDED";
 
@@ -45,6 +99,8 @@ export interface AuthUser {
     nameMr?: string | null;
   } | null;
   cloudProvider?: { id: string; name: string; code: string } | null;
+  permissions?: string[];
+  dynamicRoles?: DynamicRoleSummary[];
 }
 
 export interface DepartmentRecord {

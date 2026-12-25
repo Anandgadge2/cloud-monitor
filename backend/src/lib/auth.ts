@@ -4,6 +4,7 @@ import jwt, { JwtPayload } from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { Request, Response } from 'express';
 import { Role } from '@prisma/client';
+import { DynamicRoleSummary, resolveUserAccess } from './permissions';
 
 export const SESSION_COOKIE_NAME = 'mahait_session';
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24; // 24 hours
@@ -24,6 +25,8 @@ export interface SessionPayload {
   role: Role;
   departmentId: string | null;
   cloudProviderId: string | null;
+  permissions?: string[];
+  dynamicRoles?: DynamicRoleSummary[];
 }
 
 export function enrolment(id: string) {
@@ -159,7 +162,16 @@ export async function getSessionUser(
     live.cloudProviderId !== session.cloudProviderId
   )
     return null;
-  return session;
+  const access = await resolveUserAccess(
+    session.sub,
+    live.sessionVersion,
+    live.role
+  );
+  return {
+    ...session,
+    permissions: access.permissions,
+    dynamicRoles: access.dynamicRoles,
+  };
 }
 
 export function attachSessionCookie(res: Response, token: string): void {

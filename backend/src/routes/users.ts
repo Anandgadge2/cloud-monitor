@@ -71,6 +71,20 @@ router.get(
           cloudProviderId: true,
           department: { select: { id: true, code: true, name: true } },
           cloudProvider: { select: { id: true, code: true, name: true } },
+          dynamicRoles: {
+            where: { isActive: true },
+            select: {
+              role: {
+                select: {
+                  id: true,
+                  code: true,
+                  name: true,
+                  scope: true,
+                  departmentId: true,
+                },
+              },
+            },
+          },
           createdAt: true,
         },
         orderBy: { createdAt: 'desc' },

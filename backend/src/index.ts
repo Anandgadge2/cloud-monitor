@@ -19,6 +19,8 @@ import reportsRouter from './routes/reports';
 import auditLogsRouter from './routes/auditLogs';
 import usersRouter from './routes/users';
 import officeRouter from './routes/office';
+import rbacRouter from './routes/rbac';
+import invitesRouter from './routes/invites';
 
 const app = express();
 const PORT = Number(process.env.PORT || 5000);
@@ -103,6 +105,8 @@ app.use('/api/reports', reportsRouter);
 app.use('/api/audit-logs', auditLogsRouter);
 app.use('/api/users', usersRouter);
 app.use('/api/office', officeRouter);
+app.use('/api/rbac', rbacRouter);
+app.use('/api/invites', invitesRouter);
 
 // 404 handler for unknown API routes
 app.use((_req: Request, res: Response) => {

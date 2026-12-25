@@ -78,6 +78,7 @@
     "office": "Office & Workload",
     "operations": "Usage & support",
     "users": "Manage users",
+    "rbac": "Roles & access",
     "overview": "Overview",
     "onboarding": "Onboarding & Rate Cards",
     "requisitions": "Requisitions & Work Orders",
