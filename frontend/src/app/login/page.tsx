@@ -7,13 +7,14 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Eye, EyeOff, ArrowRight, ChevronDown } from "lucide-react";
 import { apiFetch, rememberLogin } from "@/lib/api";
-import { demoAccounts, demoPassword, demoRole, startDemo } from "@/lib/demo";
+import { demoPassword, demoRole, startDemo } from "@/lib/demo";
+import { PRIMARY_DEMO_ROLES } from "@/lib/demoRbac";
 import type { AuthUser } from "@/types/portal";
 
 function destination() {
   const next = new URLSearchParams(window.location.search).get("next");
   return next &&
-    /^\/dashboard\/(onboarding(\?tab=(departments|csps))?|requisitions|payments|audit|analytics|operations|users|profile)$/.test(
+    /^\/dashboard\/(onboarding(\?tab=(departments|csps))?|requisitions|payments|audit|analytics|operations|office|rbac|users|profile)$/.test(
       next,
     )
     ? next
@@ -187,9 +188,9 @@ export default function LoginPage() {
                           "तपशील भरण्यासाठी भूमिका निवडा",
                         )}
                       </option>
-                      {Object.entries(demoAccounts).map(([role, account]) => (
-                        <option key={role} value={account}>
-                          {t(`roles.${role}`)}
+                      {PRIMARY_DEMO_ROLES.map((item) => (
+                        <option key={item.scope} value={item.email}>
+                          {c(item.label, item.labelMr)}
                         </option>
                       ))}
                     </select>

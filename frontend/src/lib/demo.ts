@@ -7,6 +7,11 @@ import type {
   AuditLogRecord,
 } from "@/types/portal";
 import { computeInvoicePreview } from "./utils";
+import {
+  DEMO_PERMISSIONS,
+  createDemoRbacStore,
+  getDemoPermissionsForRole,
+} from "./demoRbac";
 
 // Public sample credentials only. No tokens or live data are used by this adapter.
 export const demoPassword = "111111";
@@ -92,7 +97,10 @@ function createSample(role: Role) {
     role,
     departmentId: null,
     cloudProviderId: null,
+    permissions: getDemoPermissionsForRole(role),
+    dynamicRoles: [],
   };
+  const rbacStore = createDemoRbacStore();
   if (role.startsWith("DEPT_"))
     Object.assign(user, { department, departmentId: department.id });
   if (role === "CSP_PROVIDER")
@@ -215,6 +223,116 @@ function createSample(role: Role) {
       return ok({ loggedOut: true });
     }
     if (pathname === "/api/auth/me") return ok({ user });
+    if (resource === "rbac") {
+      const method = (init.method ?? "GET").toUpperCase();
+      if (method === "GET" && id === "permissions") {
+        return ok({ permissions: DEMO_PERMISSIONS });
+      }
+      if (method === "GET" && id === "roles") {
+        return ok({ roles: rbacStore.roles });
+      }
+      if (method === "POST" && id === "seed") {
+        return ok({
+          permissionsCount: DEMO_PERMISSIONS.length,
+          rolesCount: rbacStore.roles.length,
+        });
+      }
+      if (method === "POST" && id === "roles") {
+        const body =
+          typeof init.body === "string" ? JSON.parse(init.body) : {};
+        const created = {
+          id: "demo-role-" + crypto.randomUUID().slice(0, 8),
+          code: String(body.code || "CUSTOM_ROLE").toUpperCase(),
+          name: String(body.name || "Custom Role"),
+          description: body.description ?? null,
+          scope: body.scope ?? "DEPARTMENT",
+          departmentId: body.departmentId ?? null,
+          department: body.departmentId
+            ? { id: department.id, code: "AGRI", name: "Agriculture Department" }
+            : null,
+          isSystem: false,
+          isActive: true,
+          activeUsersCount: 0,
+          permissions: Array.isArray(body.permissionKeys)
+            ? body.permissionKeys
+            : [],
+          createdAt,
+        };
+        rbacStore.roles.push(created);
+        return ok({ role: created });
+      }
+      if (method === "PATCH" && id === "roles" && step) {
+        const body =
+          typeof init.body === "string" ? JSON.parse(init.body) : {};
+        const target = rbacStore.roles.find((r) => r.id === step);
+        if (!target) return unavailable();
+        if (body.name !== undefined) target.name = body.name;
+        if (body.description !== undefined) target.description = body.description;
+        if (body.isActive !== undefined) target.isActive = body.isActive;
+        if (Array.isArray(body.permissionKeys))
+          target.permissions = body.permissionKeys;
+        return ok({ role: target });
+      }
+      if (method === "POST" && id === "users") {
+        const body =
+          typeof init.body === "string" ? JSON.parse(init.body) : {};
+        return ok({
+          userId: step,
+          assignedRoles: rbacStore.roles.filter((r) =>
+            (body.roleIds ?? []).includes(r.id),
+          ),
+        });
+      }
+    }
+    if (resource === "invites") {
+      const method = (init.method ?? "GET").toUpperCase();
+      if (method === "GET" && !id) {
+        return ok({ invites: rbacStore.invites });
+      }
+      if (method === "POST" && !id) {
+        const body =
+          typeof init.body === "string" ? JSON.parse(init.body) : {};
+        const assigned = rbacStore.roles.filter((r) =>
+          (body.roleIds ?? []).includes(r.id),
+        );
+        const token = "demo_" + crypto.randomUUID().replace(/-/g, "");
+        const inv = {
+          id: "inv-" + crypto.randomUUID().slice(0, 8),
+          email: String(body.email || "user@maharashtra.gov.in"),
+          name: String(body.name || "Invited Officer"),
+          designation: body.designation ?? null,
+          scope: body.scope ?? "DEPARTMENT",
+          departmentId: body.departmentId ?? null,
+          department: body.departmentId
+            ? { id: department.id, code: "AGRI", name: "Agriculture Department" }
+            : null,
+          roles: assigned.map((r) => ({
+            id: r.id,
+            code: r.code,
+            name: r.name,
+            scope: r.scope,
+          })),
+          expiresAt: new Date(Date.now() + 48 * 3600 * 1000).toISOString(),
+          acceptedAt: null,
+          revokedAt: null,
+          createdAt,
+        };
+        rbacStore.invites.unshift(inv);
+        return ok({
+          invite: {
+            ...inv,
+            organizationName: inv.department?.name ?? "MahaIT Platform",
+          },
+          deliveredVia: "PREVIEW",
+          inviteUrl: `${window.location.origin}/accept-invite?token=${token}`,
+        });
+      }
+      if (method === "DELETE" && id) {
+        const target = rbacStore.invites.find((i) => i.id === id);
+        if (target) target.revokedAt = new Date().toISOString();
+        return ok({ revoked: true });
+      }
+    }
     if ((init.method ?? "GET") !== "GET") {
       if (typeof init.body !== "string" || !init.body.startsWith("{"))
         return unavailable();
