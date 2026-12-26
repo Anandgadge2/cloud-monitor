@@ -4,6 +4,8 @@ import React, { useMemo, useState } from "react";
 import {
   Building2,
   CheckCircle2,
+  Clock,
+  IndianRupee,
   Loader2,
   Plus,
   Search,
@@ -22,6 +24,7 @@ import {
   apiJson,
 } from "@/components/onboarding/OnboardingHeader";
 import { KpiCard, KpiGrid } from "@/components/ui/KpiCard";
+import { Modal } from "@/components/ui/Modal";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { apiUrl, uploadEvidence } from "@/lib/api";
 import { formatINR } from "@/lib/utils";
@@ -53,6 +56,7 @@ export default function DepartmentsOnboardingPage() {
   } | null>(null);
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
   const [mode, setMode] = useState<"single" | "bulk">("single");
   const [submitting, setSubmitting] = useState(false);
 
@@ -121,6 +125,7 @@ export default function DepartmentsOnboardingPage() {
     e.preventDefault();
     setSubmitting(true);
     setFeedback(null);
+    setModalError(null);
     try {
       await apiJson("/api/departments", {
         method: "POST",
@@ -156,11 +161,9 @@ export default function DepartmentsOnboardingPage() {
       setKycUploadError(null);
       await loadDepartments();
     } catch (err) {
-      setFeedback({
-        type: "error",
-        text:
-          err instanceof Error ? err.message : "Failed to register department",
-      });
+      setModalError(
+        err instanceof Error ? err.message : "Failed to register department",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -170,6 +173,7 @@ export default function DepartmentsOnboardingPage() {
     e.preventDefault();
     setSubmitting(true);
     setFeedback(null);
+    setModalError(null);
     setBulkSummary(null);
 
     const lines = bulkCsv
@@ -177,10 +181,7 @@ export default function DepartmentsOnboardingPage() {
       .map((l) => l.trim())
       .filter(Boolean);
     if (lines.length < 2) {
-      setFeedback({
-        type: "error",
-        text: "Provide a header row plus at least one department row.",
-      });
+      setModalError("Provide a header row plus at least one department row.");
       setSubmitting(false);
       return;
     }
@@ -240,11 +241,12 @@ export default function DepartmentsOnboardingPage() {
               <button
                 type="button"
                 onClick={() => {
+                  setModalError(null);
                   setMode("bulk");
                   setBulkSummary(null);
                   setModalOpen(true);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                className="inline-flex items-center gap-1.5 h-9 rounded-lg border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
               >
                 <Upload className="w-3.5 h-3.5" />
                 Bulk Import (CSV)
@@ -252,10 +254,11 @@ export default function DepartmentsOnboardingPage() {
               <button
                 type="button"
                 onClick={() => {
+                  setModalError(null);
                   setMode("single");
                   setModalOpen(true);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#0f295c] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#17397d] cursor-pointer"
+                className="inline-flex items-center gap-1.5 h-9 rounded-lg bg-[#0f295c] px-3.5 text-xs font-semibold text-white hover:bg-[#17397d] cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Register Department
@@ -306,7 +309,7 @@ export default function DepartmentsOnboardingPage() {
           value={pendingCount}
           sub="Awaiting approval"
           dot="bg-amber-500"
-          icon={Building2}
+          icon={Clock}
           loading={loading}
           onClick={() =>
             setStatusFilter(statusFilter === "PENDING" ? "ALL" : "PENDING")
@@ -323,35 +326,51 @@ export default function DepartmentsOnboardingPage() {
           )}
           sub="Combined dept. budget"
           dot="bg-[#b94700]"
-          icon={Building2}
+          icon={IndianRupee}
           loading={loading}
         />
       </KpiGrid>
 
       {/* Toolbar */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <div className="relative flex-1 max-w-sm">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search department code or name..."
-            className="w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3 py-2 text-sm"
-          />
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 flex-1">
+          <div className="relative flex-1 min-w-[220px] max-w-md">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search department code, name, or nodal email..."
+              className="w-full h-10 rounded-lg border border-slate-300 bg-white pl-9 pr-8 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0f295c] focus:outline-none focus:ring-2 focus:ring-[#0f295c]/20"
+            />
+            {search && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => setSearch("")}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+          <select
+            aria-label="Filter by status"
+            value={statusFilter}
+            onChange={(e) =>
+              setStatusFilter(e.target.value as "ALL" | OnboardingStatus)
+            }
+            className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-700 focus:border-[#0f295c] focus:outline-none focus:ring-2 focus:ring-[#0f295c]/20"
+          >
+            <option value="ALL">All Statuses</option>
+            <option value="APPROVED">Approved</option>
+            <option value="PENDING">Pending</option>
+            <option value="UNDER_REVIEW">Under Review</option>
+            <option value="REJECTED">Rejected</option>
+          </select>
         </div>
-        <select
-          value={statusFilter}
-          onChange={(e) =>
-            setStatusFilter(e.target.value as "ALL" | OnboardingStatus)
-          }
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700"
-        >
-          <option value="ALL">All Statuses</option>
-          <option value="APPROVED">Approved</option>
-          <option value="PENDING">Pending</option>
-          <option value="UNDER_REVIEW">Under Review</option>
-          <option value="REJECTED">Rejected</option>
-        </select>
+        <span className="text-xs font-medium text-slate-500 tabular-nums shrink-0">
+          Showing {filtered.length} of {departments.length}
+        </span>
       </div>
 
       {/* Table */}
@@ -414,48 +433,58 @@ export default function DepartmentsOnboardingPage() {
       {pager.controls}
 
       {/* Modal: Single or Bulk Multiple Departments */}
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-bold text-slate-900">
-                {mode === "single"
-                  ? "Register Department"
-                  : "Register Multiple Departments (CSV)"}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                className="p-1 rounded hover:bg-slate-100 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+      <Modal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        busy={submitting}
+        size="xl"
+        icon={Building2}
+        title={
+          mode === "single"
+            ? "Register Department"
+            : "Register Multiple Departments (CSV)"
+        }
+        subtitle="New departments enter the approvals queue for independent verification."
+      >
+        <div className="flex rounded-lg bg-slate-100 p-1 mb-4">
+          <button
+            type="button"
+            onClick={() => {
+              setModalError(null);
+              setMode("single");
+            }}
+            className={`flex-1 rounded-md py-1.5 text-xs font-semibold cursor-pointer ${
+              mode === "single"
+                ? "bg-white text-slate-900 shadow-sm"
+                : "text-slate-600"
+            }`}
+          >
+            Single Department
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setModalError(null);
+              setMode("bulk");
+            }}
+            className={`flex-1 rounded-md py-1.5 text-xs font-semibold cursor-pointer ${
+              mode === "bulk"
+                ? "bg-white text-slate-900 shadow-sm"
+                : "text-slate-600"
+            }`}
+          >
+            Multiple (CSV Bulk)
+          </button>
+        </div>
 
-            <div className="flex rounded-lg bg-slate-100 p-1 mb-4">
-              <button
-                type="button"
-                onClick={() => setMode("single")}
-                className={`flex-1 rounded-md py-1.5 text-xs font-semibold cursor-pointer ${
-                  mode === "single"
-                    ? "bg-white text-slate-900 shadow-sm"
-                    : "text-slate-600"
-                }`}
-              >
-                Single Department
-              </button>
-              <button
-                type="button"
-                onClick={() => setMode("bulk")}
-                className={`flex-1 rounded-md py-1.5 text-xs font-semibold cursor-pointer ${
-                  mode === "bulk"
-                    ? "bg-white text-slate-900 shadow-sm"
-                    : "text-slate-600"
-                }`}
-              >
-                Multiple (CSV Bulk)
-              </button>
-            </div>
+        {modalError && (
+          <div
+            role="alert"
+            className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800"
+          >
+            {modalError}
+          </div>
+        )}
 
             {mode === "single" ? (
               <form onSubmit={handleSingleSubmit} className="space-y-3">
@@ -690,9 +719,7 @@ export default function DepartmentsOnboardingPage() {
                 </div>
               </form>
             )}
-          </div>
-        </div>
-      )}
+      </Modal>
     </div>
   );
 }

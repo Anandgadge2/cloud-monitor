@@ -2,7 +2,9 @@
 
 import React, { useMemo, useState } from "react";
 import {
+  AlertTriangle,
   CheckCircle2,
+  Clock,
   Cloud,
   FileCheck2,
   Loader2,
@@ -22,6 +24,8 @@ import {
   OnboardingHeader,
   apiJson,
 } from "@/components/onboarding/OnboardingHeader";
+import { KpiCard, KpiGrid } from "@/components/ui/KpiCard";
+import { Modal } from "@/components/ui/Modal";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { uploadEvidence } from "@/lib/api";
 import { formatDate } from "@/lib/utils";
@@ -258,6 +262,18 @@ export default function CspsOnboardingPage() {
     }
   };
 
+  const approvedCount = providers.filter((p) => p.status === "APPROVED").length;
+  const pendingCount = providers.filter(
+    (p) => p.status === "PENDING" || p.status === "UNDER_REVIEW",
+  ).length;
+  const expiryAlertCount = providers.filter((p) => {
+    if (!p.agreementExpiry) return false;
+    return (
+      new Date(p.agreementExpiry).getTime() <=
+      Date.now() + 30 * 24 * 60 * 60 * 1000
+    );
+  }).length;
+
   return (
     <div className="space-y-6">
       <OnboardingHeader
@@ -272,7 +288,7 @@ export default function CspsOnboardingPage() {
                 setStep(1);
                 setModalOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0f295c] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#17397d] cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-9 rounded-lg bg-[#0f295c] px-3.5 text-xs font-semibold text-white hover:bg-[#17397d] cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               Onboard CSP
@@ -283,39 +299,112 @@ export default function CspsOnboardingPage() {
 
       {feedback && (
         <div
-          className={`rounded-lg border px-4 py-3 text-sm ${
+          role="alert"
+          className={`flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${
             feedback.type === "success"
               ? "border-emerald-200 bg-emerald-50 text-emerald-800"
               : "border-rose-200 bg-rose-50 text-rose-800"
           }`}
         >
-          {feedback.text}
+          <span>{feedback.text}</span>
+          <button
+            type="button"
+            aria-label="Dismiss message"
+            onClick={() => setFeedback(null)}
+            className="rounded p-0.5 hover:bg-black/5 cursor-pointer shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
       )}
 
-      <div className="flex flex-wrap gap-3 items-center">
-        <div className="relative flex-1 min-w-[200px] max-w-sm">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search CSP name, code, or MeitY no..."
-            className="w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3 py-2 text-sm"
-          />
-        </div>
-        <select
-          value={statusFilter}
-          onChange={(e) =>
-            setStatusFilter(e.target.value as "ALL" | OnboardingStatus)
+      {/* KPI Strip */}
+      <KpiGrid label="Cloud provider metrics">
+        <KpiCard
+          label="Total Providers"
+          value={providers.length}
+          sub="Registered CSPs"
+          dot="bg-[#190e09]"
+          icon={Cloud}
+          loading={loading}
+          onClick={() => setStatusFilter("ALL")}
+          active={statusFilter === "ALL"}
+        />
+        <KpiCard
+          label="Approved"
+          value={approvedCount}
+          sub="Verified & empanelled"
+          dot="bg-emerald-600"
+          icon={CheckCircle2}
+          loading={loading}
+          onClick={() =>
+            setStatusFilter(statusFilter === "APPROVED" ? "ALL" : "APPROVED")
           }
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700"
-        >
-          <option value="ALL">All Statuses</option>
-          <option value="APPROVED">Approved</option>
-          <option value="UNDER_REVIEW">Under Review</option>
-          <option value="PENDING">Pending</option>
-          <option value="REJECTED">Rejected</option>
-        </select>
+          active={statusFilter === "APPROVED"}
+        />
+        <KpiCard
+          label="Pending / Review"
+          value={pendingCount}
+          sub="Awaiting verification"
+          dot="bg-amber-500"
+          icon={Clock}
+          loading={loading}
+          onClick={() =>
+            setStatusFilter(
+              statusFilter === "UNDER_REVIEW" ? "ALL" : "UNDER_REVIEW",
+            )
+          }
+          active={statusFilter === "UNDER_REVIEW"}
+        />
+        <KpiCard
+          label="Expiry Alerts"
+          value={expiryAlertCount}
+          sub="Expired or due ≤30d"
+          dot={expiryAlertCount > 0 ? "bg-rose-600" : "bg-slate-400"}
+          icon={AlertTriangle}
+          loading={loading}
+        />
+      </KpiGrid>
+
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 flex-1">
+          <div className="relative flex-1 min-w-[220px] max-w-md">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search CSP name, code, or MeitY no..."
+              className="w-full h-10 rounded-lg border border-slate-300 bg-white pl-9 pr-8 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0f295c] focus:outline-none focus:ring-2 focus:ring-[#0f295c]/20"
+            />
+            {search && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => setSearch("")}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+          <select
+            aria-label="Filter by status"
+            value={statusFilter}
+            onChange={(e) =>
+              setStatusFilter(e.target.value as "ALL" | OnboardingStatus)
+            }
+            className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-700 focus:border-[#0f295c] focus:outline-none focus:ring-2 focus:ring-[#0f295c]/20"
+          >
+            <option value="ALL">All Statuses</option>
+            <option value="APPROVED">Approved</option>
+            <option value="UNDER_REVIEW">Under Review</option>
+            <option value="PENDING">Pending</option>
+            <option value="REJECTED">Rejected</option>
+          </select>
+        </div>
+        <span className="text-xs font-medium text-slate-500 tabular-nums shrink-0">
+          Showing {filtered.length} of {providers.length}
+        </span>
       </div>
 
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
@@ -422,21 +511,15 @@ export default function CspsOnboardingPage() {
       </div>
       {pager.controls}
 
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-bold text-slate-900">
-                Onboard Cloud Provider (Step {step} of 3)
-              </h2>
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                className="p-1 rounded hover:bg-slate-100 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+      <Modal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        busy={submitting || uploadingKey !== null}
+        size="2xl"
+        icon={Cloud}
+        title={`Onboard Cloud Provider (Step ${step} of 3)`}
+        subtitle="Provide identity details, tax/validity dates, and all 6 mandatory compliance documents."
+      >
 
             <div className="flex items-center gap-2 mb-5">
               {[
@@ -731,9 +814,7 @@ export default function CspsOnboardingPage() {
                 )}
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </Modal>
     </div>
   );
 }

@@ -68,6 +68,7 @@ function createSample(role: Role) {
     status: "APPROVED",
     allocatedBudget: "2000000",
     createdAt,
+    updatedAt: createdAt,
   };
   const project = {
     id: "demo-project",
@@ -79,6 +80,7 @@ function createSample(role: Role) {
     utilizedBudget: "118000",
     status: "APPROVED",
     createdAt,
+    updatedAt: createdAt,
   };
   const cloudProvider = {
     id: "demo-provider",
@@ -89,6 +91,7 @@ function createSample(role: Role) {
     contactPhone: "",
     status: "APPROVED",
     createdAt,
+    updatedAt: createdAt,
   };
   const cloudProvider2 = {
     id: "demo-provider-2",
@@ -99,6 +102,7 @@ function createSample(role: Role) {
     contactPhone: "",
     status: "APPROVED",
     createdAt,
+    updatedAt: createdAt,
   };
   let user: AuthUser = {
     id: "demo-" + role,
@@ -126,6 +130,8 @@ function createSample(role: Role) {
     currency: "INR",
     gstPercent: "18",
     isApproved: true,
+    createdAt,
+    updatedAt: createdAt,
   };
   const base = {
     department,
@@ -599,27 +605,42 @@ function createSample(role: Role) {
         );
         if (!entry) return unavailable();
         entry.status = body.status;
-      } else if (step === "rate-cards" && typeof body.isApproved === "boolean")
+        entry.updatedAt = new Date().toISOString();
+      } else if (step === "rate-cards" && typeof body.isApproved === "boolean") {
         rate.isApproved = body.isApproved;
-      else if (pathname === "/api/departments")
+        rate.updatedAt = new Date().toISOString();
+      } else if (pathname === "/api/departments") {
+        const nowIso = new Date().toISOString();
         departments.unshift({
           ...body,
           id: newId,
-          createdAt,
+          createdAt: nowIso,
+          updatedAt: nowIso,
           status: "PENDING",
         });
-      else if (pathname === "/api/projects")
+      } else if (pathname === "/api/projects") {
+        const nowIso = new Date().toISOString();
+        const linkedDept =
+          departments.find((d) => d.id === body.departmentId) ?? department;
         projects.unshift({
           ...body,
           id: newId,
-          createdAt,
-          department,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+          department: linkedDept,
           status: "PENDING",
           utilizedBudget: "0",
         });
-      else if (pathname === "/api/providers/onboard")
-        providers.unshift({ ...body, id: newId, createdAt, status: "PENDING" });
-      else return unavailable();
+      } else if (pathname === "/api/providers/onboard") {
+        const nowIso = new Date().toISOString();
+        providers.unshift({
+          ...body,
+          id: newId,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+          status: "PENDING",
+        });
+      } else return unavailable();
       auditLogs.unshift({
         id: newId,
         actorEmail: user.email,

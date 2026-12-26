@@ -1,7 +1,17 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
-import { FolderKanban, Plus, Search, X } from "lucide-react";
+import React, { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import {
+  CheckCircle2,
+  Clock,
+  FolderKanban,
+  IndianRupee,
+  Loader2,
+  Plus,
+  Search,
+  X,
+} from "lucide-react";
 import { useDashboardUser } from "@/components/layout/DashboardShell";
 import {
   RowsPlaceholder,
@@ -13,6 +23,7 @@ import {
   OnboardingHeader,
   apiJson,
 } from "@/components/onboarding/OnboardingHeader";
+import { KpiCard, KpiGrid } from "@/components/ui/KpiCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { formatDate, formatINR } from "@/lib/utils";
 import type {
@@ -50,6 +61,7 @@ export default function ProjectsOnboardingPage() {
   } | null>(null);
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [form, setForm] = useState({
     departmentId: user.departmentId || "",
@@ -61,6 +73,20 @@ export default function ProjectsOnboardingPage() {
     validUntil: "",
     description: "",
   });
+
+  useEffect(() => {
+    if (!modalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !submitting) setModalOpen(false);
+    };
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [modalOpen, submitting]);
 
   const loadData = async () => {
     await Promise.all([projQuery.refetch(), deptQuery.refetch()]);
@@ -90,6 +116,7 @@ export default function ProjectsOnboardingPage() {
     e.preventDefault();
     setSubmitting(true);
     setFeedback(null);
+    setModalError(null);
     try {
       await apiJson("/api/projects", {
         method: "POST",
@@ -121,14 +148,22 @@ export default function ProjectsOnboardingPage() {
       });
       await loadData();
     } catch (err) {
-      setFeedback({
-        type: "error",
-        text: err instanceof Error ? err.message : "Failed to register project",
-      });
+      setModalError(
+        err instanceof Error ? err.message : "Failed to register project",
+      );
     } finally {
       setSubmitting(false);
     }
   };
+
+  const approvedCount = projects.filter((p) => p.status === "APPROVED").length;
+  const pendingCount = projects.filter(
+    (p) => p.status === "PENDING" || p.status === "UNDER_REVIEW",
+  ).length;
+  const totalSanctioned = projects.reduce(
+    (sum, p) => sum + Number(p.sanctionedBudget || 0),
+    0,
+  );
 
   return (
     <div className="space-y-6">
@@ -140,6 +175,7 @@ export default function ProjectsOnboardingPage() {
             <button
               type="button"
               onClick={() => {
+                setModalError(null);
                 setForm((prev) => ({
                   ...prev,
                   departmentId:
@@ -150,7 +186,7 @@ export default function ProjectsOnboardingPage() {
                 }));
                 setModalOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0f295c] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#17397d] cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-9 rounded-lg bg-[#0f295c] px-3.5 text-xs font-semibold text-white hover:bg-[#17397d] cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               Register Project
@@ -161,51 +197,124 @@ export default function ProjectsOnboardingPage() {
 
       {feedback && (
         <div
-          className={`rounded-lg border px-4 py-3 text-sm ${
+          role="alert"
+          className={`flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${
             feedback.type === "success"
               ? "border-emerald-200 bg-emerald-50 text-emerald-800"
               : "border-rose-200 bg-rose-50 text-rose-800"
           }`}
         >
-          {feedback.text}
+          <span>{feedback.text}</span>
+          <button
+            type="button"
+            aria-label="Dismiss message"
+            onClick={() => setFeedback(null)}
+            className="rounded p-0.5 hover:bg-black/5 cursor-pointer shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
       )}
 
-      {/* Toolbar */}
-      <div className="flex flex-wrap gap-3 items-center">
-        <div className="relative flex-1 min-w-[200px] max-w-sm">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search project code or name..."
-            className="w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3 py-2 text-sm"
-          />
-        </div>
-        <select
-          value={deptFilter}
-          onChange={(e) => setDeptFilter(e.target.value)}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700"
-        >
-          <option value="ALL">All Departments</option>
-          {departments.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.name} ({d.code})
-            </option>
-          ))}
-        </select>
-        <select
-          value={statusFilter}
-          onChange={(e) =>
-            setStatusFilter(e.target.value as "ALL" | OnboardingStatus)
+      {/* KPI Strip */}
+      <KpiGrid label="Project metrics">
+        <KpiCard
+          label="Total Projects"
+          value={projects.length}
+          sub="Registered projects"
+          dot="bg-[#190e09]"
+          icon={FolderKanban}
+          loading={loading}
+          onClick={() => setStatusFilter("ALL")}
+          active={statusFilter === "ALL"}
+        />
+        <KpiCard
+          label="Approved"
+          value={approvedCount}
+          sub="Active for requisitions"
+          dot="bg-emerald-600"
+          icon={CheckCircle2}
+          loading={loading}
+          onClick={() =>
+            setStatusFilter(statusFilter === "APPROVED" ? "ALL" : "APPROVED")
           }
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700"
-        >
-          <option value="ALL">All Statuses</option>
-          <option value="APPROVED">Approved</option>
-          <option value="PENDING">Pending</option>
-          <option value="REJECTED">Rejected</option>
-        </select>
+          active={statusFilter === "APPROVED"}
+        />
+        <KpiCard
+          label="Pending Review"
+          value={pendingCount}
+          sub="Awaiting approval"
+          dot="bg-amber-500"
+          icon={Clock}
+          loading={loading}
+          onClick={() =>
+            setStatusFilter(statusFilter === "PENDING" ? "ALL" : "PENDING")
+          }
+          active={statusFilter === "PENDING"}
+        />
+        <KpiCard
+          label="Sanctioned Budget"
+          value={formatINR(totalSanctioned)}
+          sub="Total project allocation"
+          dot="bg-[#b94700]"
+          icon={IndianRupee}
+          loading={loading}
+        />
+      </KpiGrid>
+
+      {/* Toolbar */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 flex-1">
+          <div className="relative flex-1 min-w-[220px] max-w-md">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search project code, name, or department..."
+              className="w-full h-10 rounded-lg border border-slate-300 bg-white pl-9 pr-8 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0f295c] focus:outline-none focus:ring-2 focus:ring-[#0f295c]/20"
+            />
+            {search && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => setSearch("")}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+          <select
+            aria-label="Filter by department"
+            value={deptFilter}
+            onChange={(e) => setDeptFilter(e.target.value)}
+            className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-700 focus:border-[#0f295c] focus:outline-none focus:ring-2 focus:ring-[#0f295c]/20"
+          >
+            <option value="ALL">All Departments</option>
+            {departments.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name} ({d.code})
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Filter by status"
+            value={statusFilter}
+            onChange={(e) =>
+              setStatusFilter(e.target.value as "ALL" | OnboardingStatus)
+            }
+            className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-700 focus:border-[#0f295c] focus:outline-none focus:ring-2 focus:ring-[#0f295c]/20"
+          >
+            <option value="ALL">All Statuses</option>
+            <option value="APPROVED">Approved</option>
+            <option value="PENDING">Pending</option>
+            <option value="UNDER_REVIEW">Under Review</option>
+            <option value="REJECTED">Rejected</option>
+          </select>
+        </div>
+        <span className="text-xs font-medium text-slate-500 tabular-nums shrink-0">
+          Showing {filtered.length} of {projects.length}
+        </span>
       </div>
 
       {/* Table */}
@@ -308,157 +417,247 @@ export default function ProjectsOnboardingPage() {
       {pager.controls}
 
       {/* Modal */}
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-bold text-slate-900">
-                Register Project
-              </h2>
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                className="p-1 rounded hover:bg-slate-100 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <form onSubmit={handleSubmit} className="space-y-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Department *
-                </label>
-                <select
-                  required
-                  value={form.departmentId}
-                  onChange={(e) =>
-                    setForm({ ...form, departmentId: e.target.value })
-                  }
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
-                >
-                  <option value="">Select Department</option>
-                  {departments.map((d) => (
-                    <option
-                      key={d.id}
-                      value={d.id}
-                      disabled={d.status !== "APPROVED"}
+      {modalOpen &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/55 backdrop-blur-[2px] p-4 sm:p-6"
+            onClick={() => {
+              if (!submitting) setModalOpen(false);
+            }}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="register-project-title"
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-lg max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-slate-900/10"
+            >
+              {/* Header */}
+              <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4 shrink-0">
+                <div className="flex items-start gap-3 min-w-0">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0f295c]/10 text-[#0f295c]">
+                    <FolderKanban className="w-4.5 h-4.5" />
+                  </div>
+                  <div className="min-w-0">
+                    <h2
+                      id="register-project-title"
+                      className="text-base font-bold text-slate-900 leading-tight"
                     >
-                      {d.name} ({d.code})
-                      {d.status !== "APPROVED" ? ` — ${d.status}` : ""}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Project Code *
-                  </label>
-                  <input
-                    required
-                    value={form.code}
-                    onChange={(e) =>
-                      setForm({ ...form, code: e.target.value.toUpperCase() })
-                    }
-                    placeholder="KISAN-CLOUD"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono"
-                  />
+                      Register Project
+                    </h2>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      Link a new cloud project to an approved department.
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Sanctioned Budget (INR) *
-                  </label>
-                  <input
-                    required
-                    type="number"
-                    min="0.01"
-                    step="0.01"
-                    value={form.sanctionedBudget}
-                    onChange={(e) =>
-                      setForm({ ...form, sanctionedBudget: e.target.value })
-                    }
-                    placeholder="1000000"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Project Name *
-                </label>
-                <input
-                  required
-                  value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  placeholder="MahaKisan Portal Modernization"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Budget Head *
-                  </label>
-                  <input
-                    required
-                    value={form.budgetHead}
-                    onChange={(e) =>
-                      setForm({ ...form, budgetHead: e.target.value })
-                    }
-                    placeholder="2401-00-101"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    DDO Code *
-                  </label>
-                  <input
-                    required
-                    value={form.ddoCode}
-                    onChange={(e) =>
-                      setForm({ ...form, ddoCode: e.target.value })
-                    }
-                    placeholder="DDO-1029"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Valid Until *
-                </label>
-                <input
-                  required
-                  type="date"
-                  min={new Date(Date.now() + 86400000).toISOString().slice(0, 10)}
-                  value={form.validUntil}
-                  onChange={(e) =>
-                    setForm({ ...form, validUntil: e.target.value })
-                  }
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div className="flex justify-end gap-2 pt-3">
                 <button
                   type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
+                  aria-label="Close dialog"
                   disabled={submitting}
-                  className="rounded-lg bg-[#0f295c] px-4 py-2 text-xs font-semibold text-white hover:bg-[#17397d] disabled:opacity-50 cursor-pointer"
+                  onClick={() => setModalOpen(false)}
+                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50 transition-colors cursor-pointer shrink-0"
                 >
-                  {submitting ? "Saving..." : "Register Project"}
+                  <X className="w-5 h-5" />
                 </button>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
+
+              {/* Scrollable Form */}
+              <form
+                onSubmit={handleSubmit}
+                className="flex min-h-0 flex-1 flex-col"
+              >
+                <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
+                  {modalError && (
+                    <div
+                      role="alert"
+                      className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800"
+                    >
+                      {modalError}
+                    </div>
+                  )}
+
+                  <div>
+                    <label
+                      htmlFor="proj-department"
+                      className="block text-xs font-semibold text-slate-700 mb-1.5"
+                    >
+                      Department <span className="text-rose-600">*</span>
+                    </label>
+                    <select
+                      id="proj-department"
+                      required
+                      value={form.departmentId}
+                      onChange={(e) =>
+                        setForm({ ...form, departmentId: e.target.value })
+                      }
+                      className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-[#0f295c] focus:outline-none focus:ring-2 focus:ring-[#0f295c]/20"
+                    >
+                      <option value="">Select Department</option>
+                      {departments.map((d) => (
+                        <option
+                          key={d.id}
+                          value={d.id}
+                          disabled={d.status !== "APPROVED"}
+                        >
+                          {d.name} ({d.code})
+                          {d.status !== "APPROVED" ? ` — ${d.status}` : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <label
+                        htmlFor="proj-code"
+                        className="block text-xs font-semibold text-slate-700 mb-1.5"
+                      >
+                        Project Code <span className="text-rose-600">*</span>
+                      </label>
+                      <input
+                        id="proj-code"
+                        required
+                        value={form.code}
+                        onChange={(e) =>
+                          setForm({
+                            ...form,
+                            code: e.target.value.toUpperCase(),
+                          })
+                        }
+                        placeholder="KISAN-CLOUD"
+                        className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm font-mono text-slate-900 placeholder:text-slate-400 focus:border-[#0f295c] focus:outline-none focus:ring-2 focus:ring-[#0f295c]/20"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="proj-budget"
+                        className="block text-xs font-semibold text-slate-700 mb-1.5"
+                      >
+                        Sanctioned Budget (INR){" "}
+                        <span className="text-rose-600">*</span>
+                      </label>
+                      <input
+                        id="proj-budget"
+                        required
+                        type="number"
+                        min="0.01"
+                        step="0.01"
+                        value={form.sanctionedBudget}
+                        onChange={(e) =>
+                          setForm({ ...form, sanctionedBudget: e.target.value })
+                        }
+                        placeholder="1000000"
+                        className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm tabular-nums text-slate-900 placeholder:text-slate-400 focus:border-[#0f295c] focus:outline-none focus:ring-2 focus:ring-[#0f295c]/20"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="proj-name"
+                      className="block text-xs font-semibold text-slate-700 mb-1.5"
+                    >
+                      Project Name <span className="text-rose-600">*</span>
+                    </label>
+                    <input
+                      id="proj-name"
+                      required
+                      value={form.name}
+                      onChange={(e) =>
+                        setForm({ ...form, name: e.target.value })
+                      }
+                      placeholder="MahaKisan Portal Modernization"
+                      className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0f295c] focus:outline-none focus:ring-2 focus:ring-[#0f295c]/20"
+                    />
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <label
+                        htmlFor="proj-budget-head"
+                        className="block text-xs font-semibold text-slate-700 mb-1.5"
+                      >
+                        Budget Head <span className="text-rose-600">*</span>
+                      </label>
+                      <input
+                        id="proj-budget-head"
+                        required
+                        value={form.budgetHead}
+                        onChange={(e) =>
+                          setForm({ ...form, budgetHead: e.target.value })
+                        }
+                        placeholder="2401-00-101"
+                        className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm font-mono text-slate-900 placeholder:text-slate-400 focus:border-[#0f295c] focus:outline-none focus:ring-2 focus:ring-[#0f295c]/20"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="proj-ddo-code"
+                        className="block text-xs font-semibold text-slate-700 mb-1.5"
+                      >
+                        DDO Code <span className="text-rose-600">*</span>
+                      </label>
+                      <input
+                        id="proj-ddo-code"
+                        required
+                        value={form.ddoCode}
+                        onChange={(e) =>
+                          setForm({ ...form, ddoCode: e.target.value })
+                        }
+                        placeholder="DDO-1029"
+                        className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm font-mono text-slate-900 placeholder:text-slate-400 focus:border-[#0f295c] focus:outline-none focus:ring-2 focus:ring-[#0f295c]/20"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="proj-valid-until"
+                      className="block text-xs font-semibold text-slate-700 mb-1.5"
+                    >
+                      Valid Until <span className="text-rose-600">*</span>
+                    </label>
+                    <input
+                      id="proj-valid-until"
+                      required
+                      type="date"
+                      min={new Date(Date.now() + 86400000)
+                        .toISOString()
+                        .slice(0, 10)}
+                      value={form.validUntil}
+                      onChange={(e) =>
+                        setForm({ ...form, validUntil: e.target.value })
+                      }
+                      className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-[#0f295c] focus:outline-none focus:ring-2 focus:ring-[#0f295c]/20"
+                    />
+                  </div>
+                </div>
+
+                {/* Footer */}
+                <div className="flex items-center justify-end gap-2.5 border-t border-slate-200 bg-slate-50/80 px-6 py-3.5 shrink-0">
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => setModalOpen(false)}
+                    className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 transition-colors cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#0f295c] px-4 py-2 text-xs font-semibold text-white hover:bg-[#17397d] disabled:opacity-50 transition-colors cursor-pointer"
+                  >
+                    {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    {submitting ? "Saving..." : "Register Project"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

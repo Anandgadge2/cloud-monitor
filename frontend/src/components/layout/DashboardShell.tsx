@@ -804,13 +804,12 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               <div className="w-full">
                 <motion.div
                   key={pathname}
-                  initial={reduced ? false : { opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
+                  initial={reduced ? false : { opacity: 0 }}
+                  animate={{ opacity: 1 }}
                   transition={{
                     duration: reduced ? 0 : 0.18,
                     ease: [0.22, 1, 0.36, 1],
                   }}
-                  className="will-change-[opacity,transform]"
                 >
                   {allowed ? (
                     children
