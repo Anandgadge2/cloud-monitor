@@ -57,13 +57,15 @@ export function KpiCard({
           : "xl:border-l xl:border-slate-200/80 xl:px-6";
 
   const sharedCls = cn(
-    "group flex min-w-0 w-full flex-col justify-between gap-2.5 text-left rounded-xl border border-slate-200/80 bg-white p-3 sm:p-4 transition-colors xl:gap-3 xl:rounded-none xl:border-y-0 xl:border-r-0 xl:py-5",
+    "group relative flex min-w-0 w-full flex-col justify-between gap-2.5 overflow-hidden text-left rounded-xl border border-slate-200/80 bg-white p-3 sm:p-4 transition-all duration-200 ease-out xl:gap-3 xl:rounded-none xl:border-y-0 xl:border-r-0 xl:py-5",
+    "hover:bg-[#faf9f7] hover:border-[#b94700]/35 hover:shadow-xs xl:hover:border-slate-200/80 xl:hover:shadow-none",
+    "after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:origin-left after:bg-[#b94700] after:transition-transform after:duration-200 after:ease-out",
     interactive
-      ? "cursor-pointer hover:bg-[#faf9f7] hover:border-slate-300 xl:hover:border-slate-200/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b94700] focus-visible:ring-inset"
-      : "",
+      ? "cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b94700] focus-visible:ring-inset"
+      : "cursor-default",
     active
-      ? "bg-[#faf9f7] border-[#b94700]/60 ring-1 ring-[#b94700]/40 xl:ring-0 xl:shadow-[inset_0_-2px_0_0_#b94700]"
-      : "xl:bg-transparent",
+      ? "bg-[#faf9f7] border-[#b94700]/50 after:scale-x-100"
+      : "xl:bg-transparent after:scale-x-0 hover:after:scale-x-100",
     spacingCls,
     className,
   );
@@ -71,10 +73,10 @@ export function KpiCard({
   const inner = (
     <>
       <div className="flex items-start justify-between gap-1.5 min-w-0">
-        <span className="inline-flex items-start gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-medium text-slate-500 group-hover:text-[#190e09] transition-colors leading-snug min-w-0">
+        <span className="inline-flex items-start gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-medium text-slate-500 group-hover:text-[#190e09] transition-colors duration-200 leading-snug min-w-0">
           <span
             className={cn(
-              "mt-[5px] w-1.5 h-1.5 rounded-full shrink-0",
+              "mt-[5px] w-1.5 h-1.5 rounded-full shrink-0 transition-transform duration-200 group-hover:scale-125",
               dot,
             )}
             aria-hidden="true"
@@ -83,14 +85,14 @@ export function KpiCard({
         </span>
         <span className="inline-flex items-center gap-1.5 shrink-0">
           {tag && (
-            <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400 group-hover:text-[#b94700] transition-colors duration-200">
               {tag}
             </span>
           )}
           {interactive && (
             <ArrowUpRight
               className={cn(
-                "w-3.5 h-3.5 mt-0.5 transition-all shrink-0",
+                "w-3.5 h-3.5 mt-0.5 transition-all duration-200 shrink-0",
                 active
                   ? "text-[#b94700]"
                   : "text-slate-300 group-hover:text-[#b94700] group-hover:translate-x-0.5 group-hover:-translate-y-0.5",
@@ -101,7 +103,7 @@ export function KpiCard({
         </span>
       </div>
 
-      <div className="text-[clamp(0.95rem,4.4vw,1.5rem)] sm:text-2xl xl:text-[30px] font-semibold tracking-tight text-[#190e09] tabular-nums leading-tight xl:leading-none">
+      <div className="text-[clamp(0.95rem,4.4vw,1.5rem)] sm:text-2xl xl:text-[30px] font-semibold tracking-tight text-[#190e09] tabular-nums leading-tight xl:leading-none transition-transform duration-200 group-hover:translate-x-0.5">
         {loading ? (
           <span className="block w-3/5 h-6 sm:h-8 rounded bg-slate-100 motion-safe:animate-pulse" />
         ) : (
@@ -109,11 +111,11 @@ export function KpiCard({
         )}
       </div>
 
-      <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs text-slate-500 min-w-0 pt-0.5">
+      <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs text-slate-500 group-hover:text-slate-700 transition-colors duration-200 min-w-0 pt-0.5">
         <span className="flex items-center gap-1.5 min-w-0">
           {Icon && (
             <Icon
-              className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-slate-400 shrink-0"
+              className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-slate-400 group-hover:text-[#b94700] transition-colors duration-200 shrink-0"
               aria-hidden="true"
             />
           )}
@@ -122,7 +124,7 @@ export function KpiCard({
           </span>
         </span>
         {!loading && meta && (
-          <span className="shrink-0 font-semibold tabular-nums text-slate-600">
+          <span className="shrink-0 font-semibold tabular-nums text-slate-600 group-hover:text-[#190e09] transition-colors duration-200">
             {meta}
           </span>
         )}
