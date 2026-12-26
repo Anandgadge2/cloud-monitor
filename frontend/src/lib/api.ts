@@ -109,7 +109,7 @@ export async function apiFetch(
   const reuse =
     !session &&
     !init.cache &&
-    /^\/api\/(dashboard\/summary|providers|projects|departments|invoices|requisitions|work-orders)(?:[?\/]|$)/.test(
+    /^\/api\/(dashboard\/summary|providers|projects|departments|invoices|requisitions|work-orders|office|rbac|invites|users|analytics|usage|reports|audit-logs)(?:[?\/]|$)/.test(
       input,
     );
   const hit = reuse && cache.get(input);

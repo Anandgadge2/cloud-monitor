@@ -25,8 +25,9 @@ export function portalQuery<T>(url: string) {
       if (!json.success || !json.data) throw new Error("Missing response data");
       return json.data;
     },
-    staleTime: 30000,
-    gcTime: 300000,
+    staleTime: 60000,
+    gcTime: 600000,
+    refetchOnWindowFocus: false,
     retry: false,
   });
 }
@@ -86,8 +87,26 @@ function initialReads(path: string, role: AuthUser["role"]) {
       return [summaryPath];
     case "/dashboard/onboarding":
       return role === "CSP_PROVIDER"
-        ? [list("providers")]
-        : [list("departments"), list("projects")];
+        ? ["/api/providers"]
+        : ["/api/departments", "/api/projects", "/api/providers"];
+    case "/dashboard/onboarding/departments":
+      return role === "CSP_PROVIDER" ? [] : ["/api/departments"];
+    case "/dashboard/onboarding/projects":
+      return role === "CSP_PROVIDER"
+        ? []
+        : ["/api/projects", "/api/departments"];
+    case "/dashboard/onboarding/csps":
+      return ["/api/providers?page=1&limit=100"];
+    case "/dashboard/onboarding/rate-cards":
+      return ["/api/providers"];
+    case "/dashboard/onboarding/verification":
+      return role === "DEPT_APPROVING_AUTH"
+        ? ["/api/projects"]
+        : [
+            "/api/departments",
+            "/api/projects",
+            "/api/providers?page=1&limit=100",
+          ];
     case "/dashboard/requisitions":
       return role === "DEPT_NODAL_OFFICER" || role === "MAHAIT_ADMIN"
         ? [
@@ -109,10 +128,38 @@ function initialReads(path: string, role: AuthUser["role"]) {
         list("reports/pending-payments"),
         "/api/reports/pending-payments?view=buckets",
       ];
+    case "/dashboard/office":
+      return role === "CSP_PROVIDER" ? [] : ["/api/office/overview"];
+    case "/dashboard/users":
+      return role === "MAHAIT_ADMIN" ? [list("users")] : [];
+    case "/dashboard/rbac":
+      return role === "MAHAIT_ADMIN"
+        ? [
+            "/api/rbac/permissions",
+            "/api/rbac/roles",
+            "/api/invites",
+            "/api/departments",
+            "/api/providers",
+            "/api/users",
+          ]
+        : [
+            "/api/rbac/permissions",
+            "/api/rbac/roles",
+            "/api/invites",
+            "/api/departments",
+          ];
     default:
       return [];
   }
 }
+
+const ONBOARDING_SUB_PATHS = [
+  "/dashboard/onboarding/departments",
+  "/dashboard/onboarding/projects",
+  "/dashboard/onboarding/csps",
+  "/dashboard/onboarding/rate-cards",
+  "/dashboard/onboarding/verification",
+];
 
 // The client lives only for this authenticated dashboard. No protected records
 // are persisted to disk or shared across users, tenants or role changes.
@@ -125,24 +172,52 @@ export function SessionQueries({
   paths: string[];
   children: ReactNode;
 }) {
-  const [client] = useState(() => new QueryClient());
+  const [client] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: {
+            staleTime: 60000,
+            gcTime: 600000,
+            refetchOnWindowFocus: false,
+            refetchOnReconnect: true,
+            retry: false,
+          },
+        },
+      }),
+  );
   const routes = paths.join(",");
   useEffect(() => {
     let stopped = false;
     const allowed = routes.split(",");
-    const warm = (url: string) => client.prefetchQuery(portalQuery(url));
+    const isAllowedPath = (pathname: string) =>
+      allowed.includes(pathname) ||
+      (allowed.includes("/dashboard/onboarding") &&
+        ONBOARDING_SUB_PATHS.includes(pathname));
+    const warm = (url: string) => {
+      if (stopped) return Promise.resolve();
+      return client.prefetchQuery(portalQuery(url));
+    };
     const intent = (event: Event) => {
       const link =
         event.target instanceof Element ? event.target.closest("a") : null;
-      if (!link || !allowed.includes(link.pathname)) return;
-      const status = new URL(link.href).searchParams.get("status");
+      if (!link || !link.href) return;
+      let target: URL;
+      try {
+        target = new URL(link.href, location.origin);
+      } catch {
+        return;
+      }
+      if (target.origin !== location.origin || !isAllowedPath(target.pathname))
+        return;
+      const status = target.searchParams.get("status");
       if (
         status &&
         ["/dashboard/requisitions", "/dashboard/payments"].includes(
-          link.pathname,
+          target.pathname,
         )
       ) {
-        const field = link.pathname.endsWith("payments")
+        const field = target.pathname.endsWith("payments")
           ? "invoices"
           : "requisitions";
         void warm(
@@ -154,7 +229,7 @@ export function SessionQueries({
             encodeURIComponent(status) +
             "&view=list&page=1",
         );
-      } else initialReads(link.pathname, user.role).forEach(warm);
+      } else initialReads(target.pathname, user.role).forEach(warm);
     };
     document.addEventListener("pointerover", intent);
     document.addEventListener("focusin", intent);
@@ -169,12 +244,26 @@ export function SessionQueries({
       if (resource === "requisitions") {
         affected.add("work-orders");
         affected.add("projects");
+        affected.add("office");
+        affected.add("analytics");
       }
       if (resource === "invoices" || resource === "usage") {
-        for (const name of ["analytics", "invoices", "usage", "reports"])
+        for (const name of ["analytics", "invoices", "usage", "reports", "office"])
           affected.add(name);
       }
-      if (resource === "requisitions") affected.add("analytics");
+      if (
+        resource === "departments" ||
+        resource === "projects" ||
+        resource === "providers"
+      ) {
+        affected.add("office");
+      }
+      if (resource === "users" || resource === "invites" || resource === "rbac") {
+        affected.add("users");
+        affected.add("invites");
+        affected.add("rbac");
+        affected.add("office");
+      }
       const predicate = (q: { queryKey: readonly unknown[] }) =>
         affected.has(String(q.queryKey[1]).split(/[/?]/)[2]);
       void client.cancelQueries({ predicate }).then(() => {
@@ -182,16 +271,23 @@ export function SessionQueries({
       });
     });
     // Limit background concurrency so the current page keeps priority.
+    const seen = new Set<string>();
     const queue = allowed
       .filter((p) => p !== location.pathname)
-      .flatMap((p) => initialReads(p, user.role));
+      .flatMap((p) => initialReads(p, user.role))
+      .filter((url) => {
+        if (seen.has(url)) return false;
+        seen.add(url);
+        return true;
+      });
     const worker = async () => {
       while (!stopped && queue.length) await warm(queue.shift()!);
     };
     const timer = window.setTimeout(() => {
       void worker();
       void worker();
-    }, 150);
+      void worker();
+    }, 120);
     return () => {
       stopped = true;
       clearTimeout(timer);

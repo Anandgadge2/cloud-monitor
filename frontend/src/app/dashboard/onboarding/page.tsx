@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useEffect, useState } from "react";
+import React, { Suspense, useEffect } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -12,10 +12,8 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { useDashboardUser } from "@/components/layout/DashboardShell";
-import {
-  OnboardingHeader,
-  apiJson,
-} from "@/components/onboarding/OnboardingHeader";
+import { useResource } from "@/components/dashboard/queries";
+import { OnboardingHeader } from "@/components/onboarding/OnboardingHeader";
 import type {
   CloudProviderRecord,
   DepartmentRecord,
@@ -46,44 +44,38 @@ function OnboardingHubContent() {
       router.replace("/dashboard/onboarding/verification");
   }, [searchParams, router, canApproveProjects]);
 
-  const [counts, setCounts] = useState({
-    departments: 0,
-    projects: 0,
-    csps: 0,
-    pendingApprovals: 0,
-  });
+  const deptQuery = useResource<{ departments: DepartmentRecord[] }>(
+    isCsp ? null : "/api/departments",
+  );
+  const projQuery = useResource<{ projects: ProjectRecord[] }>(
+    isCsp ? null : "/api/projects",
+  );
+  const cspQuery = useResource<{ providers: CloudProviderRecord[] }>(
+    "/api/providers",
+  );
 
-  useEffect(() => {
-    Promise.all([
-      isCsp
-        ? Promise.resolve({ departments: [] as DepartmentRecord[] })
-        : apiJson<{ departments: DepartmentRecord[] }>("/api/departments").catch(
-            () => ({ departments: [] as DepartmentRecord[] }),
-          ),
-      isCsp
-        ? Promise.resolve({ projects: [] as ProjectRecord[] })
-        : apiJson<{ projects: ProjectRecord[] }>("/api/projects").catch(() => ({
-            projects: [] as ProjectRecord[],
-          })),
-      apiJson<{ providers: CloudProviderRecord[] }>("/api/providers").catch(
-        () => ({ providers: [] as CloudProviderRecord[] }),
-      ),
-    ]).then(([dRes, pRes, cRes]) => {
-      const depts = dRes.departments ?? [];
-      const projs = pRes.projects ?? [];
-      const csps = cRes.providers ?? [];
-      const pending =
-        (isAdmin ? depts.filter((x) => x.status === "PENDING" || x.status === "UNDER_REVIEW").length : 0) +
-        projs.filter((x) => x.status === "PENDING" || x.status === "UNDER_REVIEW").length +
-        (isAdmin ? csps.filter((x) => x.status === "PENDING" || x.status === "UNDER_REVIEW").length : 0);
-      setCounts({
-        departments: depts.length,
-        projects: projs.length,
-        csps: csps.length,
-        pendingApprovals: pending,
-      });
-    });
-  }, [isCsp, isAdmin]);
+  const depts = deptQuery.data?.departments ?? [];
+  const projs = projQuery.data?.projects ?? [];
+  const csps = cspQuery.data?.providers ?? [];
+  const counts = {
+    departments: depts.length,
+    projects: projs.length,
+    csps: csps.length,
+    pendingApprovals:
+      (isAdmin
+        ? depts.filter(
+            (x) => x.status === "PENDING" || x.status === "UNDER_REVIEW",
+          ).length
+        : 0) +
+      projs.filter(
+        (x) => x.status === "PENDING" || x.status === "UNDER_REVIEW",
+      ).length +
+      (isAdmin
+        ? csps.filter(
+            (x) => x.status === "PENDING" || x.status === "UNDER_REVIEW",
+          ).length
+        : 0),
+  };
 
   const items = [
     {

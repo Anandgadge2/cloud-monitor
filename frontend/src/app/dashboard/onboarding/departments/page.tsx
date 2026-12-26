@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Building2,
   CheckCircle2,
@@ -12,10 +12,18 @@ import {
 } from "lucide-react";
 import { useDashboardUser } from "@/components/layout/DashboardShell";
 import {
+  RowsPlaceholder,
+  Retry,
+  useResource,
+} from "@/components/dashboard/queries";
+import { useClientPagination } from "@/components/dashboard/PagedList";
+import {
   OnboardingHeader,
   apiJson,
 } from "@/components/onboarding/OnboardingHeader";
+import { KpiCard, KpiGrid } from "@/components/ui/KpiCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { apiUrl, uploadEvidence } from "@/lib/api";
 import { formatINR } from "@/lib/utils";
 import type { DepartmentRecord, OnboardingStatus } from "@/types/portal";
 
@@ -27,8 +35,14 @@ export default function DepartmentsOnboardingPage() {
   const { user } = useDashboardUser();
   const canCreate = user.role === "MAHAIT_ADMIN";
 
-  const [departments, setDepartments] = useState<DepartmentRecord[]>([]);
-  const [loading, setLoading] = useState(true);
+  const deptQuery = useResource<{ departments: DepartmentRecord[] }>(
+    "/api/departments",
+  );
+  const departments = useMemo(
+    () => deptQuery.data?.departments ?? [],
+    [deptQuery.data],
+  );
+  const loading = deptQuery.isPending;
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | OnboardingStatus>(
     "ALL",
@@ -56,27 +70,37 @@ export default function DepartmentsOnboardingPage() {
 
   const [bulkCsv, setBulkCsv] = useState(SAMPLE_DEPT_CSV);
   const [bulkSummary, setBulkSummary] = useState<string | null>(null);
+  const [kycUploading, setKycUploading] = useState(false);
+  const [kycFileName, setKycFileName] = useState("");
+  const [kycUploadError, setKycUploadError] = useState<string | null>(null);
 
-  const loadDepartments = useCallback(async () => {
-    setLoading(true);
+  const handleKycUpload = async (file: File | undefined) => {
+    if (!file) return;
+    setKycUploading(true);
+    setKycUploadError(null);
     try {
-      const res = await apiJson<{ departments: DepartmentRecord[] }>(
-        "/api/departments",
-      );
-      setDepartments(res.departments ?? []);
+      const uploadedPath = await uploadEvidence(file);
+      const resolvedUrl = uploadedPath.startsWith("http")
+        ? uploadedPath
+        : apiUrl(uploadedPath).startsWith("http")
+          ? apiUrl(uploadedPath)
+          : `${window.location.origin}${uploadedPath}`;
+      setForm((prev) => ({ ...prev, kycDocUrl: resolvedUrl }));
+      setKycFileName(file.name);
     } catch (err) {
-      setFeedback({
-        type: "error",
-        text: err instanceof Error ? err.message : "Failed to load departments",
-      });
+      setKycUploadError(
+        err instanceof Error
+          ? `${err.message}. You can paste a document URL below instead.`
+          : "Upload failed. You can paste a document URL below instead.",
+      );
     } finally {
-      setLoading(false);
+      setKycUploading(false);
     }
-  }, []);
+  };
 
-  useEffect(() => {
-    loadDepartments();
-  }, [loadDepartments]);
+  const loadDepartments = async () => {
+    await deptQuery.refetch();
+  };
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -90,6 +114,8 @@ export default function DepartmentsOnboardingPage() {
       );
     });
   }, [departments, search, statusFilter]);
+
+  const pager = useClientPagination(filtered, `${search}|${statusFilter}`, 20);
 
   const handleSingleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -126,6 +152,8 @@ export default function DepartmentsOnboardingPage() {
         address: "",
         kycDocUrl: "",
       });
+      setKycFileName("");
+      setKycUploadError(null);
       await loadDepartments();
     } catch (err) {
       setFeedback({
@@ -250,30 +278,42 @@ export default function DepartmentsOnboardingPage() {
       )}
 
       {/* KPI Strip */}
-      <div className="grid gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <div className="text-xs font-medium text-slate-500">
-            Total Departments
-          </div>
-          <div className="text-2xl font-bold text-slate-900 mt-1">
-            {departments.length}
-          </div>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <div className="text-xs font-medium text-slate-500">Approved</div>
-          <div className="text-2xl font-bold text-emerald-700 mt-1">
-            {approvedCount}
-          </div>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <div className="text-xs font-medium text-slate-500">
-            Pending Review
-          </div>
-          <div className="text-2xl font-bold text-amber-700 mt-1">
-            {pendingCount}
-          </div>
-        </div>
-      </div>
+      <KpiGrid columns={3} label="Department metrics">
+        <KpiCard
+          label="Total Departments"
+          value={departments.length}
+          sub="Registered units"
+          dot="bg-[#190e09]"
+          icon={Building2}
+          loading={loading}
+          onClick={() => setStatusFilter("ALL")}
+          active={statusFilter === "ALL"}
+        />
+        <KpiCard
+          label="Approved"
+          value={approvedCount}
+          sub="Verified & active"
+          dot="bg-emerald-600"
+          icon={CheckCircle2}
+          loading={loading}
+          onClick={() =>
+            setStatusFilter(statusFilter === "APPROVED" ? "ALL" : "APPROVED")
+          }
+          active={statusFilter === "APPROVED"}
+        />
+        <KpiCard
+          label="Pending Review"
+          value={pendingCount}
+          sub="Awaiting approval"
+          dot="bg-amber-500"
+          icon={Building2}
+          loading={loading}
+          onClick={() =>
+            setStatusFilter(statusFilter === "PENDING" ? "ALL" : "PENDING")
+          }
+          active={statusFilter === "PENDING"}
+        />
+      </KpiGrid>
 
       {/* Toolbar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -304,9 +344,12 @@ export default function DepartmentsOnboardingPage() {
       {/* Table */}
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
         {loading ? (
-          <div className="flex items-center justify-center py-12 text-sm text-slate-500 gap-2">
-            <Loader2 className="w-4 h-4 animate-spin" />
-            Loading departments...
+          <div className="p-4">
+            <RowsPlaceholder rows={5} />
+          </div>
+        ) : deptQuery.isError ? (
+          <div className="p-6 text-center">
+            <Retry retry={() => void deptQuery.refetch()} />
           </div>
         ) : filtered.length === 0 ? (
           <div className="py-12 text-center text-sm text-slate-500">
@@ -326,7 +369,7 @@ export default function DepartmentsOnboardingPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filtered.map((dept) => (
+              {pager.items.map((dept) => (
                 <tr key={dept.id} className="hover:bg-slate-50">
                   <td className="px-4 py-3">
                     <div className="font-semibold text-slate-900">
@@ -355,6 +398,7 @@ export default function DepartmentsOnboardingPage() {
           </table>
         )}
       </div>
+      {pager.controls}
 
       {/* Modal: Single or Bulk Multiple Departments */}
       {modalOpen && (
@@ -526,17 +570,52 @@ export default function DepartmentsOnboardingPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    KYC Document URL (optional)
+                    KYC Document (optional)
                   </label>
-                  <input
-                    type="url"
-                    value={form.kycDocUrl}
-                    onChange={(e) =>
-                      setForm({ ...form, kycDocUrl: e.target.value })
-                    }
-                    placeholder="https://..."
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">
+                      {kycUploading ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Upload className="w-3.5 h-3.5" />
+                      )}
+                      {kycUploading
+                        ? "Uploading..."
+                        : form.kycDocUrl
+                          ? "Replace File"
+                          : "Upload KYC Document"}
+                      <input
+                        type="file"
+                        accept=".pdf,.png,.jpg,.jpeg"
+                        className="sr-only"
+                        disabled={kycUploading}
+                        onChange={(e) => {
+                          void handleKycUpload(e.target.files?.[0]);
+                          e.target.value = "";
+                        }}
+                      />
+                    </label>
+                    {form.kycDocUrl && (
+                      <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        {kycFileName || "Uploaded"}
+                      </span>
+                    )}
+                  </div>
+                  {kycUploadError && (
+                    <div className="mt-2 space-y-1.5">
+                      <p className="text-xs text-rose-600">{kycUploadError}</p>
+                      <input
+                        type="url"
+                        value={form.kycDocUrl}
+                        onChange={(e) =>
+                          setForm({ ...form, kycDocUrl: e.target.value })
+                        }
+                        placeholder="Fallback URL: https://..."
+                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                      />
+                    </div>
+                  )}
                 </div>
                 <div className="flex justify-end gap-2 pt-3">
                   <button

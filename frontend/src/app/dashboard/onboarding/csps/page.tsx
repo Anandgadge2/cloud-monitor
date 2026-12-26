@@ -1,21 +1,104 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Cloud, Loader2, Plus, Search, X } from "lucide-react";
+import React, { useMemo, useState } from "react";
+import {
+  CheckCircle2,
+  Cloud,
+  FileCheck2,
+  Loader2,
+  Plus,
+  Search,
+  Upload,
+  X,
+} from "lucide-react";
 import { useDashboardUser } from "@/components/layout/DashboardShell";
+import {
+  RowsPlaceholder,
+  Retry,
+  useResource,
+} from "@/components/dashboard/queries";
+import { useClientPagination } from "@/components/dashboard/PagedList";
 import {
   OnboardingHeader,
   apiJson,
 } from "@/components/onboarding/OnboardingHeader";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { uploadEvidence } from "@/lib/api";
+import { formatDate } from "@/lib/utils";
 import type { CloudProviderRecord, OnboardingStatus } from "@/types/portal";
+
+type DocFieldKey =
+  | "meityCertUrl"
+  | "kycDocUrl"
+  | "agreement"
+  | "bankEvidence"
+  | "securityCertificate"
+  | "residencyDeclaration";
+
+const REQUIRED_DOCS: Array<{ key: DocFieldKey; label: string; hint: string }> = [
+  {
+    key: "meityCertUrl",
+    label: "MeitY Empanelment Certificate",
+    hint: "PDF / image",
+  },
+  {
+    key: "kycDocUrl",
+    label: "KYC Documents",
+    hint: "PAN, GST, COI",
+  },
+  {
+    key: "agreement",
+    label: "Signed Agreement / MSA",
+    hint: "Valid contract copy",
+  },
+  {
+    key: "bankEvidence",
+    label: "Bank Mandate / Cancelled Cheque",
+    hint: "NEFT/RTGS details",
+  },
+  {
+    key: "securityCertificate",
+    label: "Security Certificate",
+    hint: "ISO 27001 / STQC",
+  },
+  {
+    key: "residencyDeclaration",
+    label: "Data Residency Declaration",
+    hint: "India region attestation",
+  },
+];
+
+function countUploadedDocs(p: CloudProviderRecord): number {
+  return REQUIRED_DOCS.reduce(
+    (count, doc) => count + (p[doc.key] ? 1 : 0),
+    0,
+  );
+}
+
+const INITIAL_DOCS: Record<DocFieldKey, string> = {
+  meityCertUrl: "",
+  kycDocUrl: "",
+  agreement: "",
+  bankEvidence: "",
+  securityCertificate: "",
+  residencyDeclaration: "",
+};
 
 export default function CspsOnboardingPage() {
   const { user } = useDashboardUser();
-  const canCreate = user.role === "MAHAIT_ADMIN";
+  const canCreate =
+    user.role === "MAHAIT_ADMIN" || user.role === "CSP_PROVIDER";
+  const canSeeDocs =
+    user.role === "MAHAIT_ADMIN" || user.role === "MAHAIT_REVIEWER";
 
-  const [providers, setProviders] = useState<CloudProviderRecord[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cspQuery = useResource<{ providers: CloudProviderRecord[] }>(
+    "/api/providers?page=1&limit=100",
+  );
+  const providers = useMemo(
+    () => cspQuery.data?.providers ?? [],
+    [cspQuery.data],
+  );
+  const loading = cspQuery.isPending;
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | OnboardingStatus>(
     "ALL",
@@ -28,36 +111,28 @@ export default function CspsOnboardingPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [submitting, setSubmitting] = useState(false);
+  const [uploadingKey, setUploadingKey] = useState<DocFieldKey | null>(null);
+  const [docNames, setDocNames] = useState<Partial<Record<DocFieldKey, string>>>(
+    {},
+  );
+  const [modalError, setModalError] = useState<string | null>(null);
+
   const [form, setForm] = useState({
     code: "",
     name: "",
+    platform: "",
     meityEmpanelmentNo: "",
     gstin: "",
     pan: "",
     contactEmail: user.role === "CSP_PROVIDER" ? user.email : "",
     contactPhone: "",
+    agreementExpiry: "",
+    ...INITIAL_DOCS,
   });
 
-  const loadProviders = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await apiJson<{ providers: CloudProviderRecord[] }>(
-        "/api/providers",
-      );
-      setProviders(res.providers ?? []);
-    } catch (err) {
-      setFeedback({
-        type: "error",
-        text: err instanceof Error ? err.message : "Failed to load CSPs",
-      });
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadProviders();
-  }, [loadProviders]);
+  const loadProviders = async () => {
+    await cspQuery.refetch();
+  };
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -72,44 +147,112 @@ export default function CspsOnboardingPage() {
     });
   }, [providers, search, statusFilter]);
 
+  const pager = useClientPagination(filtered, `${search}|${statusFilter}`, 20);
+
+  const handleDocUpload = async (
+    key: DocFieldKey,
+    file: File | undefined,
+  ) => {
+    if (!file) return;
+    setUploadingKey(key);
+    setModalError(null);
+    try {
+      const url = await uploadEvidence(file);
+      setForm((prev) => ({ ...prev, [key]: url }));
+      setDocNames((prev) => ({ ...prev, [key]: file.name }));
+    } catch (err) {
+      setModalError(
+        err instanceof Error
+          ? `Failed to upload ${key}: ${err.message}`
+          : "Document upload failed",
+      );
+    } finally {
+      setUploadingKey(null);
+    }
+  };
+
+  const missingDocs = REQUIRED_DOCS.filter((d) => !form[d.key]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setModalError(null);
+    if (
+      !form.name.trim() ||
+      !form.platform.trim() ||
+      !form.meityEmpanelmentNo.trim()
+    ) {
+      setModalError("Complete all required provider identity fields in Step 1.");
+      setStep(1);
+      return;
+    }
+    if (
+      !form.gstin.trim() ||
+      !form.pan.trim() ||
+      !form.contactEmail.trim() ||
+      !form.agreementExpiry
+    ) {
+      setModalError(
+        "PAN, GSTIN, official email, and future agreement expiry date are required (Step 2).",
+      );
+      setStep(2);
+      return;
+    }
+    if (missingDocs.length > 0) {
+      setModalError(
+        `Upload all 6 required documents before submitting. Missing: ${missingDocs
+          .map((d) => d.label)
+          .join(", ")}.`,
+      );
+      return;
+    }
+
     setSubmitting(true);
     setFeedback(null);
     try {
-      await apiJson("/api/providers", {
+      await apiJson("/api/providers/onboard", {
         method: "POST",
         body: JSON.stringify({
-          code: form.code.trim().toUpperCase(),
+          code: form.code.trim() ? form.code.trim().toUpperCase() : undefined,
           name: form.name.trim(),
+          platform: form.platform.trim(),
           meityEmpanelmentNo: form.meityEmpanelmentNo.trim(),
-          gstin: form.gstin.trim().toUpperCase() || undefined,
-          pan: form.pan.trim().toUpperCase() || undefined,
+          gstin: form.gstin.trim().toUpperCase(),
+          pan: form.pan.trim().toUpperCase(),
           contactEmail: form.contactEmail.trim(),
           contactPhone: form.contactPhone.trim() || undefined,
+          agreementExpiry: form.agreementExpiry,
+          meityCertUrl: form.meityCertUrl,
+          kycDocUrl: form.kycDocUrl,
+          agreement: form.agreement,
+          bankEvidence: form.bankEvidence,
+          securityCertificate: form.securityCertificate,
+          residencyDeclaration: form.residencyDeclaration,
         }),
       });
       setFeedback({
         type: "success",
-        text: `Submitted CSP "${form.name}" for MahaIT verification.`,
+        text: `Submitted CSP "${form.name}" with all 6 compliance documents for MahaIT verification.`,
       });
       setModalOpen(false);
       setStep(1);
+      setDocNames({});
       setForm({
         code: "",
         name: "",
+        platform: "",
         meityEmpanelmentNo: "",
         gstin: "",
         pan: "",
         contactEmail: user.role === "CSP_PROVIDER" ? user.email : "",
         contactPhone: "",
+        agreementExpiry: "",
+        ...INITIAL_DOCS,
       });
       await loadProviders();
     } catch (err) {
-      setFeedback({
-        type: "error",
-        text: err instanceof Error ? err.message : "Failed to register CSP",
-      });
+      setModalError(
+        err instanceof Error ? err.message : "Failed to submit CSP onboarding",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -119,19 +262,20 @@ export default function CspsOnboardingPage() {
     <div className="space-y-6">
       <OnboardingHeader
         title="Cloud Providers (CSPs)"
-        subtitle="Onboard MeitY-empanelled Cloud Service Providers and MSPs through a guided 3-step wizard."
+        subtitle="Onboard MeitY-empanelled Cloud Service Providers and MSPs with all 6 required compliance documents."
         actions={
           canCreate && (
             <button
               type="button"
               onClick={() => {
+                setModalError(null);
                 setStep(1);
                 setModalOpen(true);
               }}
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#0f295c] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#17397d] cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
-              Register CSP
+              Onboard CSP
             </button>
           )
         }
@@ -168,6 +312,7 @@ export default function CspsOnboardingPage() {
         >
           <option value="ALL">All Statuses</option>
           <option value="APPROVED">Approved</option>
+          <option value="UNDER_REVIEW">Under Review</option>
           <option value="PENDING">Pending</option>
           <option value="REJECTED">Rejected</option>
         </select>
@@ -175,14 +320,17 @@ export default function CspsOnboardingPage() {
 
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
         {loading ? (
-          <div className="flex items-center justify-center py-12 text-sm text-slate-500 gap-2">
-            <Loader2 className="w-4 h-4 animate-spin" />
-            Loading cloud providers...
+          <div className="p-4">
+            <RowsPlaceholder rows={5} />
+          </div>
+        ) : cspQuery.isError ? (
+          <div className="p-6 text-center">
+            <Retry retry={() => void cspQuery.refetch()} />
           </div>
         ) : filtered.length === 0 ? (
           <div className="py-12 text-center text-sm text-slate-500">
             <Cloud className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-            No cloud providers found. Click <strong>Register CSP</strong> to add
+            No cloud providers found. Click <strong>Onboard CSP</strong> to add
             one.
           </div>
         ) : (
@@ -192,46 +340,94 @@ export default function CspsOnboardingPage() {
                 <th className="px-4 py-3 text-left">Provider</th>
                 <th className="px-4 py-3 text-left">MeitY Empanelment</th>
                 <th className="px-4 py-3 text-left">Contact</th>
-                <th className="px-4 py-3 text-left">Tax IDs</th>
+                {canSeeDocs && (
+                  <th className="px-4 py-3 text-left">Tax IDs</th>
+                )}
+                {canSeeDocs && (
+                  <th className="px-4 py-3 text-left">Documents</th>
+                )}
+                <th className="px-4 py-3 text-left">Agreement Expiry</th>
                 <th className="px-4 py-3 text-left">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filtered.map((p) => (
-                <tr key={p.id} className="hover:bg-slate-50">
-                  <td className="px-4 py-3">
-                    <div className="font-semibold text-slate-900">{p.name}</div>
-                    <div className="text-xs font-mono text-slate-500">
-                      {p.code}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs text-slate-700">
-                    {p.meityEmpanelmentNo}
-                  </td>
-                  <td className="px-4 py-3 text-xs text-slate-600">
-                    <div>{p.contactEmail}</div>
-                    {p.contactPhone && <div>{p.contactPhone}</div>}
-                  </td>
-                  <td className="px-4 py-3 text-xs text-slate-600">
-                    <div>GSTIN: {p.gstin || "—"}</div>
-                    <div>PAN: {p.pan || "—"}</div>
-                  </td>
-                  <td className="px-4 py-3">
-                    <StatusBadge status={p.status} />
-                  </td>
-                </tr>
-              ))}
+              {pager.items.map((p) => {
+                const docCount = countUploadedDocs(p);
+                const isExpired = p.agreementExpiry
+                  ? new Date(p.agreementExpiry) < new Date()
+                  : false;
+                return (
+                  <tr key={p.id} className="hover:bg-slate-50">
+                    <td className="px-4 py-3">
+                      <div className="font-semibold text-slate-900">
+                        {p.name}
+                      </div>
+                      <div className="text-xs font-mono text-slate-500">
+                        {p.code}
+                        {p.platform ? ` • ${p.platform}` : ""}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs text-slate-700">
+                      {p.meityEmpanelmentNo}
+                    </td>
+                    <td className="px-4 py-3 text-xs text-slate-600">
+                      <div>{p.contactEmail}</div>
+                      {p.contactPhone && <div>{p.contactPhone}</div>}
+                    </td>
+                    {canSeeDocs && (
+                      <td className="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">
+                        <div>GSTIN: {p.gstin || "—"}</div>
+                        <div>PAN: {p.pan || "—"}</div>
+                      </td>
+                    )}
+                    {canSeeDocs && (
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                            docCount === 6
+                              ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                              : "bg-amber-50 text-amber-800 border border-amber-200"
+                          }`}
+                        >
+                          <FileCheck2 className="w-3.5 h-3.5" />
+                          {docCount}/6 docs
+                        </span>
+                      </td>
+                    )}
+                    <td className="px-4 py-3 text-xs whitespace-nowrap">
+                      {p.agreementExpiry ? (
+                        <span
+                          className={
+                            isExpired
+                              ? "font-semibold text-rose-600"
+                              : "text-slate-700"
+                          }
+                        >
+                          {formatDate(p.agreementExpiry)}
+                          {isExpired ? " (Expired)" : ""}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      <StatusBadge status={p.status} />
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         )}
       </div>
+      {pager.controls}
 
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
+          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-lg font-bold text-slate-900">
-                Register Cloud Provider (Step {step} of 3)
+                Onboard Cloud Provider (Step {step} of 3)
               </h2>
               <button
                 type="button"
@@ -243,15 +439,29 @@ export default function CspsOnboardingPage() {
             </div>
 
             <div className="flex items-center gap-2 mb-5">
-              {[1, 2, 3].map((n) => (
-                <div
-                  key={n}
-                  className={`h-1.5 flex-1 rounded-full ${
-                    n <= step ? "bg-[#0f295c]" : "bg-slate-200"
-                  }`}
-                />
+              {[
+                { n: 1, label: "Identity" },
+                { n: 2, label: "Tax & Validity" },
+                { n: 3, label: "6 Documents" },
+              ].map((s) => (
+                <div key={s.n} className="flex-1">
+                  <div
+                    className={`h-1.5 rounded-full ${
+                      s.n <= step ? "bg-[#0f295c]" : "bg-slate-200"
+                    }`}
+                  />
+                  <div className="text-[11px] font-medium text-slate-500 mt-1">
+                    {s.n}. {s.label}
+                  </div>
+                </div>
               ))}
             </div>
+
+            {modalError && (
+              <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+                {modalError}
+              </div>
+            )}
 
             <form onSubmit={handleSubmit} className="space-y-4">
               {step === 1 && (
@@ -259,10 +469,9 @@ export default function CspsOnboardingPage() {
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Provider Code *
+                        Provider Code (optional)
                       </label>
                       <input
-                        required
                         value={form.code}
                         onChange={(e) =>
                           setForm({
@@ -270,7 +479,7 @@ export default function CspsOnboardingPage() {
                             code: e.target.value.toUpperCase(),
                           })
                         }
-                        placeholder="AWS-MSP"
+                        placeholder="Auto-generated if blank"
                         className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono"
                       />
                     </div>
@@ -306,6 +515,20 @@ export default function CspsOnboardingPage() {
                       className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                     />
                   </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Cloud Platform *
+                    </label>
+                    <input
+                      required
+                      value={form.platform}
+                      onChange={(e) =>
+                        setForm({ ...form, platform: e.target.value })
+                      }
+                      placeholder="AWS / Azure / GCP / NIC Cloud / Sovereign"
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </div>
                 </div>
               )}
 
@@ -314,9 +537,11 @@ export default function CspsOnboardingPage() {
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        GSTIN
+                        GSTIN *
                       </label>
                       <input
+                        required
+                        maxLength={15}
                         value={form.gstin}
                         onChange={(e) =>
                           setForm({
@@ -330,9 +555,11 @@ export default function CspsOnboardingPage() {
                     </div>
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        PAN
+                        PAN *
                       </label>
                       <input
+                        required
+                        maxLength={10}
                         value={form.pan}
                         onChange={(e) =>
                           setForm({
@@ -375,31 +602,97 @@ export default function CspsOnboardingPage() {
                       />
                     </div>
                   </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Agreement Expiry Date *
+                    </label>
+                    <input
+                      required
+                      type="date"
+                      min={new Date(Date.now() + 86400000)
+                        .toISOString()
+                        .slice(0, 10)}
+                      value={form.agreementExpiry}
+                      onChange={(e) =>
+                        setForm({ ...form, agreementExpiry: e.target.value })
+                      }
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </div>
                 </div>
               )}
 
               {step === 3 && (
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm space-y-2">
-                  <div className="font-semibold text-slate-900">
-                    Review Submission
-                  </div>
-                  <div className="grid grid-cols-2 gap-y-1.5 text-xs">
-                    <span className="text-slate-500">Code</span>
-                    <span className="font-mono font-semibold">{form.code}</span>
-                    <span className="text-slate-500">Name</span>
-                    <span className="font-semibold">{form.name}</span>
-                    <span className="text-slate-500">MeitY No.</span>
-                    <span className="font-mono">{form.meityEmpanelmentNo}</span>
-                    <span className="text-slate-500">Email</span>
-                    <span>{form.contactEmail}</span>
-                    <span className="text-slate-500">GSTIN / PAN</span>
-                    <span>
-                      {form.gstin || "—"} / {form.pan || "—"}
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-slate-700">
+                      Upload all 6 required compliance documents
+                    </span>
+                    <span className="font-semibold text-slate-600">
+                      {6 - missingDocs.length}/6 uploaded
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-500 pt-2">
-                    After submission, MahaIT reviewers can verify and approve
-                    this provider from the Approvals Queue.
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    {REQUIRED_DOCS.map((doc) => {
+                      const uploaded = Boolean(form[doc.key]);
+                      const busy = uploadingKey === doc.key;
+                      return (
+                        <div
+                          key={doc.key}
+                          className={`rounded-lg border p-3 ${
+                            uploaded
+                              ? "border-emerald-200 bg-emerald-50/50"
+                              : "border-slate-200 bg-slate-50/50"
+                          }`}
+                        >
+                          <div className="text-xs font-semibold text-slate-900">
+                            {doc.label} *
+                          </div>
+                          <div className="text-[11px] text-slate-500 mb-2">
+                            {doc.hint}
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <label className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">
+                              {busy ? (
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                              ) : (
+                                <Upload className="w-3 h-3" />
+                              )}
+                              {busy
+                                ? "Uploading..."
+                                : uploaded
+                                  ? "Replace"
+                                  : "Upload"}
+                              <input
+                                type="file"
+                                accept=".pdf,.png,.jpg,.jpeg"
+                                className="sr-only"
+                                disabled={busy}
+                                onChange={(e) => {
+                                  void handleDocUpload(
+                                    doc.key,
+                                    e.target.files?.[0],
+                                  );
+                                  e.target.value = "";
+                                }}
+                              />
+                            </label>
+                            {uploaded && (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 truncate">
+                                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                <span className="truncate">
+                                  {docNames[doc.key] || "Uploaded"}
+                                </span>
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    Submissions move directly to <strong>UNDER_REVIEW</strong>{" "}
+                    for a second officer to verify and approve.
                   </p>
                 </div>
               )}
@@ -408,7 +701,9 @@ export default function CspsOnboardingPage() {
                 <button
                   type="button"
                   onClick={() =>
-                    step === 1 ? setModalOpen(false) : setStep((step - 1) as 1 | 2)
+                    step === 1
+                      ? setModalOpen(false)
+                      : setStep((step - 1) as 1 | 2)
                   }
                   className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 cursor-pointer"
                 >
@@ -417,7 +712,10 @@ export default function CspsOnboardingPage() {
                 {step < 3 ? (
                   <button
                     type="button"
-                    onClick={() => setStep((step + 1) as 2 | 3)}
+                    onClick={() => {
+                      setModalError(null);
+                      setStep((step + 1) as 2 | 3);
+                    }}
                     className="rounded-lg bg-[#0f295c] px-4 py-2 text-xs font-semibold text-white hover:bg-[#17397d] cursor-pointer"
                   >
                     Next Step
@@ -425,10 +723,10 @@ export default function CspsOnboardingPage() {
                 ) : (
                   <button
                     type="submit"
-                    disabled={submitting}
+                    disabled={submitting || uploadingKey !== null}
                     className="rounded-lg bg-[#0f295c] px-4 py-2 text-xs font-semibold text-white hover:bg-[#17397d] disabled:opacity-50 cursor-pointer"
                   >
-                    {submitting ? "Submitting..." : "Submit CSP"}
+                    {submitting ? "Submitting..." : "Submit CSP Onboarding"}
                   </button>
                 )}
               </div>

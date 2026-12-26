@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import {
@@ -12,7 +12,6 @@ import {
   FolderKanban,
   LayoutGrid,
   List,
-  Loader2,
   Mail,
   Phone,
   Search,
@@ -21,9 +20,16 @@ import {
   X,
 } from "lucide-react";
 import { useDashboardUser } from "@/components/layout/DashboardShell";
+import {
+  RowsPlaceholder,
+  Retry,
+  useResource,
+} from "@/components/dashboard/queries";
+import { useClientPagination } from "@/components/dashboard/PagedList";
+import { KpiCard, KpiGrid } from "@/components/ui/KpiCard";
 import { RoleBadge, StatusBadge } from "@/components/ui/StatusBadge";
+import { SmoothTabs } from "@/components/ui/SmoothTabs";
 import { useAppLocale } from "@/i18n/LocaleProvider";
-import { apiFetch } from "@/lib/api";
 import { formatINR } from "@/lib/utils";
 import type { OnboardingStatus, Role } from "@/types/portal";
 
@@ -135,11 +141,24 @@ export default function OfficeManagementPage() {
   const mr = locale === "mr";
   const { user } = useDashboardUser();
 
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [summary, setSummary] = useState<OfficeSummary | null>(null);
-  const [departments, setDepartments] = useState<DeptOption[]>([]);
-  const [officers, setOfficers] = useState<OfficerRecord[]>([]);
+  const overviewQuery = useResource<{
+    summary: OfficeSummary;
+    departments: DeptOption[];
+    officers: OfficerRecord[];
+  }>("/api/office/overview");
+  const loading = overviewQuery.isPending;
+  const error = overviewQuery.isError
+    ? "Unable to load office overview"
+    : null;
+  const summary = overviewQuery.data?.summary ?? null;
+  const departments = useMemo(
+    () => overviewQuery.data?.departments ?? [],
+    [overviewQuery.data],
+  );
+  const officers = useMemo(
+    () => overviewQuery.data?.officers ?? [],
+    [overviewQuery.data],
+  );
 
   const [search, setSearch] = useState("");
   const [deptFilter, setDeptFilter] = useState("ALL");
@@ -147,34 +166,6 @@ export default function OfficeManagementPage() {
   const [loadFilter, setLoadFilter] = useState<"ALL" | WorkloadLevel>("ALL");
   const [view, setView] = useState<"cards" | "table">("cards");
   const [selected, setSelected] = useState<OfficerRecord | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    (async () => {
-      setLoading(true);
-      setError(null);
-      try {
-        const res = await apiFetch("/api/office/overview");
-        const json = await res.json().catch(() => null);
-        if (!res.ok || !json?.success) {
-          if (active) setError(json?.error || "Unable to load office overview");
-          return;
-        }
-        if (active) {
-          setSummary(json.data.summary);
-          setDepartments(json.data.departments ?? []);
-          setOfficers(json.data.officers ?? []);
-        }
-      } catch {
-        if (active) setError("Network error while loading office management");
-      } finally {
-        if (active) setLoading(false);
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -200,6 +191,12 @@ export default function OfficeManagementPage() {
       );
     });
   }, [officers, search, deptFilter, roleFilter, loadFilter]);
+
+  const pager = useClientPagination(
+    filtered,
+    `${search}|${deptFilter}|${roleFilter}|${loadFilter}|${view}`,
+    view === "cards" ? 12 : 20,
+  );
 
   function exportCsv() {
     const headers = [
@@ -284,73 +281,43 @@ export default function OfficeManagementPage() {
 
       {/* KPI Strip */}
       {summary && (
-        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-          <div className="rounded-2xl bg-white border border-slate-200 border-t-4 border-t-[#190e09] p-4 shadow-xs">
-            <div className="text-xs text-slate-500 font-medium flex items-center gap-1.5">
-              <Users className="w-3.5 h-3.5" />
-              {mr ? "एकूण अधिकारी" : "Officers"}
-            </div>
-            <div className="text-2xl font-bold text-[#190e09] mt-1">
-              {summary.totalOfficers}
-            </div>
-            <div className="text-[11px] text-emerald-700 font-medium mt-0.5">
-              {summary.activeOfficers} {mr ? "सक्रिय" : "active"}
-            </div>
-          </div>
-
-          <div className="rounded-2xl bg-white border border-slate-200 border-t-4 border-t-blue-600 p-4 shadow-xs">
-            <div className="text-xs text-slate-500 font-medium flex items-center gap-1.5">
-              <Building2 className="w-3.5 h-3.5" />
-              {mr ? "विभाग" : "Departments"}
-            </div>
-            <div className="text-2xl font-bold text-[#190e09] mt-1">
-              {summary.totalDepartments}
-            </div>
-            <div className="text-[11px] text-slate-500 mt-0.5">
-              {mr ? "नोंदणीकृत" : "Registered units"}
-            </div>
-          </div>
-
-          <div className="rounded-2xl bg-white border border-slate-200 border-t-4 border-t-indigo-600 p-4 shadow-xs">
-            <div className="text-xs text-slate-500 font-medium flex items-center gap-1.5">
-              <FolderKanban className="w-3.5 h-3.5" />
-              {mr ? "सक्रिय प्रकल्प" : "Active Projects"}
-            </div>
-            <div className="text-2xl font-bold text-[#190e09] mt-1">
-              {summary.activeProjects}
-            </div>
-            <div className="text-[11px] text-slate-500 mt-0.5">
-              {mr ? `एकूण ${summary.totalProjects}` : `of ${summary.totalProjects} total`}
-            </div>
-          </div>
-
-          <div className="rounded-2xl bg-white border border-slate-200 border-t-4 border-t-amber-500 p-4 shadow-xs">
-            <div className="text-xs text-slate-500 font-medium flex items-center gap-1.5">
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              {mr ? "प्रलंबित कामे" : "Pending Actions"}
-            </div>
-            <div className="text-2xl font-bold text-[#190e09] mt-1">
-              {summary.totalPendingActions}
-            </div>
-            <div className="text-[11px] text-amber-700 mt-0.5">
-              {mr ? "मंजुरी व तपासणी" : "Approvals & reviews"}
-            </div>
-          </div>
-
-          <div className="rounded-2xl bg-white border border-slate-200 border-t-4 border-t-rose-600 p-4 shadow-xs">
-            <div className="text-xs text-slate-500 font-medium flex items-center gap-1.5">
-              <AlertTriangle className="w-3.5 h-3.5" />
-              {mr ? "अतिभारित अधिकारी" : "High / Overloaded"}
-            </div>
-            <div className="text-2xl font-bold text-rose-700 mt-1">
-              {summary.overloadedOfficers + summary.heavyOfficers}
-            </div>
-            <div className="text-[11px] text-slate-500 mt-0.5">
-              {summary.overloadedOfficers} {mr ? "अतिभारित" : "overloaded"} ·{" "}
-              {summary.heavyOfficers} {mr ? "जास्त" : "heavy"}
-            </div>
-          </div>
-        </div>
+        <KpiGrid columns={5} label={mr ? "कार्यालय निर्देशांक" : "Office metrics"}>
+          <KpiCard
+            label={mr ? "एकूण अधिकारी" : "Officers"}
+            value={summary.totalOfficers}
+            sub={`${summary.activeOfficers} ${mr ? "सक्रिय" : "active"}`}
+            dot="bg-[#190e09]"
+            icon={Users}
+          />
+          <KpiCard
+            label={mr ? "विभाग" : "Departments"}
+            value={summary.totalDepartments}
+            sub={mr ? "नोंदणीकृत" : "Registered units"}
+            dot="bg-blue-600"
+            icon={Building2}
+          />
+          <KpiCard
+            label={mr ? "सक्रिय प्रकल्प" : "Active Projects"}
+            value={summary.activeProjects}
+            sub={mr ? `एकूण ${summary.totalProjects}` : `of ${summary.totalProjects} total`}
+            dot="bg-indigo-600"
+            icon={FolderKanban}
+          />
+          <KpiCard
+            label={mr ? "प्रलंबित कामे" : "Pending Actions"}
+            value={summary.totalPendingActions}
+            sub={mr ? "मंजुरी व तपासणी" : "Approvals & reviews"}
+            dot="bg-amber-500"
+            icon={CheckCircle2}
+          />
+          <KpiCard
+            label={mr ? "अतिभारित अधिकारी" : "High / Overloaded"}
+            value={summary.overloadedOfficers + summary.heavyOfficers}
+            sub={`${summary.overloadedOfficers} ${mr ? "अतिभारित" : "overloaded"} · ${summary.heavyOfficers} ${mr ? "जास्त" : "heavy"}`}
+            dot="bg-rose-600"
+            icon={AlertTriangle}
+          />
+        </KpiGrid>
       )}
 
       {/* Filters & View Switch */}
@@ -421,53 +388,42 @@ export default function OfficeManagementPage() {
           )}
         </select>
 
-        <div className="inline-flex rounded-xl border border-slate-200 p-0.5 bg-slate-50">
-          <button
-            type="button"
-            onClick={() => setView("cards")}
-            className={`p-1.5 rounded-lg cursor-pointer ${
-              view === "cards" ? "bg-white shadow-xs text-[#190e09]" : "text-slate-500"
-            }`}
-            title="Card View"
-          >
-            <LayoutGrid className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setView("table")}
-            className={`p-1.5 rounded-lg cursor-pointer ${
-              view === "table" ? "bg-white shadow-xs text-[#190e09]" : "text-slate-500"
-            }`}
-            title="Table View"
-          >
-            <List className="w-4 h-4" />
-          </button>
-        </div>
+        <SmoothTabs
+          layoutId="officeViewToggle"
+          variant="segmented"
+          activeKey={view}
+          onChange={setView}
+          tabs={[
+            { key: "cards", label: "", icon: LayoutGrid, title: "Card View" },
+            { key: "table", label: "", icon: List, title: "Table View" },
+          ]}
+        />
       </div>
 
       {/* Loading / Error */}
       {loading && (
-        <div className="rounded-2xl bg-white border border-slate-200 p-12 flex items-center justify-center gap-2 text-sm text-slate-500">
-          <Loader2 className="w-4 h-4 animate-spin" />
-          {t("common.loading")}
+        <div className="rounded-2xl bg-white border border-slate-200 p-4">
+          <RowsPlaceholder rows={5} />
         </div>
       )}
 
       {error && (
-        <div className="rounded-2xl bg-rose-50 border border-rose-200 p-4 text-sm text-rose-700">
-          {error}
+        <div className="rounded-2xl bg-rose-50 border border-rose-200 p-4 text-sm text-rose-700 flex items-center justify-between gap-3">
+          <span>{error}</span>
+          <Retry retry={() => void overviewQuery.refetch()} />
         </div>
       )}
 
       {/* Officer Cards View */}
       {!loading && !error && view === "cards" && (
+        <>
         <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
           {filtered.length === 0 ? (
             <div className="md:col-span-2 xl:col-span-3 rounded-2xl bg-white border border-slate-200 p-10 text-center text-sm text-slate-500">
               {t("common.noRecords")}
             </div>
           ) : (
-            filtered.map((o) => {
+            pager.items.map((o) => {
               const style = WORKLOAD_STYLES[o.workload.level];
               return (
                 <button
@@ -592,6 +548,8 @@ export default function OfficeManagementPage() {
             })
           )}
         </div>
+        {pager.controls}
+        </>
       )}
 
       {/* Table View */}
@@ -609,7 +567,7 @@ export default function OfficeManagementPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filtered.map((o) => {
+              {pager.items.map((o) => {
                 const style = WORKLOAD_STYLES[o.workload.level];
                 return (
                   <tr key={o.id} className="hover:bg-slate-50/70">
@@ -649,6 +607,7 @@ export default function OfficeManagementPage() {
               })}
             </tbody>
           </table>
+          {pager.controls}
         </div>
       )}
 

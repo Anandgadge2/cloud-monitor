@@ -116,3 +116,52 @@ export function usePagedList<T>(
     refresh: result.refetch,
   };
 }
+
+export function useClientPagination<T>(
+  items: T[],
+  resetKey: string,
+  size = pageSize,
+) {
+  const { locale } = useAppLocale();
+  const [state, setState] = useState({ key: resetKey, page: 1 });
+  const totalPages = Math.max(1, Math.ceil(items.length / size));
+  const rawPage = state.key === resetKey ? state.page : 1;
+  const page = Math.min(rawPage, totalPages);
+  const start = (page - 1) * size;
+  const pagedItems = items.slice(start, start + size);
+  const mr = locale === "mr";
+
+  const controls =
+    items.length > size ? (
+      <div className="flex flex-wrap items-center justify-between gap-3 text-sm mt-4 pt-3 border-t border-slate-100">
+        <span className="text-xs text-slate-500">
+          {mr
+            ? `${start + 1}–${Math.min(start + size, items.length)} / ${items.length}`
+            : `Showing ${start + 1}–${Math.min(start + size, items.length)} of ${items.length}`}
+        </span>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={page <= 1}
+            className="pill disabled:opacity-40 cursor-pointer"
+            onClick={() => setState({ key: resetKey, page: page - 1 })}
+          >
+            {mr ? "मागील" : "Previous"}
+          </button>
+          <span className="text-xs font-medium text-slate-700 px-1" aria-live="polite">
+            {mr ? "पृष्ठ" : "Page"} {page} / {totalPages}
+          </span>
+          <button
+            type="button"
+            disabled={page >= totalPages}
+            className="pill disabled:opacity-40 cursor-pointer"
+            onClick={() => setState({ key: resetKey, page: page + 1 })}
+          >
+            {mr ? "पुढील" : "Next"}
+          </button>
+        </div>
+      </div>
+    ) : null;
+
+  return { items: pagedItems, page, totalPages, controls };
+}

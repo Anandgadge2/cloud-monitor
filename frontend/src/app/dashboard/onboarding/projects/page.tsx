@@ -1,14 +1,20 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { FolderKanban, Loader2, Plus, Search, X } from "lucide-react";
+import React, { useMemo, useState } from "react";
+import { FolderKanban, Plus, Search, X } from "lucide-react";
 import { useDashboardUser } from "@/components/layout/DashboardShell";
+import {
+  RowsPlaceholder,
+  Retry,
+  useResource,
+} from "@/components/dashboard/queries";
+import { useClientPagination } from "@/components/dashboard/PagedList";
 import {
   OnboardingHeader,
   apiJson,
 } from "@/components/onboarding/OnboardingHeader";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { formatINR } from "@/lib/utils";
+import { formatDate, formatINR } from "@/lib/utils";
 import type {
   DepartmentRecord,
   OnboardingStatus,
@@ -20,9 +26,19 @@ export default function ProjectsOnboardingPage() {
   const canCreate =
     user.role === "MAHAIT_ADMIN" || user.role === "DEPT_NODAL_OFFICER";
 
-  const [projects, setProjects] = useState<ProjectRecord[]>([]);
-  const [departments, setDepartments] = useState<DepartmentRecord[]>([]);
-  const [loading, setLoading] = useState(true);
+  const projQuery = useResource<{ projects: ProjectRecord[] }>("/api/projects");
+  const deptQuery = useResource<{ departments: DepartmentRecord[] }>(
+    "/api/departments",
+  );
+  const projects = useMemo(
+    () => projQuery.data?.projects ?? [],
+    [projQuery.data],
+  );
+  const departments = useMemo(
+    () => deptQuery.data?.departments ?? [],
+    [deptQuery.data],
+  );
+  const loading = projQuery.isPending;
   const [search, setSearch] = useState("");
   const [deptFilter, setDeptFilter] = useState("ALL");
   const [statusFilter, setStatusFilter] = useState<"ALL" | OnboardingStatus>(
@@ -46,30 +62,9 @@ export default function ProjectsOnboardingPage() {
     description: "",
   });
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [pRes, dRes] = await Promise.all([
-        apiJson<{ projects: ProjectRecord[] }>("/api/projects"),
-        apiJson<{ departments: DepartmentRecord[] }>("/api/departments").catch(
-          () => ({ departments: [] as DepartmentRecord[] }),
-        ),
-      ]);
-      setProjects(pRes.projects ?? []);
-      setDepartments(dRes.departments ?? []);
-    } catch (err) {
-      setFeedback({
-        type: "error",
-        text: err instanceof Error ? err.message : "Failed to load projects",
-      });
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
+  const loadData = async () => {
+    await Promise.all([projQuery.refetch(), deptQuery.refetch()]);
+  };
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -84,6 +79,12 @@ export default function ProjectsOnboardingPage() {
       );
     });
   }, [projects, search, deptFilter, statusFilter]);
+
+  const pager = useClientPagination(
+    filtered,
+    `${search}|${deptFilter}|${statusFilter}`,
+    20,
+  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -210,9 +211,12 @@ export default function ProjectsOnboardingPage() {
       {/* Table */}
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
         {loading ? (
-          <div className="flex items-center justify-center py-12 text-sm text-slate-500 gap-2">
-            <Loader2 className="w-4 h-4 animate-spin" />
-            Loading projects...
+          <div className="p-4">
+            <RowsPlaceholder rows={5} />
+          </div>
+        ) : projQuery.isError ? (
+          <div className="p-6 text-center">
+            <Retry retry={() => void projQuery.refetch()} />
           </div>
         ) : filtered.length === 0 ? (
           <div className="py-12 text-center text-sm text-slate-500">
@@ -226,18 +230,23 @@ export default function ProjectsOnboardingPage() {
               <tr>
                 <th className="px-4 py-3 text-left">Project</th>
                 <th className="px-4 py-3 text-left">Department</th>
+                <th className="px-4 py-3 text-left">DDO Code</th>
+                <th className="px-4 py-3 text-left">Budget Head</th>
+                <th className="px-4 py-3 text-left">Valid Until</th>
                 <th className="px-4 py-3 text-left">Budget Utilization</th>
                 <th className="px-4 py-3 text-left">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filtered.map((p) => {
+              {pager.items.map((p) => {
                 const sanctioned = Number(p.sanctionedBudget || 0);
                 const utilized = Number(p.utilizedBudget || 0);
                 const pct =
                   sanctioned > 0
                     ? Math.min(100, Math.round((utilized / sanctioned) * 100))
                     : 0;
+                const isExpired =
+                  p.validUntil ? new Date(p.validUntil) < new Date() : false;
                 return (
                   <tr key={p.id} className="hover:bg-slate-50">
                     <td className="px-4 py-3">
@@ -250,6 +259,23 @@ export default function ProjectsOnboardingPage() {
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-700">
                       {p.department?.name ?? "—"}
+                    </td>
+                    <td className="px-4 py-3 text-xs font-mono text-slate-700 whitespace-nowrap">
+                      {p.ddoCode || "—"}
+                    </td>
+                    <td className="px-4 py-3 text-xs font-mono text-slate-700 whitespace-nowrap">
+                      {p.budgetHead || "—"}
+                    </td>
+                    <td className="px-4 py-3 text-xs whitespace-nowrap">
+                      <span
+                        className={
+                          isExpired
+                            ? "font-semibold text-rose-600"
+                            : "text-slate-700"
+                        }
+                      >
+                        {formatDate(p.validUntil)}
+                      </span>
                     </td>
                     <td className="px-4 py-3 min-w-[200px]">
                       <div className="flex justify-between text-xs mb-1">
@@ -279,6 +305,7 @@ export default function ProjectsOnboardingPage() {
           </table>
         )}
       </div>
+      {pager.controls}
 
       {/* Modal */}
       {modalOpen && (

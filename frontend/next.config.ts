@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import path from "path";
 
 function normalizeBackendUrl(rawInput: string | undefined): string | null {
   const raw = (rawInput || "http://localhost:5000")
@@ -23,6 +24,9 @@ function normalizeBackendUrl(rawInput: string | undefined): string | null {
 }
 
 const nextConfig: NextConfig = {
+  turbopack: {
+    root: path.resolve(__dirname),
+  },
   images: {
     remotePatterns: [
       {

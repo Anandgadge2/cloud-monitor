@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Check,
   Copy,
@@ -15,7 +15,9 @@ import {
   X,
 } from "lucide-react";
 import { useDashboardUser } from "@/components/layout/DashboardShell";
+import { useResource } from "@/components/dashboard/queries";
 import { apiFetch } from "@/lib/api";
+import { SmoothTabs, SmoothTabPanel } from "@/components/ui/SmoothTabs";
 
 async function apiJson<T>(input: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
@@ -78,16 +80,43 @@ export default function RbacPage() {
   const canInvite = isPlatformAdmin || perms.includes("users:invite");
 
   const [tab, setTab] = useState<TabKey>("roles");
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const [roles, setRoles] = useState<DynamicRoleItem[]>([]);
-  const [permissions, setPermissions] = useState<PermissionItem[]>([]);
-  const [invites, setInvites] = useState<InviteItem[]>([]);
-  const [departments, setDepartments] = useState<DepartmentRecord[]>([]);
-  const [providers, setProviders] = useState<CloudProviderRecord[]>([]);
-  const [users, setUsers] = useState<UserWithRoles[]>([]);
+  const permQuery = useResource<{ permissions: PermissionItem[] }>(
+    "/api/rbac/permissions",
+  );
+  const roleQuery = useResource<{ roles: DynamicRoleItem[] }>(
+    "/api/rbac/roles",
+  );
+  const invQuery = useResource<{ invites: InviteItem[] }>("/api/invites");
+  const deptQuery = useResource<{ departments: DepartmentRecord[] }>(
+    "/api/departments",
+  );
+  const cspQuery = useResource<{ providers: CloudProviderRecord[] }>(
+    isPlatformAdmin ? "/api/providers" : null,
+  );
+  const userQuery = useResource<{ users: UserWithRoles[] }>(
+    isPlatformAdmin ? "/api/users" : null,
+  );
+
+  const permissions = useMemo(
+    () => permQuery.data?.permissions ?? [],
+    [permQuery.data],
+  );
+  const roles = useMemo(() => roleQuery.data?.roles ?? [], [roleQuery.data]);
+  const invites = useMemo(() => invQuery.data?.invites ?? [], [invQuery.data]);
+  const departments = useMemo(
+    () => deptQuery.data?.departments ?? [],
+    [deptQuery.data],
+  );
+  const providers = useMemo(
+    () => cspQuery.data?.providers ?? [],
+    [cspQuery.data],
+  );
+  const users = useMemo(() => userQuery.data?.users ?? [], [userQuery.data]);
+  const loading =
+    permQuery.isPending || roleQuery.isPending || invQuery.isPending;
 
   const [scopeFilter, setScopeFilter] = useState<string>("ALL");
   const [deptFilter, setDeptFilter] = useState<string>("ALL");
@@ -142,45 +171,17 @@ export default function RbacPage() {
 
   const [submitting, setSubmitting] = useState(false);
 
-  const loadAll = useCallback(async () => {
-    setLoading(true);
+  const loadAll = async () => {
     setError(null);
-    try {
-      const [permRes, roleRes, invRes, deptRes] = await Promise.all([
-        apiJson<{ permissions: PermissionItem[] }>("/api/rbac/permissions"),
-        apiJson<{ roles: DynamicRoleItem[] }>("/api/rbac/roles"),
-        apiJson<{ invites: InviteItem[] }>("/api/invites"),
-        apiJson<{ departments: DepartmentRecord[] }>("/api/departments").catch(
-          () => ({ departments: [] as DepartmentRecord[] })
-        ),
-      ]);
-      setPermissions(permRes.permissions ?? []);
-      setRoles(roleRes.roles ?? []);
-      setInvites(invRes.invites ?? []);
-      setDepartments(deptRes.departments ?? []);
-
-      if (isPlatformAdmin) {
-        const [cspRes, userRes] = await Promise.all([
-          apiJson<{ providers: CloudProviderRecord[] }>("/api/providers").catch(
-            () => ({ providers: [] as CloudProviderRecord[] })
-          ),
-          apiJson<{ users: UserWithRoles[] }>("/api/users").catch(
-            () => ({ users: [] as UserWithRoles[] })
-          ),
-        ]);
-        setProviders(cspRes.providers ?? []);
-        setUsers(userRes.users ?? []);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load RBAC data");
-    } finally {
-      setLoading(false);
-    }
-  }, [isPlatformAdmin]);
-
-  useEffect(() => {
-    loadAll();
-  }, [loadAll]);
+    await Promise.all([
+      permQuery.refetch(),
+      roleQuery.refetch(),
+      invQuery.refetch(),
+      deptQuery.refetch(),
+      isPlatformAdmin ? cspQuery.refetch() : Promise.resolve(),
+      isPlatformAdmin ? userQuery.refetch() : Promise.resolve(),
+    ]);
+  };
 
   const groupedPermissions = useMemo(() => {
     const groups = new Map<string, PermissionItem[]>();
@@ -494,38 +495,29 @@ export default function RbacPage() {
       )}
 
       {/* Tabs */}
-      <div className="flex border-b border-slate-200 gap-6">
-        {(
-          [
-            { key: "roles", label: `Roles & Sub-Roles (${roles.length})` },
-            { key: "invites", label: `Invitations (${invites.length})` },
-            {
-              key: "permissions",
-              label: `Permission Catalog (${permissions.length})`,
-            },
-          ] as Array<{ key: TabKey; label: string }>
-        ).map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            onClick={() => setTab(item.key)}
-            className={`pb-3 text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
-              tab === item.key
-                ? "border-[#0f295c] text-[#0f295c]"
-                : "border-transparent text-slate-500 hover:text-slate-800"
-            }`}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
+      <SmoothTabs
+        layoutId="rbacActiveTab"
+        variant="underline"
+        activeKey={tab}
+        onChange={setTab}
+        tabs={[
+          { key: "roles" as TabKey, label: `Roles & Sub-Roles (${roles.length})` },
+          { key: "invites" as TabKey, label: `Invitations (${invites.length})` },
+          {
+            key: "permissions" as TabKey,
+            label: `Permission Catalog (${permissions.length})`,
+          },
+        ]}
+      />
 
       {loading ? (
         <div className="flex items-center justify-center py-16 text-slate-500 gap-2">
           <Loader2 className="w-5 h-5 animate-spin" />
           Loading RBAC configuration...
         </div>
-      ) : tab === "roles" ? (
+      ) : (
+        <SmoothTabPanel panelKey={tab}>
+          {tab === "roles" ? (
         <div className="space-y-4">
           <div className="flex flex-wrap gap-3">
             <select
@@ -779,6 +771,8 @@ export default function RbacPage() {
             </div>
           ))}
         </div>
+          )}
+        </SmoothTabPanel>
       )}
 
       {/* Create / Edit Role Modal */}

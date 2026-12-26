@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import {
   ArrowRight,
-  ArrowUpRight,
   Building2,
   Clock,
   Cloud,
@@ -16,6 +15,7 @@ import {
   Landmark,
   TrendingUp,
 } from "lucide-react";
+import { KpiCard, KpiGrid } from "@/components/ui/KpiCard";
 import { useDashboardUser } from "@/components/layout/DashboardShell";
 import {
   summaryPath,
@@ -78,27 +78,33 @@ export default function DashboardOverviewPage() {
       : 0;
 
   const queue = {
-    DEPT_NODAL_OFFICER: ["DRAFT", "MAHAIT_SCRUTINY", "INVOICE_SUBMITTED"],
+    DEPT_NODAL_OFFICER: [
+      "DRAFT",
+      "MAHAIT_SCRUTINY",
+      "QUOTATION_SUBMITTED",
+      "INVOICE_SUBMITTED",
+    ],
     DEPT_APPROVING_AUTH: [
       "SUBMITTED_TO_APPROVING_AUTH",
-      "TECH_APPROVED",
-      "MATCHED",
+      "QUOTATION_SUBMITTED",
+      "QUOTATION_ACCEPTED",
       "APPROVED_FOR_PAYMENT",
     ],
     MAHAIT_REVIEWER: [
+      "SUBMITTED_TO_APPROVING_AUTH",
       "DEPT_APPROVED",
-      "FINANCE_SANCTIONED",
       "DELIVERY_CONFIRMED",
     ],
     MAHAIT_FINANCE: ["DEPT_PAID_TO_MAHAIT"],
     MAHAIT_ADMIN: [
-      "DRAFT",
-      "MAHAIT_SCRUTINY",
+      "SUBMITTED_TO_APPROVING_AUTH",
       "DEPT_APPROVED",
-      "FINANCE_SANCTIONED",
+      "RECOMMENDED_TO_CSP",
+      "QUOTATION_SUBMITTED",
+      "QUOTATION_ACCEPTED",
     ],
     AUDITOR: ["DISPUTED", "APPROVED_FOR_PAYMENT", "DEPT_PAID_TO_MAHAIT"],
-    CSP_PROVIDER: ["DISPUTED"],
+    CSP_PROVIDER: ["RECOMMENDED_TO_CSP", "DISPUTED"],
   }[user.role];
 
   const pendingActionTotal = queue.reduce((acc, status) => {
@@ -269,63 +275,24 @@ export default function DashboardOverviewPage() {
         </div>
       </header>
 
-      {/* Aligned KPI Cards — 2×2 grid on mobile/tablet, 4-column ledger on xl */}
-      <section aria-label="Key metrics">
+      {/* Aligned KPI Cards — shared ledger component across the portal */}
+      <div>
         {overview.isError && <Retry retry={overview.refetch} />}
-        <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5 xl:grid-cols-4 xl:gap-0 xl:border-b xl:border-slate-200/80">
-          {kpiItems.map((card, idx) => {
-            const Icon = card.icon;
-            return (
-              <Link
-                key={card.label}
-                href={card.href}
-                prefetch={true}
-                className={`group flex min-w-0 flex-col justify-between gap-2.5 rounded-xl border border-slate-200/80 bg-white p-3 sm:p-4 hover:bg-[#faf9f7] hover:border-slate-300 transition-colors xl:gap-3 xl:rounded-none xl:border-y-0 xl:border-r-0 xl:bg-transparent xl:hover:border-slate-200/80 xl:py-5 ${
-                  idx === 0
-                    ? "xl:border-l-0 xl:pr-6 xl:pl-1"
-                    : idx === 3
-                      ? "xl:border-l xl:border-slate-200/80 xl:pl-6 xl:pr-1"
-                      : "xl:border-l xl:border-slate-200/80 xl:px-6"
-                }`}
-              >
-                <div className="flex items-start justify-between gap-1.5 min-w-0">
-                  <span className="inline-flex items-start gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-medium text-slate-500 group-hover:text-[#190e09] transition-colors leading-snug min-w-0">
-                    <span
-                      className={`mt-[5px] w-1.5 h-1.5 rounded-full shrink-0 ${card.dot}`}
-                      aria-hidden="true"
-                    />
-                    <span className="break-words min-w-0">{card.label}</span>
-                  </span>
-                  <ArrowUpRight
-                    className="w-3.5 h-3.5 mt-0.5 text-slate-300 group-hover:text-[#b94700] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all shrink-0"
-                    aria-hidden="true"
-                  />
-                </div>
-
-                <div className="text-[clamp(0.95rem,4.4vw,1.5rem)] sm:text-2xl xl:text-[30px] font-semibold tracking-tight text-[#190e09] tabular-nums leading-tight xl:leading-none">
-                  {overview.data ? (
-                    card.value
-                  ) : loading ? (
-                    <span className="block w-3/5 h-6 sm:h-8 rounded bg-slate-100 motion-safe:animate-pulse" />
-                  ) : (
-                    "—"
-                  )}
-                </div>
-
-                <div className="flex items-center gap-1.5 text-[11px] sm:text-xs text-slate-500 min-w-0 pt-0.5">
-                  <Icon
-                    className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-slate-400 shrink-0"
-                    aria-hidden="true"
-                  />
-                  <span className="truncate tabular-nums">
-                    {overview.data ? card.sub : "\u00a0"}
-                  </span>
-                </div>
-              </Link>
-            );
-          })}
-        </div>
-      </section>
+        <KpiGrid columns={4} label="Key metrics">
+          {kpiItems.map((card) => (
+            <KpiCard
+              key={card.label}
+              href={card.href}
+              label={card.label}
+              value={overview.data ? card.value : loading ? "" : "—"}
+              sub={overview.data ? card.sub : undefined}
+              dot={card.dot}
+              icon={card.icon}
+              loading={!overview.data && loading}
+            />
+          ))}
+        </KpiGrid>
+      </div>
 
       {/* Action Queue Strip — clean tonal emphasis */}
       <section className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 py-3 px-4 rounded-xl bg-[#faf9f7] border border-slate-200/70">
