@@ -311,8 +311,13 @@ export default function ProjectsOnboardingPage() {
                 >
                   <option value="">Select Department</option>
                   {departments.map((d) => (
-                    <option key={d.id} value={d.id}>
+                    <option
+                      key={d.id}
+                      value={d.id}
+                      disabled={d.status !== "APPROVED"}
+                    >
                       {d.name} ({d.code})
+                      {d.status !== "APPROVED" ? ` — ${d.status}` : ""}
                     </option>
                   ))}
                 </select>
@@ -339,7 +344,7 @@ export default function ProjectsOnboardingPage() {
                   <input
                     required
                     type="number"
-                    min="0"
+                    min="0.01"
                     step="0.01"
                     value={form.sanctionedBudget}
                     onChange={(e) =>
@@ -365,9 +370,10 @@ export default function ProjectsOnboardingPage() {
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Budget Head (optional)
+                    Budget Head *
                   </label>
                   <input
+                    required
                     value={form.budgetHead}
                     onChange={(e) =>
                       setForm({ ...form, budgetHead: e.target.value })
@@ -378,9 +384,10 @@ export default function ProjectsOnboardingPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    DDO Code (optional)
+                    DDO Code *
                   </label>
                   <input
+                    required
                     value={form.ddoCode}
                     onChange={(e) =>
                       setForm({ ...form, ddoCode: e.target.value })
@@ -392,10 +399,12 @@ export default function ProjectsOnboardingPage() {
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Valid Until (optional)
+                  Valid Until *
                 </label>
                 <input
+                  required
                   type="date"
+                  min={new Date(Date.now() + 86400000).toISOString().slice(0, 10)}
                   value={form.validUntil}
                   onChange={(e) =>
                     setForm({ ...form, validUntil: e.target.value })

@@ -21,6 +21,8 @@ export default function VerificationQueuePage() {
   const { user } = useDashboardUser();
   const isAdmin =
     user.role === "MAHAIT_ADMIN" || user.role === "MAHAIT_REVIEWER";
+  const isDeptApprover = user.role === "DEPT_APPROVING_AUTH";
+  const canVerifyAny = isAdmin || isDeptApprover;
 
   const [departments, setDepartments] = useState<DepartmentRecord[]>([]);
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
@@ -36,9 +38,13 @@ export default function VerificationQueuePage() {
     setLoading(true);
     try {
       const [dRes, pRes, cRes] = await Promise.all([
-        apiJson<{ departments: DepartmentRecord[] }>("/api/departments"),
+        isAdmin
+          ? apiJson<{ departments: DepartmentRecord[] }>("/api/departments")
+          : Promise.resolve({ departments: [] as DepartmentRecord[] }),
         apiJson<{ projects: ProjectRecord[] }>("/api/projects"),
-        apiJson<{ providers: CloudProviderRecord[] }>("/api/providers"),
+        isAdmin
+          ? apiJson<{ providers: CloudProviderRecord[] }>("/api/providers")
+          : Promise.resolve({ providers: [] as CloudProviderRecord[] }),
       ]);
       setDepartments(
         (dRes.departments ?? []).filter(
@@ -63,24 +69,32 @@ export default function VerificationQueuePage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isAdmin]);
 
   useEffect(() => {
-    if (isAdmin) loadAll();
-  }, [isAdmin, loadAll]);
+    if (canVerifyAny) loadAll();
+  }, [canVerifyAny, loadAll]);
 
   const act = async (
     kind: EntityKind,
     id: string,
     status: "APPROVED" | "REJECTED",
     name: string,
+    reviewedAt?: string,
   ) => {
+    if (!reviewedAt) {
+      setFeedback({
+        type: "error",
+        text: `Missing timestamp for ${name}. Refresh the page and try again.`,
+      });
+      return;
+    }
     setBusyKey(`${kind}:${id}`);
     setFeedback(null);
     try {
       await apiJson(`/api/${kind}/${id}/verify`, {
         method: "PATCH",
-        body: JSON.stringify({ status }),
+        body: JSON.stringify({ status, reviewedAt }),
       });
       setFeedback({
         type: "success",
@@ -97,12 +111,12 @@ export default function VerificationQueuePage() {
     }
   };
 
-  if (!isAdmin) {
+  if (!canVerifyAny) {
     return (
       <div className="space-y-6">
         <OnboardingHeader
           title="Approvals Queue"
-          subtitle="Restricted to MahaIT Administrators and Technical Reviewers."
+          subtitle="Restricted to MahaIT Administrators, Technical Reviewers, and Department Approving Authorities."
         />
         <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600">
           You do not have permission to verify onboarding submissions.
@@ -121,7 +135,13 @@ export default function VerificationQueuePage() {
   }: {
     title: string;
     kind: EntityKind;
-    rows: Array<{ id: string; name: string; code: string; status: OnboardingStatus }>;
+    rows: Array<{
+      id: string;
+      name: string;
+      code: string;
+      status: OnboardingStatus;
+      updatedAt?: string;
+    }>;
   }) => (
     <div className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-sm">
       <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
@@ -156,7 +176,9 @@ export default function VerificationQueuePage() {
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => act(kind, r.id, "APPROVED", r.name)}
+                    onClick={() =>
+                      act(kind, r.id, "APPROVED", r.name, r.updatedAt)
+                    }
                     className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" />
@@ -165,7 +187,9 @@ export default function VerificationQueuePage() {
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => act(kind, r.id, "REJECTED", r.name)}
+                    onClick={() =>
+                      act(kind, r.id, "REJECTED", r.name, r.updatedAt)
+                    }
                     className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50 cursor-pointer"
                   >
                     <XCircle className="w-3.5 h-3.5" />
@@ -184,7 +208,11 @@ export default function VerificationQueuePage() {
     <div className="space-y-6">
       <OnboardingHeader
         title="Approvals Queue"
-        subtitle="Review and approve or reject newly submitted departments, projects, and CSPs."
+        subtitle={
+          isAdmin
+            ? "Review and approve or reject newly submitted departments, projects, and CSPs."
+            : "Review and approve or reject pending projects for your department."
+        }
       />
 
       {feedback && (
@@ -211,17 +239,21 @@ export default function VerificationQueuePage() {
         </div>
       ) : (
         <div className="space-y-4">
-          <Section
-            title="Pending Departments"
-            kind="departments"
-            rows={departments}
-          />
+          {isAdmin && (
+            <Section
+              title="Pending Departments"
+              kind="departments"
+              rows={departments}
+            />
+          )}
           <Section title="Pending Projects" kind="projects" rows={projects} />
-          <Section
-            title="Pending Cloud Providers (CSPs)"
-            kind="providers"
-            rows={providers}
-          />
+          {isAdmin && (
+            <Section
+              title="Pending Cloud Providers (CSPs)"
+              kind="providers"
+              rows={providers}
+            />
+          )}
         </div>
       )}
     </div>

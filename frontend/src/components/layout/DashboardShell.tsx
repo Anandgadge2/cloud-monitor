@@ -1,6 +1,5 @@
 "use client";
 
-import { currentDemo, demoAccounts } from "@/lib/demo";
 import React, { createContext, useContext, useEffect, useState } from "react";
 import Link from "next/link";
 import {
@@ -33,7 +32,6 @@ import {
   X,
 } from "lucide-react";
 import { LanguageSwitcher } from "@/components/ui/LanguageSwitcher";
-import { RoleBadge } from "@/components/ui/StatusBadge";
 
 import { cn } from "@/lib/utils";
 import { apiFetch, takeLogin } from "@/lib/api";
@@ -199,7 +197,10 @@ const ONBOARDING_SUB_ITEMS: SubNavItem[] = [
     href: "/dashboard/onboarding/verification",
     label: "Approvals",
     icon: ShieldCheck,
-    visible: (r) => r === "MAHAIT_ADMIN" || r === "MAHAIT_REVIEWER",
+    visible: (r) =>
+      r === "MAHAIT_ADMIN" ||
+      r === "MAHAIT_REVIEWER" ||
+      r === "DEPT_APPROVING_AUTH",
   },
 ];
 
@@ -343,8 +344,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       paths={visibleNav.map((n) => n.href)}
     >
       <DashboardUserContext.Provider value={{ user, refreshUser: fetchUser }}>
-        <div className="workspace h-dvh overflow-hidden flex flex-col bg-[#f3f3f3] text-[#190e09]">
-          <header className="shrink-0 z-30 min-h-16 bg-white border-b border-slate-200 text-[#190e09] px-3 sm:px-4 lg:px-6 py-2 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-3 shadow-xs">
+        <div className="workspace h-dvh overflow-hidden flex flex-col bg-white text-[#190e09]">
+          <header className="shrink-0 z-30 min-h-15 bg-white border-b border-slate-200/80 text-[#190e09] px-3 sm:px-5 lg:px-8 py-2 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-3">
             <div className="flex items-center gap-2 sm:gap-3 shrink-0">
               <button
                 type="button"
@@ -380,19 +381,17 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
             <div className="flex items-center justify-end gap-2 sm:gap-3 min-w-0 flex-1">
               <LanguageSwitcher variant="light" className="shrink-0" />
-              <RoleBadge
-                role={user.role}
-                light
-                className="hidden xl:inline-flex whitespace-normal text-center leading-tight"
-              />
+              <span className="hidden xl:inline-flex items-center text-xs font-medium text-slate-500 pl-3 border-l border-slate-200 whitespace-nowrap">
+                {t(`roles.${user.role}`)}
+              </span>
               <Link
                 href="/dashboard/profile"
                 onClick={() => setMobileOpen(false)}
-                className="group flex items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 hover:bg-orange-50/70 hover:border-[#b94700]/30 px-2.5 py-1.5 min-w-0 max-w-[180px] sm:max-w-[240px] md:max-w-[280px] transition-colors cursor-pointer"
+                className="group flex items-center gap-2 rounded-lg hover:bg-slate-100/80 px-2 py-1.5 min-w-0 max-w-[180px] sm:max-w-[240px] md:max-w-[280px] transition-colors cursor-pointer"
                 title={t("nav.profile")}
                 aria-label={`${user.name} — ${t("nav.profile")}`}
               >
-                <UserCircle className="w-5 h-5 shrink-0 text-[#b94700] group-hover:scale-105 transition-transform" />
+                <UserCircle className="w-5 h-5 shrink-0 text-[#b94700]" />
                 <span className="flex flex-col items-start min-w-0 text-left">
                   <span className="text-xs font-semibold text-[#190e09] group-hover:text-[#b94700] leading-snug whitespace-normal break-words transition-colors">
                     {user.name}
@@ -408,33 +407,6 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             <p role="alert" className="p-3 text-center bg-red-50 text-red-900">
               Sign-out failed. Please retry. / साइन आउट अयशस्वी. पुन्हा प्रयत्न करा.
             </p>
-          )}
-
-          {user.id.startsWith("demo-") && (
-            <div className="bg-orange-100 text-orange-950 py-1 px-4 text-center text-sm">
-              <select
-                aria-label="Demo role"
-                className="max-w-full p-1 font-semibold"
-                value={user.role}
-                onChange={(e) => {
-                  const next = currentDemo()?.switchRole(
-                    e.target.value as Role,
-                  );
-                  if (next) {
-                    setMobileOpen(false);
-                    setUser(next);
-                    router.replace("/dashboard");
-                  }
-                }}
-              >
-                {Object.keys(demoAccounts).map((role) => (
-                  <option key={role} value={role}>
-                    {t("roles." + role)}
-                  </option>
-                ))}
-              </select>{" "}
-              {t("dashboard.demoNotice")}
-            </div>
           )}
           {/* Body: Fixed Liquid Glass Sidebar + Independent Scrollable Main */}
           <div className="flex-1 min-h-0 flex relative overflow-hidden">
@@ -458,7 +430,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
               onMouseEnter={() => setHovered(true)}
               onMouseLeave={() => setHovered(false)}
-              className="hidden lg:flex flex-col justify-between shrink-0 h-full bg-white/75 backdrop-blur-2xl border-r border-white/60 shadow-[4px_0_24px_rgba(4,57,89,0.06)] py-4 px-3 overflow-y-auto select-none z-20"
+              className="hidden lg:flex flex-col justify-between shrink-0 h-full bg-[#faf9f7] border-r border-slate-200/80 py-4 px-3 overflow-y-auto select-none z-20"
             >
               <div className="space-y-4">
                 {/* Pin Toggle Row */}
@@ -817,9 +789,9 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             <main
               key={pathname}
               inert={mobileOpen}
-              className="flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 lg:p-8"
+              className="flex-1 min-w-0 overflow-y-auto px-4 sm:px-5 lg:px-6 py-4 sm:py-5"
             >
-              <div className="max-w-7xl mx-auto w-full">
+              <div className="w-full">
                 <div key={pathname}>
                   {allowed ? (
                     children
