@@ -279,22 +279,15 @@ export default function OfficeManagementPage() {
         </div>
       </div>
 
-      {/* KPI Strip */}
+      {/* KPI Strip — 4 cards (2x2 on mobile) */}
       {summary && (
-        <KpiGrid columns={5} label={mr ? "कार्यालय निर्देशांक" : "Office metrics"}>
+        <KpiGrid label={mr ? "कार्यालय निर्देशांक" : "Office metrics"}>
           <KpiCard
             label={mr ? "एकूण अधिकारी" : "Officers"}
             value={summary.totalOfficers}
-            sub={`${summary.activeOfficers} ${mr ? "सक्रिय" : "active"}`}
+            sub={`${summary.activeOfficers} ${mr ? "सक्रिय" : "active"} · ${summary.totalDepartments} ${mr ? "विभाग" : "depts"}`}
             dot="bg-[#190e09]"
             icon={Users}
-          />
-          <KpiCard
-            label={mr ? "विभाग" : "Departments"}
-            value={summary.totalDepartments}
-            sub={mr ? "नोंदणीकृत" : "Registered units"}
-            dot="bg-blue-600"
-            icon={Building2}
           />
           <KpiCard
             label={mr ? "सक्रिय प्रकल्प" : "Active Projects"}

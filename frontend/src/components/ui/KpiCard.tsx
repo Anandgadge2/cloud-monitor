@@ -158,29 +158,20 @@ export function KpiCard({
 
 export function KpiGrid({
   children,
-  columns = 4,
   label = "Key metrics",
   className,
 }: {
   children: React.ReactNode;
-  columns?: 3 | 4 | 5;
   label?: string;
   className?: string;
 }) {
   const items = React.Children.toArray(children).filter(Boolean);
-  const colCls =
-    columns === 3
-      ? "grid-cols-1 sm:grid-cols-3 xl:grid-cols-3"
-      : columns === 5
-        ? "grid-cols-2 lg:grid-cols-3 xl:grid-cols-5"
-        : "grid-cols-2 xl:grid-cols-4";
 
   return (
     <section
       aria-label={label}
       className={cn(
-        "grid gap-2.5 sm:gap-3.5 xl:gap-0 xl:border-b xl:border-slate-200/80",
-        colCls,
+        "grid grid-cols-2 gap-2.5 sm:gap-3.5 xl:grid-cols-4 xl:gap-0 xl:border-b xl:border-slate-200/80",
         className,
       )}
     >

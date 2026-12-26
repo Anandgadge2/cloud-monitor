@@ -277,8 +277,8 @@ export default function DepartmentsOnboardingPage() {
         </div>
       )}
 
-      {/* KPI Strip */}
-      <KpiGrid columns={3} label="Department metrics">
+      {/* KPI Strip — 4 cards (2x2 on mobile) */}
+      <KpiGrid label="Department metrics">
         <KpiCard
           label="Total Departments"
           value={departments.length}
@@ -312,6 +312,19 @@ export default function DepartmentsOnboardingPage() {
             setStatusFilter(statusFilter === "PENDING" ? "ALL" : "PENDING")
           }
           active={statusFilter === "PENDING"}
+        />
+        <KpiCard
+          label="Allocated Budget"
+          value={formatINR(
+            departments.reduce(
+              (sum, d) => sum + Number(d.allocatedBudget || 0),
+              0,
+            ),
+          )}
+          sub="Combined dept. budget"
+          dot="bg-[#b94700]"
+          icon={Building2}
+          loading={loading}
         />
       </KpiGrid>
 

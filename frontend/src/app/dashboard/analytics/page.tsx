@@ -419,7 +419,7 @@ export default function Analytics() {
       ) : (
         <>
           {/* KPI Summary Strip */}
-          <KpiGrid columns={4} label={mr ? "मुख्य निर्देशांक" : "Analytics metrics"}>
+          <KpiGrid label={mr ? "मुख्य निर्देशांक" : "Analytics metrics"}>
             <KpiCard
               label={mr ? "करार मूल्य (GST सह)" : "Committed incl. GST"}
               value={formatCompactINR(totals.committed)}

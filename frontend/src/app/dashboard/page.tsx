@@ -278,7 +278,7 @@ export default function DashboardOverviewPage() {
       {/* Aligned KPI Cards — shared ledger component across the portal */}
       <div>
         {overview.isError && <Retry retry={overview.refetch} />}
-        <KpiGrid columns={4} label="Key metrics">
+        <KpiGrid label="Key metrics">
           {kpiItems.map((card) => (
             <KpiCard
               key={card.label}

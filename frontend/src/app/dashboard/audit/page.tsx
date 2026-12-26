@@ -413,7 +413,7 @@ export default function AuditPage() {
         {activeTab === "aging" && (
           <div className="space-y-6">
             {/* Clickable SLA Aging Buckets */}
-            <KpiGrid columns={4} label="Aging buckets">
+            <KpiGrid label="Aging buckets">
               {BUCKET_META.map((b) => {
                 const count = report.data?.[b.key];
                 const share =
