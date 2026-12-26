@@ -10,23 +10,37 @@ import Decimal from "decimal.js";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertTriangle,
+  Building2,
+  Calendar,
+  Check,
   CheckCircle2,
+  ChevronDown,
+  Cloud,
   Download,
+  Eye,
   FileCheck2,
   FilePlus2,
   FileSpreadsheet,
+  FolderKanban,
+  IndianRupee,
   Loader2,
+  Minus,
   Plus,
   Search,
   Trash2,
+  UploadCloud,
+  X,
 } from "lucide-react";
 import { useDashboardUser } from "@/components/layout/DashboardShell";
 import {
+  pageSize,
   RowsPlaceholder,
   Retry,
   useResource,
   useOptions,
 } from "@/components/dashboard/queries";
+import { Modal } from "@/components/ui/Modal";
+import { PageHelpBanner } from "@/components/ui/PageHelpBanner";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { SmoothTabs, SmoothTabPanel } from "@/components/ui/SmoothTabs";
 import { RequisitionStepper } from "@/components/ui/WorkflowStepper";
@@ -83,42 +97,51 @@ function History({ id }: { id: string }) {
   return (
     <details
       onToggle={(e) => setOpen(e.currentTarget.open)}
-      className="text-sm"
+      className="group rounded-lg border border-slate-200/80 bg-[#faf9f7]/60 text-xs"
     >
-      <summary className="cursor-pointer font-semibold">
-        {mr ? "मागणीचा इतिहास" : "Request history"}
+      <summary className="list-none [&::-webkit-details-marker]:hidden cursor-pointer flex items-center justify-between gap-2 px-3 py-2 font-semibold text-slate-700 hover:text-[#190e09] transition-colors">
+        <span>{mr ? "मागणीचा इतिहास" : "Request history"}</span>
+        <ChevronDown
+          className="w-3.5 h-3.5 text-slate-400 transition-transform duration-200 group-open:rotate-180 shrink-0"
+          aria-hidden="true"
+        />
       </summary>
-      {open &&
-        (query.isError ? (
-          <Retry retry={query.refetch} />
-        ) : query.isPending ? (
-          <RowsPlaceholder />
-        ) : (
-          <ol className="ml-2 mt-3 border-l border-orange-300 pl-4 space-y-3">
-            {query.data?.auditLogs.map((row) => (
-              <li key={row.id} className="break-words">
-                <strong className="capitalize">
-                  {row.action
-                    .replace(/^REQUISITION_/, "")
-                    .replaceAll("_", " ")
-                    .toLowerCase()}
-                </strong>
-                <p className="text-xs text-slate-600">
-                  {row.actorRole && t("roles." + row.actorRole)} ·{" "}
-                  {new Date(row.createdAt).toLocaleString(
-                    mr ? "mr-IN" : "en-IN",
-                    { timeZone: "Asia/Kolkata" },
-                  )}{" "}
-                  IST
-                </p>
-              </li>
-            ))}
-            {!query.data?.auditLogs.length && <li>{t("common.noRecords")}</li>}
-            {query.data?.auditLogs.length === 100 && (
-              <li>{mr ? "नवीनतम १०० नोंदी" : "Latest 100 events"}</li>
-            )}
-          </ol>
-        ))}
+      {open && (
+        <div className="px-3 pb-3 pt-1 border-t border-slate-200/60">
+          {query.isError ? (
+            <Retry retry={query.refetch} />
+          ) : query.isPending ? (
+            <RowsPlaceholder />
+          ) : (
+            <ol className="ml-2 mt-2 border-l border-orange-300 pl-4 space-y-2.5">
+              {query.data?.auditLogs.map((row) => (
+                <li key={row.id} className="break-words">
+                  <strong className="capitalize text-[#190e09]">
+                    {row.action
+                      .replace(/^REQUISITION_/, "")
+                      .replaceAll("_", " ")
+                      .toLowerCase()}
+                  </strong>
+                  <p className="text-xs text-slate-600">
+                    {row.actorRole && t("roles." + row.actorRole)} ·{" "}
+                    {new Date(row.createdAt).toLocaleString(
+                      mr ? "mr-IN" : "en-IN",
+                      { timeZone: "Asia/Kolkata" },
+                    )}{" "}
+                    IST
+                  </p>
+                </li>
+              ))}
+              {!query.data?.auditLogs.length && (
+                <li>{t("common.noRecords")}</li>
+              )}
+              {query.data?.auditLogs.length === 100 && (
+                <li>{mr ? "नवीनतम १०० नोंदी" : "Latest 100 events"}</li>
+              )}
+            </ol>
+          )}
+        </div>
+      )}
     </details>
   );
 }
@@ -162,6 +185,10 @@ function RequisitionsContent() {
   const [statusFilter, setStatusFilter] = useState<"ALL" | RequisitionStatus>(
     initialStatus,
   );
+  const [selectedWorkOrder, setSelectedWorkOrder] =
+    useState<WorkOrderRecord | null>(null);
+  const [boqFileName, setBoqFileName] = useState<string | null>(null);
+  const [isDraggingBoq, setIsDraggingBoq] = useState(false);
 
   const [projectChoice, setProjectId] = useState("");
   const [providerChoice, setCloudProviderId] = useState("");
@@ -242,12 +269,20 @@ function RequisitionsContent() {
     [projects, projectId],
   );
 
+  const existingUtilized = useMemo(() => {
+    if (!selectedProject) return new Decimal(0);
+    return new Decimal(selectedProject.utilizedBudget || 0);
+  }, [selectedProject]);
+
+  const sanctionedBudget = useMemo(() => {
+    if (!selectedProject) return new Decimal(0);
+    return new Decimal(selectedProject.sanctionedBudget || 0);
+  }, [selectedProject]);
+
   const remainingBudget = useMemo(() => {
     if (!selectedProject) return new Decimal(0);
-    return new Decimal(selectedProject.sanctionedBudget || 0).minus(
-      selectedProject.utilizedBudget || 0,
-    );
-  }, [selectedProject]);
+    return Decimal.max(0, sanctionedBudget.minus(existingUtilized));
+  }, [selectedProject, sanctionedBudget, existingUtilized]);
 
   const totals = useMemo(() => {
     let monthly = new Decimal(0);
@@ -274,8 +309,37 @@ function RequisitionsContent() {
     };
   }, [lineItems, durationMonths]);
 
+  const budgetBar = useMemo(() => {
+    if (sanctionedBudget.lte(0)) {
+      return { utilizedPct: 0, proposedPct: 0, projectedAfter: new Decimal(0) };
+    }
+    const utilizedPct = Math.min(
+      100,
+      existingUtilized.div(sanctionedBudget).mul(100).toNumber(),
+    );
+    const rawProposedPct = totals.grandTotal
+      .div(sanctionedBudget)
+      .mul(100)
+      .toNumber();
+    const proposedPct = Math.min(
+      Math.max(0, 100 - utilizedPct),
+      Math.max(0, rawProposedPct),
+    );
+    const projectedAfter = remainingBudget.minus(totals.grandTotal);
+    return { utilizedPct, proposedPct, projectedAfter };
+  }, [sanctionedBudget, existingUtilized, remainingBudget, totals.grandTotal]);
+
   const exceedsBudget =
     selectedProject !== null && totals.grandTotal.gt(remainingBudget);
+  const hasTitle = title.trim().length > 0;
+  const hasLineItems = lineItems.length > 0;
+  const canSubmitBuilder =
+    !submitting &&
+    Boolean(projectId) &&
+    Boolean(cloudProviderId) &&
+    hasTitle &&
+    hasLineItems &&
+    !exceedsBudget;
 
   async function importBoq(file?: File) {
     if (!file) return;
@@ -304,7 +368,14 @@ function RequisitionsContent() {
         };
       });
       setLineItems(lines);
-      setFeedback(null);
+      setBoqFileName(file.name);
+      setFeedback({
+        type: "success",
+        text:
+          locale === "mr"
+            ? `${file.name} मधून ${lines.length} सेवा आयटम आयात केले`
+            : `Imported ${lines.length} line item${lines.length === 1 ? "" : "s"} from ${file.name}`,
+      });
     } catch (e) {
       setFeedback({ type: "error", text: String(e) });
     }
@@ -370,6 +441,7 @@ function RequisitionsContent() {
       setTitle("");
       setJustification("");
       setLineItems([]);
+      setBoqFileName(null);
       setActiveTab("workflow");
     } finally {
       setSubmitting(false);
@@ -578,89 +650,147 @@ function RequisitionsContent() {
   };
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-xl sm:text-2xl font-bold text-slate-900">
-          {t("requisitions.title")}
-        </h1>
-        <p className="text-sm text-slate-500 mt-1">
-          {t("requisitions.subtitle")}
-        </p>
-      </div>
+    <div className="w-full space-y-6">
+      {/* Executive Page Header */}
+      <header className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 pb-5 border-b border-slate-200/80">
+        <div className="space-y-1">
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#b94700]">
+            <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>
+              {locale === "mr" ? "खरेदी व कार्यादेश" : "Procurement & Work Orders"}
+            </span>
+          </div>
+          <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#190e09] leading-tight">
+            {t("requisitions.title")}
+          </h1>
+          <p className="text-sm text-slate-600 max-w-3xl">
+            {t("requisitions.subtitle")}
+          </p>
+        </div>
+
+        <SmoothTabs
+          layoutId="requisitionsActiveTab"
+          variant="tray"
+          activeKey={activeTab}
+          onChange={setActiveTab}
+          className="shrink-0 self-start sm:self-end"
+          tabs={[
+            ...(canBuild
+              ? [
+                  {
+                    key: "builder" as ReqTab,
+                    label: t("requisitions.tabBuilder"),
+                    icon: FilePlus2,
+                  },
+                ]
+              : []),
+            {
+              key: "workflow" as ReqTab,
+              label: t("requisitions.tabWorkflow"),
+              icon: FileSpreadsheet,
+            },
+            {
+              key: "workorders" as ReqTab,
+              label: t("requisitions.tabWorkOrders"),
+              icon: FileCheck2,
+            },
+          ]}
+        />
+      </header>
+
+      <PageHelpBanner pageKey="requisitions" />
 
       <AnimatePresence mode="wait">
         {feedback && (
           <motion.div
             key={feedback.text}
+            role={feedback.type === "error" ? "alert" : "status"}
             initial={{ opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
-            className={`rounded-xl border px-4 py-3 text-sm font-medium ${
+            className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm font-medium ${
               feedback.type === "success"
-                ? "bg-emerald-50 border-emerald-200 text-emerald-800"
-                : "bg-rose-50 border-rose-200 text-rose-800"
+                ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+                : "bg-rose-50 border-rose-200 text-rose-900"
             }`}
           >
-            {feedback.text}
+            <span className="inline-flex items-center gap-2.5 min-w-0">
+              {feedback.type === "success" ? (
+                <CheckCircle2
+                  className="w-4 h-4 text-emerald-600 shrink-0"
+                  aria-hidden="true"
+                />
+              ) : (
+                <AlertTriangle
+                  className="w-4 h-4 text-rose-600 shrink-0"
+                  aria-hidden="true"
+                />
+              )}
+              <span className="break-words">{feedback.text}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setFeedback(null)}
+              aria-label={locale === "mr" ? "संदेश बंद करा" : "Dismiss message"}
+              className="p-1 rounded-md opacity-70 hover:opacity-100 hover:bg-black/5 transition-colors cursor-pointer shrink-0"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* Tabs */}
-      <SmoothTabs
-        layoutId="requisitionsActiveTab"
-        activeKey={activeTab}
-        onChange={setActiveTab}
-        tabs={[
-          ...(canBuild
-            ? [
-                {
-                  key: "builder" as ReqTab,
-                  label: t("requisitions.tabBuilder"),
-                  icon: FilePlus2,
-                },
-              ]
-            : []),
-          {
-            key: "workflow" as ReqTab,
-            label: t("requisitions.tabWorkflow"),
-            icon: FileSpreadsheet,
-          },
-          {
-            key: "workorders" as ReqTab,
-            label: t("requisitions.tabWorkOrders"),
-            icon: FileCheck2,
-          },
-        ]}
-      />
-
       {/* Filter Bar for Workbench & Work Orders */}
       {activeTab !== "builder" && (
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3 p-3 rounded-xl bg-[#faf9f7] border border-slate-200/80">
           <div className="relative flex-1 min-w-[220px]">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search
+              className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            />
             <input
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t("common.searchPlaceholder")}
-              className="w-full h-10 pl-9 pr-3 rounded-xl border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#b94700]"
+              aria-label={t("common.search")}
+              className="w-full h-10 pl-9 pr-3 rounded-lg border border-slate-200 bg-white text-sm text-[#190e09] placeholder:text-slate-400 hover:border-slate-300 focus:outline-none focus:border-[#b94700] focus:ring-2 focus:ring-[#b94700]/20 transition-colors"
             />
           </div>
           {activeTab === "workflow" && (
-            <select
-              value={statusFilter}
-              onChange={(e) =>
-                setStatusFilter(e.target.value as "ALL" | RequisitionStatus)
-              }
-              className="h-10 px-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-700"
+            <div className="relative">
+              <select
+                value={statusFilter}
+                onChange={(e) =>
+                  setStatusFilter(e.target.value as "ALL" | RequisitionStatus)
+                }
+                aria-label={t("common.status")}
+                className="appearance-none h-10 pl-3.5 pr-9 rounded-lg border border-slate-200 bg-white text-sm font-medium text-[#190e09] hover:border-slate-300 focus:outline-none focus:border-[#b94700] focus:ring-2 focus:ring-[#b94700]/20 transition-colors cursor-pointer"
+              >
+                {REQ_STATUSES.map((st) => (
+                  <option key={st} value={st}>
+                    {st === "ALL" ? t("common.all") : t(`statuses.${st}`)}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
+            </div>
+          )}
+          {(searchQuery || (activeTab === "workflow" && statusFilter !== "ALL")) && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery("");
+                setStatusFilter("ALL");
+              }}
+              className="h-10 px-3 rounded-lg text-xs font-semibold text-slate-600 hover:text-[#b94700] hover:bg-orange-50/70 transition-colors cursor-pointer inline-flex items-center gap-1"
             >
-              {REQ_STATUSES.map((st) => (
-                <option key={st} value={st}>
-                  {st === "ALL" ? t("common.all") : t(`statuses.${st}`)}
-                </option>
-              ))}
-            </select>
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
+              {locale === "mr" ? "फिल्टर साफ करा" : "Clear"}
+            </button>
           )}
         </div>
       )}
@@ -675,332 +805,750 @@ function RequisitionsContent() {
         <SmoothTabPanel panelKey={activeTab}>
           {/* Tab 1: Requisition Builder */}
           {activeTab === "builder" && canBuild && (
-            <div className="grid lg:grid-cols-12 gap-6">
-              <div className="lg:col-span-8 rounded-2xl bg-white border border-slate-200 p-6 shadow-xs space-y-5">
-                <div className="grid sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">
-                      {t("requisitions.selectProject")}
-                    </label>
-                    <select
-                      value={projectId}
-                      onChange={(e) => setProjectId(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
-                    >
-                      <option value="">
+            <div className="grid lg:grid-cols-12 gap-6 items-start">
+              <div className="lg:col-span-8 rounded-2xl bg-white border border-slate-200/90 shadow-2xs overflow-hidden divide-y divide-slate-100">
+                {/* Section 1: Project & Empaneled CSP */}
+                <section className="p-5 sm:p-6 space-y-4">
+                  <div className="flex items-center gap-2.5">
+                    <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#190e09] text-white text-[11px] font-bold shrink-0">
+                      1
+                    </span>
+                    <div>
+                      <h2 className="text-sm font-semibold text-[#190e09] leading-tight">
+                        {locale === "mr"
+                          ? "प्रकल्प व मंजूर क्लाउड सेवा प्रदाता"
+                          : "Project & Cloud Service Provider"}
+                      </h2>
+                      <p className="text-xs text-slate-500">
+                        {locale === "mr"
+                          ? "बजेट आणि दरपत्रकाची पडताळणी या निवडीवर आधारित असेल"
+                          : "Budget caps and approved SKU rate cards load automatically"}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="req-project-select"
+                        className="block text-xs font-semibold text-slate-700"
+                      >
                         {t("requisitions.selectProject")}
-                      </option>
-                      {projects.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.code} — {p.name}
-                        </option>
-                      ))}
-                    </select>
+                        <span className="text-[#b94700] ml-0.5">*</span>
+                      </label>
+                      <div className="relative">
+                        <FolderKanban
+                          className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                          aria-hidden="true"
+                        />
+                        <select
+                          id="req-project-select"
+                          value={projectId}
+                          onChange={(e) => setProjectId(e.target.value)}
+                          className="appearance-none w-full h-10 pl-9 pr-9 rounded-lg border border-slate-200 bg-white text-sm text-[#190e09] hover:border-slate-300 focus:outline-none focus:border-[#b94700] focus:ring-2 focus:ring-[#b94700]/20 transition-colors cursor-pointer"
+                        >
+                          <option value="">
+                            {t("requisitions.selectProject")}
+                          </option>
+                          {projects.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.code} — {p.name}
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDown
+                          className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                          aria-hidden="true"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="req-csp-select"
+                        className="block text-xs font-semibold text-slate-700"
+                      >
+                        {t("requisitions.selectCsp")}
+                        <span className="text-[#b94700] ml-0.5">*</span>
+                      </label>
+                      <div className="relative">
+                        <Cloud
+                          className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                          aria-hidden="true"
+                        />
+                        <select
+                          id="req-csp-select"
+                          value={cloudProviderId}
+                          onChange={(e) => {
+                            setCloudProviderId(e.target.value);
+                            setLineItems([]);
+                            setBoqFileName(null);
+                          }}
+                          className="appearance-none w-full h-10 pl-9 pr-9 rounded-lg border border-slate-200 bg-white text-sm text-[#190e09] hover:border-slate-300 focus:outline-none focus:border-[#b94700] focus:ring-2 focus:ring-[#b94700]/20 transition-colors cursor-pointer"
+                        >
+                          <option value="">{t("requisitions.selectCsp")}</option>
+                          {providers.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.code} — {c.name}
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDown
+                          className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                          aria-hidden="true"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </section>
+
+                {/* Section 2: Requisition Details */}
+                <section className="p-5 sm:p-6 space-y-4">
+                  <div className="flex items-center gap-2.5">
+                    <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#190e09] text-white text-[11px] font-bold shrink-0">
+                      2
+                    </span>
+                    <div>
+                      <h2 className="text-sm font-semibold text-[#190e09] leading-tight">
+                        {locale === "mr"
+                          ? "मागणीचे तपशील"
+                          : "Requisition Details"}
+                      </h2>
+                      <p className="text-xs text-slate-500">
+                        {locale === "mr"
+                          ? "कार्यकाळ व तांत्रिक गरजेचे स्पष्ट वर्णन नोंदवा"
+                          : "Describe the workload scope, contract term, and business need"}
+                      </p>
+                    </div>
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">
-                      {t("requisitions.selectCsp")}
-                    </label>
-                    <select
-                      value={cloudProviderId}
-                      onChange={(e) => {
-                        setCloudProviderId(e.target.value);
-                        setLineItems([]);
-                      }}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
-                    >
-                      <option value="">{t("requisitions.selectCsp")}</option>
-                      {providers.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.code} — {c.name}
-                        </option>
-                      ))}
-                    </select>
+                  <div className="grid sm:grid-cols-12 gap-4">
+                    <div className="sm:col-span-12 space-y-1.5">
+                      <label
+                        htmlFor="req-title-input"
+                        className="block text-xs font-semibold text-slate-700"
+                      >
+                        {t("requisitions.reqTitle")}
+                        <span className="text-[#b94700] ml-0.5">*</span>
+                      </label>
+                      <input
+                        id="req-title-input"
+                        required
+                        value={title}
+                        onChange={(e) => setTitle(e.target.value)}
+                        placeholder={
+                          locale === "mr"
+                            ? "उदा., प्रोडक्शन कुबर्नेट्स आणि मॅनेज्ड पोस्टग्रेस क्लस्टर"
+                            : "e.g., Production Kubernetes & Managed Postgres Cluster"
+                        }
+                        className="w-full h-10 px-3.5 rounded-lg border border-slate-200 bg-white text-sm text-[#190e09] placeholder:text-slate-400 hover:border-slate-300 focus:outline-none focus:border-[#b94700] focus:ring-2 focus:ring-[#b94700]/20 transition-colors"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-4 space-y-1.5">
+                      <label
+                        htmlFor="req-duration-input"
+                        className="block text-xs font-semibold text-slate-700"
+                      >
+                        {t("requisitions.durationMonths")}
+                      </label>
+                      <div className="relative">
+                        <input
+                          id="req-duration-input"
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={3}
+                          value={durationMonths}
+                          onChange={(e) => {
+                            const raw = sanitizeInteger(e.target.value, 3);
+                            const num = raw
+                              ? Math.min(120, Math.max(1, Number(raw)))
+                              : 1;
+                            setDurationMonths(num);
+                          }}
+                          className="w-full h-10 pl-3.5 pr-16 rounded-lg border border-slate-200 bg-white text-sm font-medium text-[#190e09] tabular-nums hover:border-slate-300 focus:outline-none focus:border-[#b94700] focus:ring-2 focus:ring-[#b94700]/20 transition-colors"
+                        />
+                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-medium text-slate-400 pointer-events-none">
+                          {locale === "mr" ? "महिने" : "months"}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="sm:col-span-8 space-y-1.5">
+                      <label
+                        htmlFor="req-justification-input"
+                        className="block text-xs font-semibold text-slate-700"
+                      >
+                        {t("requisitions.justification")}
+                      </label>
+                      <input
+                        id="req-justification-input"
+                        value={justification}
+                        onChange={(e) => setJustification(e.target.value)}
+                        placeholder={
+                          locale === "mr"
+                            ? "उदा., नागरिक सेवेसाठी उच्च उपलब्धता आणि DR आवश्यकता"
+                            : "e.g., High-availability citizen service hosting & DR readiness"
+                        }
+                        className="w-full h-10 px-3.5 rounded-lg border border-slate-200 bg-white text-sm text-[#190e09] placeholder:text-slate-400 hover:border-slate-300 focus:outline-none focus:border-[#b94700] focus:ring-2 focus:ring-[#b94700]/20 transition-colors"
+                      />
+                    </div>
+                  </div>
+                </section>
+
+                {/* Section 3: Bill of Quantities (BoQ) */}
+                <section className="p-5 sm:p-6 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#190e09] text-white text-[11px] font-bold shrink-0">
+                        3
+                      </span>
+                      <div>
+                        <h2 className="text-sm font-semibold text-[#190e09] leading-tight">
+                          {locale === "mr"
+                            ? "सेवा यादी (Bill of Quantities)"
+                            : "Bill of Quantities (BoQ)"}
+                        </h2>
+                        <p className="text-xs text-slate-500">
+                          {locale === "mr"
+                            ? "मंजूर रेट कार्डमधून SKU जोडा किंवा CSV/XLSX आयात करा"
+                            : "Add SKUs from the approved rate card or import a CSV / XLSX sheet"}
+                        </p>
+                      </div>
+                    </div>
+                    {lineItems.length > 0 && (
+                      <span className="inline-flex items-center rounded-full bg-orange-50 border border-orange-200 px-2.5 py-0.5 text-xs font-semibold text-[#963900] tabular-nums">
+                        {lineItems.length}{" "}
+                        {lineItems.length === 1
+                          ? locale === "mr"
+                            ? "सेवा"
+                            : "item"
+                          : locale === "mr"
+                            ? "सेवा"
+                            : "items"}
+                      </span>
+                    )}
                   </div>
 
-                  <label className="sm:col-span-2 text-sm">
-                    {locale === "mr"
-                      ? "मंजूर सेवा यादी आयात करा"
-                      : "Replace items from BoQ"}{" "}
-                    · CSV / XLSX (skuCode,quantity)
-                    <input
-                      type="file"
-                      className="block max-w-full mt-2"
-                      accept=".csv,.xlsx"
-                      onChange={(e) => importBoq(e.target.files?.[0])}
-                    />
-                  </label>
-                  <div className="sm:col-span-2">
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">
-                      {t("requisitions.reqTitle")}
-                    </label>
-                    <input
-                      required
-                      value={title}
-                      onChange={(e) => setTitle(e.target.value)}
-                      placeholder="e.g., Production Kubernetes & Managed Postgres Cluster"
-                      className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">
-                      {t("requisitions.durationMonths")}
-                    </label>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={3}
-                      value={durationMonths}
-                      onChange={(e) => {
-                        const raw = sanitizeInteger(e.target.value, 3);
-                        const num = raw ? Math.min(120, Math.max(1, Number(raw))) : 1;
-                        setDurationMonths(num);
-                      }}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm font-mono"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">
-                      {t("requisitions.justification")}
-                    </label>
-                    <input
-                      value={justification}
-                      onChange={(e) => setJustification(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
-                    />
-                  </div>
-                </div>
-
-                {/* Add Rate Card SKU */}
-                <div className="pt-4 border-t border-slate-100 space-y-3">
-                  <div className="flex flex-wrap gap-2">
-                    <select
-                      value={selectedSku}
-                      onChange={(e) => setSelectedSku(e.target.value)}
-                      className="flex-1 min-w-[220px] px-3 py-2 rounded-lg border border-slate-200 text-xs"
-                    >
-                      {rateCards.map((rc) => (
-                        <option key={rc.id} value={rc.id}>
-                          {rc.skuCode} · {rc.serviceName} (
-                          {formatINR(rc.unitRate)} / {rc.unit})
-                        </option>
-                      ))}
-                    </select>
+                  {/* SKU Picker Toolbar */}
+                  <div className="flex flex-col sm:flex-row gap-2.5">
+                    <div className="relative flex-1 min-w-0">
+                      <label htmlFor="req-sku-select" className="sr-only">
+                        {t("requisitions.addLineItem")}
+                      </label>
+                      <select
+                        id="req-sku-select"
+                        value={selectedSku}
+                        onChange={(e) => setSelectedSku(e.target.value)}
+                        disabled={rateCards.length === 0}
+                        className="appearance-none w-full h-10 pl-3.5 pr-9 rounded-lg border border-slate-200 bg-white text-sm text-[#190e09] hover:border-slate-300 focus:outline-none focus:border-[#b94700] focus:ring-2 focus:ring-[#b94700]/20 disabled:bg-slate-50 disabled:text-slate-400 transition-colors cursor-pointer"
+                      >
+                        {rateCards.length === 0 ? (
+                          <option value="">
+                            {locale === "mr"
+                              ? "निवडलेल्या CSP साठी कोणतेही मंजूर SKU नाहीत"
+                              : "No approved SKUs for selected CSP"}
+                          </option>
+                        ) : (
+                          rateCards.map((rc) => (
+                            <option key={rc.id} value={rc.id}>
+                              {rc.skuCode} · {rc.serviceName} (
+                              {formatINR(rc.unitRate)} / {rc.unit})
+                            </option>
+                          ))
+                        )}
+                      </select>
+                      <ChevronDown
+                        className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                        aria-hidden="true"
+                      />
+                    </div>
                     <button
                       type="button"
                       onClick={handleAddLineItem}
                       disabled={!selectedSku}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-600 text-white text-xs font-semibold cursor-pointer disabled:opacity-40"
+                      className="h-10 shrink-0 inline-flex items-center justify-center gap-1.5 px-4 rounded-lg bg-[#190e09] hover:bg-[#b94700] text-white text-sm font-semibold transition-colors cursor-pointer disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed whitespace-nowrap"
                     >
-                      <Plus className="w-3.5 h-3.5" />
+                      <Plus className="w-4 h-4" aria-hidden="true" />
                       {t("requisitions.addLineItem")}
                     </button>
                   </div>
 
-                  {lineItems.length > 0 && (
-                    <div className="overflow-x-auto">
-                      <table className="mobile-records w-full text-left text-xs">
-                        <thead className="text-slate-500 border-b border-slate-200 whitespace-nowrap">
-                          <tr>
-                            <th className="py-2 pr-3">
-                              {t("onboarding.skuCode")}
-                            </th>
-                            <th className="py-2 pr-3">
-                              {t("onboarding.serviceName")}
-                            </th>
-                            <th className="py-2 pr-3">
-                              {t("onboarding.unitRate")}
-                            </th>
-                            <th className="py-2 pr-3">
-                              {t("requisitions.quantity")}
-                            </th>
-                            <th className="py-2 pr-3">
-                              {t("requisitions.monthlyCost")}
-                            </th>
-                            <th className="py-2"></th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                          {lineItems.map((item) => {
-                            const rowMonthly = new Decimal(item.unitRate).mul(
-                              item.quantity || 0,
-                            );
-                            return (
-                              <tr key={item.skuCode}>
-                                <td
-                                  data-label={t("onboarding.skuCode")}
-                                  className="py-2 pr-3 font-mono font-semibold"
+                  {/* Styled CSV / XLSX BoQ Upload Dropzone */}
+                  <label
+                    htmlFor="boq-file-upload"
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setIsDraggingBoq(true);
+                    }}
+                    onDragLeave={() => setIsDraggingBoq(false)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setIsDraggingBoq(false);
+                      void importBoq(e.dataTransfer.files?.[0]);
+                    }}
+                    className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-dashed px-4 py-3 transition-colors cursor-pointer ${
+                      isDraggingBoq
+                        ? "border-[#b94700] bg-orange-50/70"
+                        : "border-slate-300 bg-[#faf9f7] hover:border-[#b94700]/70 hover:bg-orange-50/30"
+                    }`}
+                  >
+                    <input
+                      id="boq-file-upload"
+                      type="file"
+                      className="sr-only"
+                      accept=".csv,.xlsx"
+                      onChange={(e) => {
+                        void importBoq(e.target.files?.[0]);
+                        e.target.value = "";
+                      }}
+                    />
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-white border border-slate-200 text-[#b94700] shrink-0">
+                        <UploadCloud className="w-4 h-4" aria-hidden="true" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-[#190e09] truncate">
+                          {boqFileName
+                            ? boqFileName
+                            : locale === "mr"
+                              ? "मंजूर सेवा यादी आयात करा (CSV / XLSX)"
+                              : "Import BoQ spreadsheet (replaces current items)"}
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          {locale === "mr"
+                            ? "कॉलम फॉरमॅट: skuCode, quantity"
+                            : "Drag & drop or click to browse · Columns: skuCode, quantity"}
+                        </div>
+                      </div>
+                    </div>
+                    <span className="inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-[#190e09] shrink-0 whitespace-nowrap">
+                      {locale === "mr" ? "फाइल निवडा" : "Choose File"}
+                    </span>
+                  </label>
+
+                  {/* Line Items Table or Helpful Empty State */}
+                  {lineItems.length === 0 ? (
+                    <div className="rounded-xl border border-slate-200/80 bg-slate-50/50 py-8 px-4 text-center space-y-1.5">
+                      <div className="mx-auto w-9 h-9 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-400">
+                        <FileSpreadsheet className="w-4 h-4" aria-hidden="true" />
+                      </div>
+                      <p className="text-sm font-semibold text-slate-700">
+                        {locale === "mr"
+                          ? "अद्याप कोणतीही सेवा जोडलेली नाही"
+                          : "No BoQ line items added yet"}
+                      </p>
+                      <p className="text-xs text-slate-500 max-w-md mx-auto">
+                        {locale === "mr"
+                          ? "वरील ड्रॉपडाउनमधून रेट कार्ड SKU निवडा आणि 'जोडा' क्लिक करा, किंवा CSV/XLSX फाइल अपलोड करा."
+                          : "Select an approved rate card SKU above and click Add Rate Card SKU, or upload a CSV/XLSX BoQ sheet."}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="rounded-xl border border-slate-200/90 overflow-hidden">
+                      <div className="overflow-x-auto">
+                        <table className="mobile-records w-full text-left text-xs">
+                          <thead className="bg-[#faf9f7] text-slate-600 border-b border-slate-200 whitespace-nowrap">
+                            <tr>
+                              <th className="py-2.5 pl-4 pr-2 w-12 text-center font-semibold">
+                                #
+                              </th>
+                              <th className="py-2.5 px-3 font-semibold">
+                                {t("onboarding.serviceName")}
+                              </th>
+                              <th className="py-2.5 px-3 text-right font-semibold">
+                                {t("onboarding.unitRate")}
+                              </th>
+                              <th className="py-2.5 px-3 text-center font-semibold">
+                                {t("requisitions.quantity")}
+                              </th>
+                              <th className="py-2.5 px-3 text-right font-semibold">
+                                {t("requisitions.monthlyCost")}
+                              </th>
+                              <th className="py-2.5 pl-2 pr-4 w-12">
+                                <span className="sr-only">
+                                  {t("common.actions")}
+                                </span>
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100 bg-white">
+                            {lineItems.map((item, idx) => {
+                              const rowMonthly = new Decimal(item.unitRate).mul(
+                                item.quantity || 0,
+                              );
+                              return (
+                                <tr
+                                  key={item.skuCode}
+                                  className="hover:bg-slate-50/70 transition-colors"
                                 >
-                                  {item.skuCode}
-                                </td>
-                                <td
-                                  data-label={t("onboarding.serviceName")}
-                                  className="py-2 pr-3"
-                                >
-                                  {item.serviceName}
-                                </td>
-                                <td
-                                  data-label={t("onboarding.unitRate")}
-                                  className="py-2 pr-3 font-mono"
-                                >
-                                  {formatINR(item.unitRate)}
-                                </td>
-                                <td
-                                  data-label={t("requisitions.quantity")}
-                                  className="py-2 pr-3"
-                                >
-                                  <input
-                                    type="text"
-                                    inputMode="numeric"
-                                    maxLength={6}
-                                    value={item.quantity}
-                                    onChange={(e) => {
-                                      const raw = sanitizeInteger(e.target.value, 6);
-                                      const qty = Math.max(1, Number(raw) || 1);
-                                      setLineItems((prev) =>
-                                        prev.map((x) =>
-                                          x.skuCode === item.skuCode
-                                            ? { ...x, quantity: qty }
-                                            : x,
-                                        ),
-                                      );
-                                    }}
-                                    className="w-20 px-2 py-1 rounded border border-slate-200 text-xs font-mono"
-                                  />
-                                </td>
-                                <td
-                                  data-label={t("requisitions.monthlyCost")}
-                                  className="py-2 pr-3 font-mono font-semibold"
-                                >
-                                  {formatINR(rowMonthly)}
-                                </td>
-                                <td
-                                  data-label={t("common.actions")}
-                                  className="py-2 text-right"
-                                >
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setLineItems((prev) =>
-                                        prev.filter(
-                                          (x) => x.skuCode !== item.skuCode,
-                                        ),
-                                      )
-                                    }
-                                    className="text-rose-500 hover:text-rose-700 cursor-pointer"
+                                  <td
+                                    data-label="#"
+                                    className="py-3 pl-4 pr-2 text-center text-slate-400 font-medium tabular-nums"
                                   >
-                                    <Trash2 className="w-4 h-4" />
-                                  </button>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
+                                    {idx + 1}
+                                  </td>
+                                  <td
+                                    data-label={t("onboarding.serviceName")}
+                                    className="py-3 px-3 min-w-[200px]"
+                                  >
+                                    <div className="font-semibold text-[#190e09]">
+                                      {item.serviceName}
+                                    </div>
+                                    <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                                      <span className="font-medium text-slate-600">
+                                        {item.skuCode}
+                                      </span>
+                                      <span className="mx-1.5 text-slate-300">
+                                        ·
+                                      </span>
+                                      {item.unit}
+                                    </div>
+                                  </td>
+                                  <td
+                                    data-label={t("onboarding.unitRate")}
+                                    className="py-3 px-3 text-right text-slate-700 tabular-nums whitespace-nowrap"
+                                  >
+                                    {formatINR(item.unitRate)}
+                                  </td>
+                                  <td
+                                    data-label={t("requisitions.quantity")}
+                                    className="py-3 px-3"
+                                  >
+                                    <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white overflow-hidden">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setLineItems((prev) =>
+                                            prev.map((x) =>
+                                              x.skuCode === item.skuCode
+                                                ? {
+                                                    ...x,
+                                                    quantity: Math.max(
+                                                      1,
+                                                      x.quantity - 1,
+                                                    ),
+                                                  }
+                                                : x,
+                                            ),
+                                          )
+                                        }
+                                        disabled={item.quantity <= 1}
+                                        aria-label={`Decrease quantity for ${item.skuCode}`}
+                                        className="w-7 h-8 inline-flex items-center justify-center text-slate-500 hover:bg-slate-100 hover:text-[#190e09] disabled:opacity-40 cursor-pointer transition-colors"
+                                      >
+                                        <Minus className="w-3 h-3" aria-hidden="true" />
+                                      </button>
+                                      <input
+                                        type="text"
+                                        inputMode="numeric"
+                                        maxLength={6}
+                                        aria-label={`Quantity for ${item.skuCode}`}
+                                        value={item.quantity}
+                                        onChange={(e) => {
+                                          const raw = sanitizeInteger(
+                                            e.target.value,
+                                            6,
+                                          );
+                                          const qty = Math.max(
+                                            1,
+                                            Number(raw) || 1,
+                                          );
+                                          setLineItems((prev) =>
+                                            prev.map((x) =>
+                                              x.skuCode === item.skuCode
+                                                ? { ...x, quantity: qty }
+                                                : x,
+                                            ),
+                                          );
+                                        }}
+                                        className="w-12 h-8 text-center border-x border-slate-200 text-xs font-semibold text-[#190e09] tabular-nums focus:outline-none focus:bg-orange-50/40"
+                                      />
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setLineItems((prev) =>
+                                            prev.map((x) =>
+                                              x.skuCode === item.skuCode
+                                                ? {
+                                                    ...x,
+                                                    quantity: Math.min(
+                                                      999999,
+                                                      x.quantity + 1,
+                                                    ),
+                                                  }
+                                                : x,
+                                            ),
+                                          )
+                                        }
+                                        aria-label={`Increase quantity for ${item.skuCode}`}
+                                        className="w-7 h-8 inline-flex items-center justify-center text-slate-500 hover:bg-slate-100 hover:text-[#190e09] cursor-pointer transition-colors"
+                                      >
+                                        <Plus className="w-3 h-3" aria-hidden="true" />
+                                      </button>
+                                    </div>
+                                  </td>
+                                  <td
+                                    data-label={t("requisitions.monthlyCost")}
+                                    className="py-3 px-3 text-right font-semibold text-[#190e09] tabular-nums whitespace-nowrap"
+                                  >
+                                    {formatINR(rowMonthly)}
+                                  </td>
+                                  <td
+                                    data-label={t("common.actions")}
+                                    className="py-3 pl-2 pr-4 text-right"
+                                  >
+                                    <button
+                                      type="button"
+                                      aria-label={`Remove ${item.skuCode}`}
+                                      onClick={() =>
+                                        setLineItems((prev) =>
+                                          prev.filter(
+                                            (x) => x.skuCode !== item.skuCode,
+                                          ),
+                                        )
+                                      }
+                                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer transition-colors"
+                                    >
+                                      <Trash2 className="w-4 h-4" aria-hidden="true" />
+                                    </button>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                          <tfoot className="bg-[#faf9f7] border-t border-slate-200">
+                            <tr>
+                              <td
+                                colSpan={4}
+                                className="py-2.5 px-4 text-right text-xs font-semibold text-slate-600"
+                              >
+                                {t("requisitions.estimatedMonthly")}
+                              </td>
+                              <td className="py-2.5 px-3 text-right text-sm font-bold text-[#190e09] tabular-nums whitespace-nowrap">
+                                {formatINR(totals.monthly)}
+                              </td>
+                              <td />
+                            </tr>
+                          </tfoot>
+                        </table>
+                      </div>
                     </div>
                   )}
-                </div>
+                </section>
               </div>
 
-              {/* Cost & Budget Summary Card */}
-              <div className="lg:col-span-4 rounded-2xl bg-white border border-slate-200 p-6 shadow-xs space-y-4 h-fit">
-                <h2 className="text-sm font-bold text-slate-900">
-                  {t("dashboard.budgetUtilization")}
-                </h2>
+              {/* Sticky Cost & Budget Summary Card */}
+              <aside className="lg:col-span-4 lg:sticky lg:top-4 rounded-2xl bg-white border border-slate-200/90 p-5 sm:p-6 shadow-2xs space-y-5">
+                <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                  <h2 className="text-sm font-semibold text-[#190e09]">
+                    {t("dashboard.budgetUtilization")}
+                  </h2>
+                  {selectedProject && (
+                    <span className="text-[11px] font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md tabular-nums">
+                      {selectedProject.code}
+                    </span>
+                  )}
+                </div>
+
                 {selectedProject && (
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
-                    <div className="text-slate-500">
-                      {t("dashboard.remainingBudget")}
+                  <div className="p-4 rounded-xl bg-[#faf9f7] border border-slate-200/80 space-y-3">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-xs font-medium text-slate-600">
+                        {t("dashboard.remainingBudget")}
+                      </span>
+                      <span className="text-[11px] font-medium text-slate-500 tabular-nums">
+                        / {formatINR(sanctionedBudget)}
+                      </span>
                     </div>
-                    <div className="text-base font-bold text-slate-900 font-mono">
+                    <div className="text-2xl font-bold tracking-tight text-[#190e09] tabular-nums leading-none">
                       {formatINR(remainingBudget)}
+                    </div>
+
+                    {/* Stacked Utilization Preview Bar */}
+                    <div className="space-y-1.5 pt-1">
+                      <div
+                        className="h-2 w-full rounded-full bg-slate-200/80 overflow-hidden flex"
+                        role="img"
+                        aria-label={`Budget utilization ${Math.round(budgetBar.utilizedPct)}% existing, ${Math.round(budgetBar.proposedPct)}% proposed`}
+                      >
+                        {budgetBar.utilizedPct > 0 && (
+                          <div
+                            className="h-full bg-[#190e09] transition-all duration-300"
+                            style={{ width: `${budgetBar.utilizedPct}%` }}
+                          />
+                        )}
+                        {budgetBar.proposedPct > 0 && (
+                          <div
+                            className={`h-full transition-all duration-300 ${
+                              exceedsBudget ? "bg-rose-500" : "bg-[#b94700]"
+                            }`}
+                            style={{ width: `${budgetBar.proposedPct}%` }}
+                          />
+                        )}
+                      </div>
+                      <div className="flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="w-2 h-2 rounded-full bg-[#190e09]" />
+                          {locale === "mr" ? "वापर" : "Used"}{" "}
+                          {Math.round(budgetBar.utilizedPct)}%
+                        </span>
+                        {totals.grandTotal.gt(0) && (
+                          <span
+                            className={`inline-flex items-center gap-1.5 font-semibold ${
+                              exceedsBudget ? "text-rose-700" : "text-[#963900]"
+                            }`}
+                          >
+                            <span
+                              className={`w-2 h-2 rounded-full ${
+                                exceedsBudget ? "bg-rose-500" : "bg-[#b94700]"
+                              }`}
+                            />
+                            {locale === "mr" ? "हा प्रस्ताव" : "This req"}{" "}
+                            {sanctionedBudget.gt(0)
+                              ? `+${Math.round(totals.grandTotal.div(sanctionedBudget).mul(100).toNumber())}%`
+                              : ""}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
                 )}
 
-                <div className="space-y-2 text-xs border-t border-slate-100 pt-3">
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">
+                {/* Cost Breakdown */}
+                <div className="space-y-2.5 text-xs">
+                  <div className="flex justify-between items-baseline">
+                    <span className="text-slate-600">
                       {t("requisitions.estimatedMonthly")}
                     </span>
-                    <span className="font-mono font-semibold">
+                    <span className="font-semibold text-[#190e09] tabular-nums">
                       {formatINR(totals.monthly)}
                     </span>
                   </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">
-                      {t("requisitions.totalEstimated")}
+                  <div className="flex justify-between items-baseline">
+                    <span className="text-slate-600">
+                      {t("requisitions.totalEstimated")} ({durationMonths}{" "}
+                      {locale === "mr" ? "म." : "mo"})
                     </span>
-                    <span className="font-mono font-semibold">
+                    <span className="font-semibold text-[#190e09] tabular-nums">
                       {formatINR(totals.totalEstimated)}
                     </span>
                   </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">
+                  <div className="flex justify-between items-baseline">
+                    <span className="text-slate-600">
                       {t("requisitions.gst18")}
                     </span>
-                    <span className="font-mono font-semibold">
+                    <span className="font-semibold text-[#190e09] tabular-nums">
                       {formatINR(totals.gstAmount)}
                     </span>
                   </div>
-                  <div className="flex justify-between text-sm font-bold text-slate-900 border-t border-slate-200 pt-2">
+                  <div className="flex justify-between items-baseline text-sm font-bold text-[#190e09] border-t border-slate-200 pt-3">
                     <span>{t("requisitions.grandTotal")}</span>
-                    <span className="font-mono">
+                    <span className="text-base tabular-nums text-[#b94700]">
                       {formatINR(totals.grandTotal)}
                     </span>
                   </div>
+                  {selectedProject && totals.grandTotal.gt(0) && !exceedsBudget && (
+                    <div className="flex justify-between items-baseline text-[11px] text-slate-500 pt-0.5">
+                      <span>
+                        {locale === "mr"
+                          ? "मंजुरीनंतर शिल्लक बजेट"
+                          : "Remaining after approval"}
+                      </span>
+                      <span className="font-semibold text-emerald-700 tabular-nums">
+                        {formatINR(budgetBar.projectedAfter)}
+                      </span>
+                    </div>
+                  )}
                 </div>
 
+                {/* Budget Status Banner */}
                 {exceedsBudget ? (
-                  <div className="flex items-center gap-2 text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-3">
-                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <div className="flex items-start gap-2.5 text-xs font-medium text-rose-800 bg-rose-50 border border-rose-200 rounded-xl p-3">
+                    <AlertTriangle
+                      className="w-4 h-4 shrink-0 mt-0.5 text-rose-600"
+                      aria-hidden="true"
+                    />
                     <span>{t("requisitions.budgetWarning")}</span>
                   </div>
                 ) : (
-                  <div className="flex items-center gap-2 text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl p-3">
-                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <div className="flex items-center gap-2.5 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl p-3">
+                    <CheckCircle2
+                      className="w-4 h-4 shrink-0 text-emerald-600"
+                      aria-hidden="true"
+                    />
                     <span>{t("requisitions.budgetOk")}</span>
                   </div>
                 )}
 
-                <div className="flex flex-col gap-2 pt-2">
+                {/* Readiness Checklist (only shown until ready) */}
+                {!canSubmitBuilder && !exceedsBudget && (
+                  <ul className="space-y-2 text-[11px] text-slate-600 pt-1">
+                    <li className="flex items-center gap-2">
+                      <span
+                        className={`w-4 h-4 rounded-full inline-flex items-center justify-center shrink-0 transition-colors ${
+                          hasTitle
+                            ? "bg-emerald-600 text-white"
+                            : "border border-slate-300 bg-white"
+                        }`}
+                      >
+                        {hasTitle && (
+                          <Check className="w-2.5 h-2.5" aria-hidden="true" />
+                        )}
+                      </span>
+                      <span className={hasTitle ? "text-slate-500 line-through decoration-slate-300" : "font-medium text-slate-700"}>
+                        {locale === "mr"
+                          ? "मागणीचे शीर्षक नोंदवा"
+                          : "Enter a requisition title"}
+                      </span>
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <span
+                        className={`w-4 h-4 rounded-full inline-flex items-center justify-center shrink-0 transition-colors ${
+                          hasLineItems
+                            ? "bg-emerald-600 text-white"
+                            : "border border-slate-300 bg-white"
+                        }`}
+                      >
+                        {hasLineItems && (
+                          <Check className="w-2.5 h-2.5" aria-hidden="true" />
+                        )}
+                      </span>
+                      <span className={hasLineItems ? "text-slate-500 line-through decoration-slate-300" : "font-medium text-slate-700"}>
+                        {locale === "mr"
+                          ? "किमान १ रेट कार्ड SKU जोडा"
+                          : "Add at least 1 rate card SKU"}
+                      </span>
+                    </li>
+                  </ul>
+                )}
+
+                {/* Primary & Secondary Actions */}
+                <div className="flex flex-col gap-2.5 pt-1">
                   <button
                     type="button"
-                    disabled={
-                      submitting ||
-                      !title.trim() ||
-                      lineItems.length === 0 ||
-                      exceedsBudget
-                    }
+                    disabled={!canSubmitBuilder}
                     onClick={() => handleCreateRequisition(true)}
-                    className="w-full py-2.5 rounded-full bg-[#b94700] hover:bg-[#8f3800] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                    className="w-full h-10 px-4 rounded-lg bg-[#b94700] hover:bg-[#963900] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:bg-slate-200 disabled:text-slate-600 disabled:cursor-not-allowed"
                   >
                     {submitting && (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
                     )}
                     {t("requisitions.submitForApproval")}
                   </button>
                   <button
                     type="button"
-                    disabled={
-                      submitting ||
-                      !title.trim() ||
-                      lineItems.length === 0 ||
-                      exceedsBudget
-                    }
+                    disabled={!canSubmitBuilder}
                     onClick={() => handleCreateRequisition(false)}
-                    className="w-full py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                    className="w-full h-10 px-4 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 hover:border-slate-400 text-[#190e09] text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:bg-slate-50 disabled:border-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
                   >
                     {submitting && (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
                     )}
                     {t("requisitions.createDraft")}
                   </button>
                 </div>
-              </div>
+              </aside>
             </div>
           )}
 
@@ -1008,37 +1556,67 @@ function RequisitionsContent() {
           {activeTab === "workflow" && (
             <div className="space-y-4">
               {filteredRequisitions.length === 0 ? (
-                <div className="rounded-2xl bg-white border border-slate-200 p-10 text-center text-sm text-slate-500">
-                  {t("common.noRecords")}
+                <div className="rounded-2xl bg-white border border-slate-200/90 p-12 text-center space-y-3">
+                  <div className="mx-auto w-11 h-11 rounded-full bg-[#faf9f7] border border-slate-200 flex items-center justify-center text-slate-400">
+                    <FileSpreadsheet className="w-5 h-5" aria-hidden="true" />
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-sm font-semibold text-[#190e09]">
+                      {t("common.noRecords")}
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      {searchQuery || statusFilter !== "ALL"
+                        ? locale === "mr"
+                          ? "निवडलेल्या फिल्टरसाठी कोणतीही मागणी आढळली नाही."
+                          : "Try adjusting your search or status filter."
+                        : canBuild
+                          ? locale === "mr"
+                            ? "नवीन क्लाउड मागणी तयार करून सुरुवात करा."
+                            : "Create your first cloud requisition to start the approval workflow."
+                          : locale === "mr"
+                            ? "सध्या कोणतीही मागणी उपलब्ध नाही."
+                            : "No requisitions are waiting in your queue right now."}
+                    </p>
+                  </div>
+                  {canBuild && !(searchQuery || statusFilter !== "ALL") && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("builder")}
+                      className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-[#b94700] hover:bg-[#963900] text-white text-xs font-semibold transition-colors cursor-pointer"
+                    >
+                      <FilePlus2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      {t("requisitions.tabBuilder")}
+                    </button>
+                  )}
                 </div>
               ) : (
                 filteredRequisitions.map((req) => (
-                  <div
+                  <article
                     key={req.id}
-                    className="rounded-2xl bg-white border border-slate-200 p-5 shadow-xs space-y-3"
+                    className="rounded-2xl bg-white border border-slate-200/90 hover:border-slate-300/90 p-5 shadow-2xs transition-colors space-y-3.5"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div>
-                        <div className="flex items-center gap-2.5">
-                          <span className="font-mono text-xs font-bold text-blue-700">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs font-bold text-[#b94700] tabular-nums tracking-tight">
                             {req.requisitionNo}
                           </span>
                           <StatusBadge status={req.status} />
                         </div>
-                        <h3 className="text-base font-bold text-slate-900 mt-1">
+                        <h3 className="text-base font-semibold text-[#190e09] mt-1 leading-snug">
                           {req.title}
                         </h3>
-                        <p className="text-xs text-slate-500 mt-0.5">
+                        <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
                           {req.department?.name} · {req.project?.name} ·{" "}
                           {req.cloudProvider?.name} · {req.durationMonths}{" "}
                           {t("common.months")}
                         </p>
                       </div>
-                      <div className="text-right">
-                        <div className="text-xs text-slate-500">
+                      <div className="text-left sm:text-right shrink-0">
+                        <div className="text-[11px] font-medium text-slate-500">
                           {t("requisitions.grandTotal")}
                         </div>
-                        <div className="text-lg font-bold font-mono text-slate-900">
+                        <div className="text-lg font-bold tabular-nums text-[#190e09]">
                           {formatINR(req.grandTotal)}
                         </div>
                       </div>
@@ -1054,23 +1632,36 @@ function RequisitionsContent() {
                       </div>
                     )}
 
-                    <details className="text-sm">
-                      <summary className="cursor-pointer font-semibold">
-                        {locale === "mr"
-                          ? "मागणी तपशील"
-                          : "Review requested services"}
+                    <details className="group rounded-lg border border-slate-200/80 bg-[#faf9f7]/60 text-xs">
+                      <summary className="list-none [&::-webkit-details-marker]:hidden cursor-pointer flex items-center justify-between gap-2 px-3 py-2 font-semibold text-slate-700 hover:text-[#190e09] transition-colors">
+                        <span>
+                          {locale === "mr"
+                            ? "मागणी तपशील"
+                            : "Review requested services"}
+                        </span>
+                        <ChevronDown
+                          className="w-3.5 h-3.5 text-slate-400 transition-transform duration-200 group-open:rotate-180 shrink-0"
+                          aria-hidden="true"
+                        />
                       </summary>
-                      <p className="text-slate-600 mt-1">{req.justification}</p>
-                      <div className="mt-2 divide-y divide-slate-100">
-                        {req.lineItems?.map((line, i) => (
-                          <p key={i} className="py-1 text-xs text-slate-700">
-                            <span className="font-mono font-semibold text-slate-500">
-                              {line.skuCode}
-                            </span>{" "}
-                            · {line.serviceName} · {line.quantity} ×{" "}
-                            {formatINR(line.unitRate)}
-                          </p>
-                        ))}
+                      <div className="px-3 pb-3 pt-2 border-t border-slate-200/60 space-y-2">
+                        {req.justification && (
+                          <p className="text-slate-600">{req.justification}</p>
+                        )}
+                        <div className="divide-y divide-slate-200/60">
+                          {req.lineItems?.map((line, i) => (
+                            <p
+                              key={i}
+                              className="py-1.5 text-xs text-slate-700 tabular-nums"
+                            >
+                              <span className="font-semibold text-slate-500">
+                                {line.skuCode}
+                              </span>{" "}
+                              · {line.serviceName} · {line.quantity} ×{" "}
+                              {formatINR(line.unitRate)}
+                            </p>
+                          ))}
+                        </div>
                       </div>
                     </details>
 
@@ -1391,13 +1982,14 @@ function RequisitionsContent() {
                         );
                       })()}
 
-                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+                    <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
                       {(isReviewer ||
                         isApprovingAuth ||
                         canDecideQuotation ||
                         (canBuild && req.status === "MAHAIT_SCRUTINY")) && (
                         <input
                           placeholder={t("requisitions.scrutinyRemarks")}
+                          aria-label={t("requisitions.scrutinyRemarks")}
                           value={remarksMap[req.id] || ""}
                           onChange={(e) =>
                             setRemarksMap((prev) => ({
@@ -1405,7 +1997,7 @@ function RequisitionsContent() {
                               [req.id]: e.target.value,
                             }))
                           }
-                          className="flex-1 min-w-[200px] px-3 py-1.5 rounded-lg border border-slate-200 text-xs"
+                          className="flex-1 min-w-[200px] h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-[#190e09] placeholder:text-slate-400 focus:outline-none focus:border-[#b94700] focus:ring-2 focus:ring-[#b94700]/20 transition-colors"
                         />
                       )}
 
@@ -1418,10 +2010,10 @@ function RequisitionsContent() {
                             onClick={() =>
                               handleRequisitionAction(req.id, "SUBMIT")
                             }
-                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-blue-700 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                            className="h-9 inline-flex items-center gap-1.5 px-4 rounded-lg bg-[#b94700] hover:bg-[#963900] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer transition-colors"
                           >
                             {busyKey === `${req.id}-SUBMIT` && (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                             )}
                             {t("requisitions.submitForApproval")}
                           </button>
@@ -1436,10 +2028,10 @@ function RequisitionsContent() {
                               onClick={() =>
                                 handleRequisitionAction(req.id, "DEPT_APPROVE")
                               }
-                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-indigo-600 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                              className="h-9 inline-flex items-center gap-1.5 px-4 rounded-lg bg-[#190e09] hover:bg-[#b94700] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer transition-colors"
                             >
                               {busyKey === `${req.id}-DEPT_APPROVE` && (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                               )}
                               {t("requisitions.deptApprove")}
                             </button>
@@ -1449,10 +2041,10 @@ function RequisitionsContent() {
                               onClick={() =>
                                 handleRequisitionAction(req.id, "REJECT")
                               }
-                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-rose-600 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                              className="h-9 inline-flex items-center gap-1.5 px-4 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 hover:border-rose-600 disabled:opacity-60 text-xs font-semibold cursor-pointer transition-colors"
                             >
                               {busyKey === `${req.id}-REJECT` && (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                               )}
                               {t("requisitions.rejectReq")}
                             </button>
@@ -1471,10 +2063,10 @@ function RequisitionsContent() {
                               onClick={() =>
                                 handleMahaitReview(req.id, "TECH_CLARIFICATION")
                               }
-                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-600 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                              className="h-9 inline-flex items-center gap-1.5 px-4 rounded-lg bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer transition-colors"
                             >
                               {busyKey === `${req.id}-TECH_CLARIFICATION` && (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                               )}
                               {t("requisitions.requestClarification")}
                             </button>
@@ -1484,10 +2076,10 @@ function RequisitionsContent() {
                               onClick={() =>
                                 handleMahaitReview(req.id, "REJECTED")
                               }
-                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-rose-600 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                              className="h-9 inline-flex items-center gap-1.5 px-4 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 hover:border-rose-600 disabled:opacity-60 text-xs font-semibold cursor-pointer transition-colors"
                             >
                               {busyKey === `${req.id}-REJECTED` && (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                               )}
                               {t("requisitions.rejectReq")}
                             </button>
@@ -1501,10 +2093,10 @@ function RequisitionsContent() {
                             type="button"
                             disabled={busyKey === `${req.id}-SANCTION`}
                             onClick={() => handleSanction(req.id)}
-                            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#190e09] hover:bg-[#b94700] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer transition-colors"
+                            className="h-9 inline-flex items-center gap-1.5 px-4 rounded-lg bg-[#190e09] hover:bg-[#b94700] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer transition-colors"
                           >
                             {busyKey === `${req.id}-SANCTION` && (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                             )}
                             {t("requisitions.issueWorkOrder")}
                           </button>
@@ -1513,13 +2105,13 @@ function RequisitionsContent() {
                       {req.status === "WORK_ORDER_ISSUED" && (
                         <Link
                           href="/dashboard/payments"
-                          className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#b94700] hover:bg-[#963900] text-white text-xs font-semibold transition-colors"
+                          className="h-9 inline-flex items-center gap-1.5 px-4 rounded-lg bg-[#b94700] hover:bg-[#963900] text-white text-xs font-semibold transition-colors"
                         >
                           {t("requisitions.generateInvoice")} →
                         </Link>
                       )}
                     </div>
-                  </div>
+                  </article>
                 ))
               )}
             </div>
@@ -1527,113 +2119,372 @@ function RequisitionsContent() {
 
           {/* Tab 3: Issued Work Orders */}
           {activeTab === "workorders" && (
-            <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-xs overflow-x-auto">
-              <table className="mobile-records w-full text-left text-xs">
-                <thead className="text-slate-500 border-b border-slate-200 whitespace-nowrap">
-                  <tr>
-                    <th className="py-2 pr-3">
-                      {t("requisitions.workOrderNo")}
-                    </th>
-                    <th className="py-2 pr-3">{t("requisitions.reqNo")}</th>
-                    <th className="py-2 pr-3">{t("onboarding.cspName")}</th>
-                    <th className="py-2 pr-3">
-                      {t("requisitions.baseSanctioned")}
-                    </th>
-                    <th className="py-2 pr-3">
-                      {t("requisitions.gstValue")}
-                    </th>
-                    <th className="py-2 pr-3">
-                      {t("requisitions.lockedTotal")}
-                    </th>
-                    <th className="py-2 pr-3">{t("requisitions.validity")}</th>
-                    <th className="py-2">{t("common.actions")}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filteredWorkOrders.length === 0 ? (
+            <div className="rounded-2xl bg-white border border-slate-200/90 shadow-2xs overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="mobile-records w-full text-left text-xs">
+                  <thead className="bg-[#faf9f7] text-slate-600 border-b border-slate-200 whitespace-nowrap">
                     <tr>
-                      <td
-                        colSpan={8}
-                        className="py-8 text-center text-slate-500"
-                      >
-                        {t("common.noRecords")}
-                      </td>
+                      <th className="py-3 pl-5 pr-3 w-14 text-center font-semibold">
+                        {locale === "mr" ? "अ.क्र." : "#"}
+                      </th>
+                      <th className="py-3 px-3 font-semibold">
+                        {t("requisitions.workOrderNo")}
+                      </th>
+                      <th className="py-3 px-3 font-semibold">
+                        {t("requisitions.reqNo")}
+                      </th>
+                      <th className="py-3 px-3 font-semibold">
+                        {t("onboarding.cspName")}
+                      </th>
+                      <th className="py-3 px-3 text-right font-semibold">
+                        {t("requisitions.baseSanctioned")}
+                      </th>
+                      <th className="py-3 px-3 text-right font-semibold">
+                        {t("requisitions.gstValue")}
+                      </th>
+                      <th className="py-3 px-3 text-right font-semibold">
+                        {t("requisitions.lockedTotal")}
+                      </th>
+                      <th className="py-3 px-3 font-semibold">
+                        {t("requisitions.validity")}
+                      </th>
+                      <th className="py-3 pl-3 pr-5 text-right font-semibold">
+                        {t("common.actions")}
+                      </th>
                     </tr>
-                  ) : (
-                    filteredWorkOrders.map((wo) => (
-                      <tr key={wo.id}>
-                        <td
-                          data-label={t("requisitions.workOrderNo")}
-                          className="py-3 pr-3 font-mono font-bold text-blue-700"
-                        >
-                          {wo.workOrderNo}
-                        </td>
-                        <td
-                          data-label={t("requisitions.reqNo")}
-                          className="py-3 pr-3 font-mono"
-                        >
-                          {wo.requisition?.requisitionNo || "—"}
-                        </td>
-                        <td
-                          data-label={t("onboarding.cspName")}
-                          className="py-3 pr-3"
-                        >
-                          {wo.cloudProvider?.name || "—"}
-                        </td>
-                        <td
-                          data-label={t("requisitions.baseSanctioned")}
-                          className="py-3 pr-3 font-mono text-slate-700"
-                        >
-                          {formatINR(wo.sanctionedAmount)}
-                        </td>
-                        <td
-                          data-label={t("requisitions.gstValue")}
-                          className="py-3 pr-3 font-mono text-slate-600"
-                        >
-                          {formatINR(wo.gstAmount)}
-                        </td>
-                        <td
-                          data-label={t("requisitions.lockedTotal")}
-                          className="py-3 pr-3 font-mono font-semibold text-slate-900"
-                        >
-                          <div>{formatINR(wo.totalContractValue)}</div>
-                          <span className="inline-flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[10px] font-sans font-semibold text-emerald-700">
-                            {t("requisitions.budgetLocked")}
-                          </span>
-                        </td>
-                        <td
-                          data-label={t("requisitions.validity")}
-                          className="py-3 pr-3"
-                        >
-                          {formatDate(wo.validFrom, locale)} →{" "}
-                          {formatDate(wo.validTo, locale)}
-                        </td>
-                        <td data-label={t("common.actions")} className="py-3">
-                          {user.id.startsWith("demo-") ? (
-                            "—"
-                          ) : (
-                            <a
-                              href={apiUrl(`/api/work-orders/${wo.id}/pdf`)}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#b94700] text-white font-semibold hover:bg-[#8f3800]"
-                            >
-                              <Download className="w-3.5 h-3.5" />
-                              {t("common.downloadPdf")}
-                            </a>
-                          )}
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredWorkOrders.length === 0 ? (
+                      <tr>
+                        <td colSpan={9} className="py-12 px-4 text-center">
+                          <div className="mx-auto w-10 h-10 rounded-full bg-[#faf9f7] border border-slate-200 flex items-center justify-center text-slate-400 mb-2">
+                            <FileCheck2 className="w-5 h-5" aria-hidden="true" />
+                          </div>
+                          <p className="text-sm font-semibold text-[#190e09]">
+                            {t("common.noRecords")}
+                          </p>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            {locale === "mr"
+                              ? "मंजुरीनंतर जारी केलेले कार्यादेश येथे दिसतील."
+                              : "Issued work orders appear here once requisitions are sanctioned."}
+                          </p>
                         </td>
                       </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
+                    ) : (
+                      filteredWorkOrders.map((wo, idx) => {
+                        const serialNo = (orders.page - 1) * pageSize + idx + 1;
+                        return (
+                          <tr
+                            key={wo.id}
+                            className="hover:bg-[#faf9f7]/80 transition-colors"
+                          >
+                            <td
+                              data-label={locale === "mr" ? "अ.क्र." : "#"}
+                              className="py-3.5 pl-5 pr-3 text-center font-medium text-slate-400 tabular-nums"
+                            >
+                              {serialNo}
+                            </td>
+                            <td
+                              data-label={t("requisitions.workOrderNo")}
+                              className="py-3.5 px-3"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => setSelectedWorkOrder(wo)}
+                                className="font-semibold text-[#190e09] hover:text-[#b94700] hover:underline underline-offset-2 transition-colors cursor-pointer text-left tabular-nums"
+                              >
+                                {wo.workOrderNo}
+                              </button>
+                            </td>
+                            <td
+                              data-label={t("requisitions.reqNo")}
+                              className="py-3.5 px-3 text-slate-600 tabular-nums"
+                            >
+                              {wo.requisition?.requisitionNo || "—"}
+                            </td>
+                            <td
+                              data-label={t("onboarding.cspName")}
+                              className="py-3.5 px-3 text-slate-800 font-medium"
+                            >
+                              {wo.cloudProvider?.name || "—"}
+                            </td>
+                            <td
+                              data-label={t("requisitions.baseSanctioned")}
+                              className="py-3.5 px-3 text-right text-slate-700 tabular-nums whitespace-nowrap"
+                            >
+                              {formatINR(wo.sanctionedAmount)}
+                            </td>
+                            <td
+                              data-label={t("requisitions.gstValue")}
+                              className="py-3.5 px-3 text-right text-slate-600 tabular-nums whitespace-nowrap"
+                            >
+                              {formatINR(wo.gstAmount)}
+                            </td>
+                            <td
+                              data-label={t("requisitions.lockedTotal")}
+                              className="py-3.5 px-3 text-right font-semibold text-[#190e09] tabular-nums whitespace-nowrap"
+                            >
+                              <div>{formatINR(wo.totalContractValue)}</div>
+                              <span className="inline-flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[10px] font-semibold text-emerald-700">
+                                {t("requisitions.budgetLocked")}
+                              </span>
+                            </td>
+                            <td
+                              data-label={t("requisitions.validity")}
+                              className="py-3.5 px-3 whitespace-nowrap text-slate-700 tabular-nums"
+                            >
+                              {formatDate(wo.validFrom, locale)} →{" "}
+                              {formatDate(wo.validTo, locale)}
+                            </td>
+                            <td
+                              data-label={t("common.actions")}
+                              className="py-3.5 pl-3 pr-5 text-right"
+                            >
+                              <div className="inline-flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedWorkOrder(wo)}
+                                  className="h-8 inline-flex items-center gap-1.5 px-3 rounded-lg border border-slate-200 bg-white text-[#190e09] text-xs font-semibold hover:bg-slate-50 hover:border-slate-300 cursor-pointer transition-colors"
+                                >
+                                  <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                                  {locale === "mr" ? "तपशील" : "View"}
+                                </button>
+                                {!user.id.startsWith("demo-") && (
+                                  <a
+                                    href={apiUrl(`/api/work-orders/${wo.id}/pdf`)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="h-8 inline-flex items-center gap-1.5 px-3 rounded-lg bg-[#b94700] text-white text-xs font-semibold hover:bg-[#963900] transition-colors whitespace-nowrap"
+                                  >
+                                    <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                                    {t("common.downloadPdf")}
+                                  </a>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </SmoothTabPanel>
       )}
       {requests.controls}
       {orders.controls}
+
+      {/* Work Order Details Modal */}
+      <Modal
+        open={!!selectedWorkOrder}
+        onClose={() => setSelectedWorkOrder(null)}
+        size="2xl"
+        icon={FileCheck2}
+        title={selectedWorkOrder?.workOrderNo ?? "Work Order Details"}
+        subtitle={
+          selectedWorkOrder?.requisition?.title
+            ? `${selectedWorkOrder.requisition.requisitionNo} · ${selectedWorkOrder.requisition.title}`
+            : selectedWorkOrder?.requisition?.requisitionNo
+        }
+      >
+        {selectedWorkOrder && (
+          <div className="space-y-5 text-xs">
+            {/* Key Metadata */}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-1">
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  <Building2 className="w-3.5 h-3.5 text-[#0f295c]" />
+                  {locale === "mr" ? "विभाग व प्रकल्प" : "Department & Project"}
+                </div>
+                <div className="font-bold text-slate-900">
+                  {selectedWorkOrder.requisition?.department?.name || "—"}
+                </div>
+                <div className="flex items-center gap-1.5 text-slate-600">
+                  <FolderKanban className="w-3.5 h-3.5 text-slate-400" />
+                  <span>
+                    {selectedWorkOrder.requisition?.project?.name || "—"}
+                    {selectedWorkOrder.requisition?.project?.code
+                      ? ` (${selectedWorkOrder.requisition.project.code})`
+                      : ""}
+                  </span>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-1">
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  <Cloud className="w-3.5 h-3.5 text-[#b94700]" />
+                  {t("onboarding.cspName")}
+                </div>
+                <div className="font-bold text-slate-900">
+                  {selectedWorkOrder.cloudProvider?.name || "—"}
+                </div>
+                <div className="font-mono text-[11px] text-slate-500">
+                  {selectedWorkOrder.cloudProvider?.code || "—"}
+                  {selectedWorkOrder.cloudProvider?.meityEmpanelmentNo
+                    ? ` · ${selectedWorkOrder.cloudProvider.meityEmpanelmentNo}`
+                    : ""}
+                </div>
+              </div>
+            </div>
+
+            {/* Financial Summary */}
+            <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+              <div className="flex items-center justify-between px-4 py-2.5 bg-slate-50 border-b border-slate-200">
+                <span className="inline-flex items-center gap-1.5 font-bold text-slate-800">
+                  <IndianRupee className="w-3.5 h-3.5 text-emerald-700" />
+                  {locale === "mr"
+                    ? "मंजूर आर्थिक तपशील"
+                    : "Sanctioned Financial Summary"}
+                </span>
+                <span className="inline-flex items-center rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                  {t("requisitions.budgetLocked")}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-100">
+                <div className="p-4">
+                  <div className="text-[11px] text-slate-500">
+                    {t("requisitions.baseSanctioned")}
+                  </div>
+                  <div className="mt-1 text-base font-bold font-mono text-slate-900 tabular-nums">
+                    {formatINR(selectedWorkOrder.sanctionedAmount)}
+                  </div>
+                </div>
+                <div className="p-4">
+                  <div className="text-[11px] text-slate-500">
+                    {t("requisitions.gstValue")}
+                  </div>
+                  <div className="mt-1 text-base font-bold font-mono text-slate-700 tabular-nums">
+                    {formatINR(selectedWorkOrder.gstAmount)}
+                  </div>
+                </div>
+                <div className="p-4 bg-emerald-50/40">
+                  <div className="text-[11px] font-semibold text-emerald-800">
+                    {t("requisitions.lockedTotal")}
+                  </div>
+                  <div className="mt-1 text-base font-bold font-mono text-emerald-800 tabular-nums">
+                    {formatINR(selectedWorkOrder.totalContractValue)}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Validity & Issuance */}
+            <div className="grid gap-3 sm:grid-cols-3 rounded-xl border border-slate-200 bg-slate-50/50 px-4 py-3">
+              <div>
+                <div className="inline-flex items-center gap-1 text-[11px] text-slate-500">
+                  <Calendar className="w-3 h-3" />
+                  {locale === "mr" ? "जारी दिनांक" : "Issued Date"}
+                </div>
+                <div className="mt-0.5 font-semibold text-slate-900">
+                  {formatDate(selectedWorkOrder.issuedAt, locale)}
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] text-slate-500">
+                  {t("requisitions.validity")}
+                </div>
+                <div className="mt-0.5 font-semibold text-slate-900">
+                  {formatDate(selectedWorkOrder.validFrom, locale)} →{" "}
+                  {formatDate(selectedWorkOrder.validTo, locale)}
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] text-slate-500">
+                  {locale === "mr" ? "कालावधी" : "Contract Duration"}
+                </div>
+                <div className="mt-0.5 font-semibold text-slate-900">
+                  {selectedWorkOrder.requisition?.durationMonths
+                    ? `${selectedWorkOrder.requisition.durationMonths} ${
+                        locale === "mr" ? "महिने" : "months"
+                      }`
+                    : "—"}
+                </div>
+              </div>
+            </div>
+
+            {/* Contracted Line Items (BoQ) */}
+            {Array.isArray(selectedWorkOrder.requisition?.lineItems) &&
+              selectedWorkOrder.requisition.lineItems.length > 0 && (
+                <div className="rounded-xl border border-slate-200 overflow-hidden">
+                  <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 font-bold text-slate-800">
+                    {locale === "mr"
+                      ? "करारबद्ध सेवा तपशील (BoQ)"
+                      : "Contracted Services (BoQ)"}
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="min-w-full divide-y divide-slate-100">
+                      <thead className="bg-white text-[11px] uppercase text-slate-500">
+                        <tr>
+                          <th className="px-3.5 py-2 text-left w-12">#</th>
+                          <th className="px-3.5 py-2 text-left">SKU / Service</th>
+                          <th className="px-3.5 py-2 text-right">Qty</th>
+                          <th className="px-3.5 py-2 text-right">Unit Rate</th>
+                          <th className="px-3.5 py-2 text-right">Monthly</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {selectedWorkOrder.requisition.lineItems.map(
+                          (item, i) => (
+                            <tr key={`${item.skuCode}-${i}`}>
+                              <td className="px-3.5 py-2 font-mono text-slate-400">
+                                {i + 1}
+                              </td>
+                              <td className="px-3.5 py-2">
+                                <div className="font-semibold text-slate-900">
+                                  {item.serviceName}
+                                </div>
+                                <div className="font-mono text-[11px] text-slate-500">
+                                  {item.skuCode}
+                                </div>
+                              </td>
+                              <td className="px-3.5 py-2 text-right tabular-nums text-slate-700">
+                                {item.quantity}
+                              </td>
+                              <td className="px-3.5 py-2 text-right font-mono tabular-nums text-slate-700">
+                                {formatINR(item.unitRate)}
+                              </td>
+                              <td className="px-3.5 py-2 text-right font-mono font-semibold tabular-nums text-slate-900">
+                                {formatINR(
+                                  item.monthlyCost ??
+                                    Number(item.unitRate || 0) *
+                                      Number(item.quantity || 0),
+                                )}
+                              </td>
+                            </tr>
+                          ),
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+            {/* Footer Actions */}
+            <div className="flex flex-wrap items-center justify-end gap-2.5 pt-3 border-t border-slate-200">
+              <button
+                type="button"
+                onClick={() => setSelectedWorkOrder(null)}
+                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                {locale === "mr" ? "बंद करा" : "Close"}
+              </button>
+              {!user.id.startsWith("demo-") && (
+                <a
+                  href={apiUrl(`/api/work-orders/${selectedWorkOrder.id}/pdf`)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#b94700] px-4 py-2 text-xs font-semibold text-white hover:bg-[#8f3800] transition-colors"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  {t("common.downloadPdf")}
+                </a>
+              )}
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

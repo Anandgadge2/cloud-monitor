@@ -24,6 +24,7 @@ import {
   Retry,
 } from "@/components/dashboard/queries";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { GettingStartedCard } from "@/components/ui/GettingStartedCard";
 import { formatDate, formatINR } from "@/lib/utils";
 
 import type { ProjectRecord, RequisitionRecord } from "@/types/portal";
@@ -274,6 +275,22 @@ export default function DashboardOverviewPage() {
           </Link>
         </div>
       </header>
+
+      {/* Role-Specific Step-by-Step Quick Start (dismissible) */}
+      <GettingStartedCard
+        role={user.role}
+        progress={{
+          hasDepartments: projects.length > 0,
+          hasProjects: projects.length > 0,
+          hasProviders: totalDisbursedNum > 0 || requisitions.length > 0,
+          hasRequisitions: (summary.activeRequisitions ?? requisitions.length) > 0,
+          hasWorkOrders: (summary.issuedWorkOrders ?? 0) > 0,
+          hasInvoices:
+            (summary.pendingLeg1Count ?? 0) + (summary.pendingLeg2Count ?? 0) > 0 ||
+            totalDisbursedNum > 0,
+          hasDisbursed: totalDisbursedNum > 0,
+        }}
+      />
 
       {/* Aligned KPI Cards — shared ledger component across the portal */}
       <div>
@@ -536,12 +553,19 @@ export default function DashboardOverviewPage() {
           {user.role !== "CSP_PROVIDER" && (
             <section className="space-y-4">
               <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200/80">
-                <h2 className="text-sm font-semibold text-[#190e09]">
-                  {mr ? "दोन-टप्पे पेमेंट प्रवाह" : "Two-Leg Payment Flow"}
-                </h2>
+                <div>
+                  <h2 className="text-sm font-semibold text-[#190e09]">
+                    {mr ? "दोन-टप्पे पेमेंट प्रवाह" : "Two-Leg Payment Flow"}
+                  </h2>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    {mr
+                      ? "टप्पा १: विभाग महाआयटीला एकूण रक्कम देतो · टप्पा २: महाआयटी ४% TDS वजा करून CSP ला देते"
+                      : "Leg 1: Dept pays MahaIT full amount · Leg 2: MahaIT deducts 4% TDS & pays CSP"}
+                  </p>
+                </div>
                 <Link
                   href="/dashboard/payments"
-                  className="text-xs font-medium text-[#b94700] hover:text-[#8f3800] inline-flex items-center gap-1 transition-colors"
+                  className="text-xs font-medium text-[#b94700] hover:text-[#8f3800] inline-flex items-center gap-1 transition-colors shrink-0"
                 >
                   {mr ? "लेजर उघडा" : "View Ledger"}
                   <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />

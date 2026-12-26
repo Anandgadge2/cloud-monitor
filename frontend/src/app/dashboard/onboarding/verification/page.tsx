@@ -24,6 +24,7 @@ import {
 } from "@/components/dashboard/queries";
 import { OnboardingHeader } from "@/components/onboarding/OnboardingHeader";
 import { KpiCard, KpiGrid } from "@/components/ui/KpiCard";
+import { PageHelpBanner } from "@/components/ui/PageHelpBanner";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { apiFetch, apiUrl } from "@/lib/api";
 import { formatDate, formatINR } from "@/lib/utils";
@@ -546,6 +547,8 @@ export default function VerificationQueuePage() {
           </button>
         }
       />
+
+      <PageHelpBanner pageKey="verification" />
 
       <div className="flex items-start gap-2.5 rounded-xl border border-blue-200 bg-blue-50/80 px-4 py-3 text-xs text-blue-900">
         <Info className="w-4 h-4 shrink-0 mt-0.5 text-blue-600" />

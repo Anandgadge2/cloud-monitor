@@ -60,49 +60,212 @@ function unavailable() {
 }
 
 function createSample(role: Role) {
-  const createdAt = new Date().toISOString();
+  const now = Date.now();
+  const daysAgo = (d: number) => new Date(now - d * 86400000).toISOString();
+  const daysAhead = (d: number) => new Date(now + d * 86400000).toISOString();
+  const createdAt = daysAgo(45);
+
   const department = {
     id: "demo-dept",
-    name: "Sample Services Department",
-    code: "SSD",
-    status: "APPROVED",
-    allocatedBudget: "2000000",
-    createdAt,
-    updatedAt: createdAt,
+    name: "Information Technology Department",
+    nameMr: "माहिती तंत्रज्ञान विभाग",
+    code: "DIT",
+    gstin: "27AAAGM0001A1Z5",
+    tan: "MUMM00123A",
+    nodalOfficerEmail: "nodal.dit@maharashtra.gov.in",
+    status: "APPROVED" as const,
+    allocatedBudget: "15000000",
+    createdAt: daysAgo(90),
+    updatedAt: daysAgo(80),
   };
+  const deptHealth = {
+    id: "demo-dept-2",
+    name: "Public Health & Family Welfare",
+    nameMr: "सार्वजनिक आरोग्य व कुटुंब कल्याण विभाग",
+    code: "PHFW",
+    gstin: "27AAAGM0042B1Z2",
+    tan: "MUMM04218C",
+    nodalOfficerEmail: "nodal.health@maharashtra.gov.in",
+    status: "APPROVED" as const,
+    allocatedBudget: "12000000",
+    createdAt: daysAgo(75),
+    updatedAt: daysAgo(62),
+  };
+  const deptAgri = {
+    id: "demo-dept-3",
+    name: "Agriculture & Farmers Welfare",
+    nameMr: "कृषी व शेतकरी कल्याण विभाग",
+    code: "AGRI",
+    gstin: "27AAAGM0088C1Z9",
+    tan: "PUNE08812D",
+    nodalOfficerEmail: "nodal.agri@maharashtra.gov.in",
+    status: "PENDING" as const,
+    allocatedBudget: "8500000",
+    createdAt: daysAgo(6),
+    updatedAt: daysAgo(6),
+  };
+  const deptUrban = {
+    id: "demo-dept-4",
+    name: "Urban Development Department",
+    nameMr: "नगर विकास विभाग",
+    code: "UDD",
+    gstin: "27AAAGM0105D1Z4",
+    tan: "MUMM10544E",
+    nodalOfficerEmail: "nodal.udd@maharashtra.gov.in",
+    status: "UNDER_REVIEW" as const,
+    allocatedBudget: "9500000",
+    createdAt: daysAgo(3),
+    updatedAt: daysAgo(2),
+  };
+
   const project = {
     id: "demo-project",
-    name: "Citizen Service Centre",
-    code: "CSC",
+    name: "Aaple Sarkar Citizen Portal",
+    nameMr: "आपले सरकार नागरिक पोर्टल",
+    code: "ASCP-01",
+    ddoCode: "DDO-1012",
+    budgetHead: "2052-00-090-01",
+    validUntil: daysAhead(320),
     department,
     departmentId: department.id,
-    sanctionedBudget: "1000000",
-    utilizedBudget: "118000",
-    status: "APPROVED",
-    createdAt,
-    updatedAt: createdAt,
+    sanctionedBudget: "6000000",
+    utilizedBudget: "2124000",
+    status: "APPROVED" as const,
+    createdAt: daysAgo(85),
+    updatedAt: daysAgo(70),
   };
+  const projHealth = {
+    id: "demo-proj-2",
+    name: "MahaArogya HMIS Cloud",
+    nameMr: "महाआरोग्य रुग्णालय प्रणाली",
+    code: "HMIS-02",
+    ddoCode: "DDO-2045",
+    budgetHead: "2210-01-110-04",
+    validUntil: daysAhead(245),
+    department: deptHealth,
+    departmentId: deptHealth.id,
+    sanctionedBudget: "4800000",
+    utilizedBudget: "3936000",
+    status: "APPROVED" as const,
+    createdAt: daysAgo(68),
+    updatedAt: daysAgo(55),
+  };
+  const projDms = {
+    id: "demo-proj-3",
+    name: "Mantralaya eOffice & DMS",
+    nameMr: "मंत्रालय ई-ऑफिस व दस्तऐवज प्रणाली",
+    code: "EOFF-03",
+    ddoCode: "DDO-1019",
+    budgetHead: "2052-00-090-08",
+    validUntil: daysAhead(410),
+    department,
+    departmentId: department.id,
+    sanctionedBudget: "3500000",
+    utilizedBudget: "826000",
+    status: "APPROVED" as const,
+    createdAt: daysAgo(50),
+    updatedAt: daysAgo(40),
+  };
+  const projAgri = {
+    id: "demo-proj-4",
+    name: "MahaKisan Crop Analytics",
+    nameMr: "महाकिसान पीक विश्लेषण",
+    code: "KISAN-04",
+    ddoCode: "DDO-3081",
+    budgetHead: "2401-00-101-02",
+    validUntil: daysAhead(365),
+    department: deptAgri,
+    departmentId: deptAgri.id,
+    sanctionedBudget: "2800000",
+    utilizedBudget: "0",
+    status: "PENDING" as const,
+    createdAt: daysAgo(4),
+    updatedAt: daysAgo(4),
+  };
+
   const cloudProvider = {
     id: "demo-provider",
-    code: "SCP",
-    name: "Sample Cloud",
-    meityEmpanelmentNo: "DEMO-01",
-    contactEmail: "demo@example.org",
-    contactPhone: "",
-    status: "APPROVED",
-    createdAt,
-    updatedAt: createdAt,
+    code: "MEGH",
+    name: "NIC MeghRaj Cloud",
+    platform: "Sovereign NIC Cloud",
+    meityEmpanelmentNo: "MEITY/CSP/2025/01",
+    gstin: "07AAAGN1234F1Z2",
+    pan: "AAAGN1234F",
+    contactEmail: "billing@meghraj.gov.in",
+    contactPhone: "+91 22 2202 1100",
+    agreementExpiry: daysAhead(280),
+    meityCertUrl: "/api/upload/demo-meity-1",
+    kycDocUrl: "/api/upload/demo-kyc-1",
+    agreement: "/api/upload/demo-msa-1",
+    bankEvidence: "/api/upload/demo-bank-1",
+    securityCertificate: "/api/upload/demo-sec-1",
+    residencyDeclaration: "/api/upload/demo-res-1",
+    status: "APPROVED" as const,
+    createdAt: daysAgo(120),
+    updatedAt: daysAgo(90),
   };
   const cloudProvider2 = {
     id: "demo-provider-2",
     code: "BSC",
     name: "Bharat Sovereign Cloud",
-    meityEmpanelmentNo: "DEMO-02",
-    contactEmail: "quotes@bharatcloud.in",
-    contactPhone: "",
-    status: "APPROVED",
-    createdAt,
-    updatedAt: createdAt,
+    platform: "MeitY Tier-IV Cloud",
+    meityEmpanelmentNo: "MEITY/CSP/2025/07",
+    gstin: "27AABCB5678G1Z8",
+    pan: "AABCB5678G",
+    contactEmail: "gov.billing@bharatcloud.in",
+    contactPhone: "+91 22 6120 4400",
+    agreementExpiry: daysAhead(18), // expiring within 30 days alert
+    meityCertUrl: "/api/upload/demo-meity-2",
+    kycDocUrl: "/api/upload/demo-kyc-2",
+    agreement: "/api/upload/demo-msa-2",
+    bankEvidence: "/api/upload/demo-bank-2",
+    securityCertificate: "/api/upload/demo-sec-2",
+    residencyDeclaration: "/api/upload/demo-res-2",
+    status: "APPROVED" as const,
+    createdAt: daysAgo(110),
+    updatedAt: daysAgo(60),
+  };
+  const cloudProvider3 = {
+    id: "demo-provider-3",
+    code: "INDC",
+    name: "IndraStack Cloud Services",
+    platform: "AWS Gov Managed (MSP)",
+    meityEmpanelmentNo: "MEITY/CSP/2026/12",
+    gstin: "27AABCI9921H1Z1",
+    pan: "AABCI9921H",
+    contactEmail: "accounts@indrastack.in",
+    contactPhone: "+91 20 6721 8890",
+    agreementExpiry: daysAhead(365),
+    meityCertUrl: "/api/upload/demo-meity-3",
+    kycDocUrl: "/api/upload/demo-kyc-3",
+    agreement: "/api/upload/demo-msa-3",
+    bankEvidence: "/api/upload/demo-bank-3",
+    securityCertificate: "/api/upload/demo-sec-3",
+    residencyDeclaration: "/api/upload/demo-res-3",
+    status: "UNDER_REVIEW" as const,
+    createdAt: daysAgo(5),
+    updatedAt: daysAgo(2),
+  };
+  const cloudProvider4 = {
+    id: "demo-provider-4",
+    code: "SHYC",
+    name: "Sahyadri Edge Cloud",
+    platform: "Azure India Sovereign",
+    meityEmpanelmentNo: "MEITY/CSP/2026/19",
+    gstin: "27AABCS4412J1Z7",
+    pan: "AABCS4412J",
+    contactEmail: "empanelment@sahyadricloud.in",
+    contactPhone: "+91 22 4908 3311",
+    agreementExpiry: daysAhead(420),
+    meityCertUrl: "/api/upload/demo-meity-4",
+    kycDocUrl: "/api/upload/demo-kyc-4",
+    agreement: "/api/upload/demo-msa-4",
+    bankEvidence: "/api/upload/demo-bank-4",
+    securityCertificate: "/api/upload/demo-sec-4",
+    residencyDeclaration: undefined,
+    status: "PENDING" as const,
+    createdAt: daysAgo(2),
+    updatedAt: daysAgo(2),
   };
   let user: AuthUser = {
     id: "demo-" + role,
@@ -123,16 +286,118 @@ function createSample(role: Role) {
     id: "demo-rate",
     cloudProviderId: cloudProvider.id,
     serviceCategory: "Compute",
-    serviceName: "Compute instance",
-    skuCode: "CPU-01",
+    serviceName: "Standard VM (8 vCPU, 32 GB RAM)",
+    skuCode: "VM-STD-8C32G",
     unit: "month",
-    unitRate: "10000",
+    unitRate: "12000.00",
     currency: "INR",
-    gstPercent: "18",
+    gstPercent: "18.00",
     isApproved: true,
-    createdAt,
-    updatedAt: createdAt,
+    effectiveFrom: daysAgo(90),
+    effectiveTo: daysAhead(275),
+    createdAt: daysAgo(90),
+    updatedAt: daysAgo(80),
   };
+  const rateCards = [
+    rate,
+    {
+      id: "demo-rate-2",
+      cloudProviderId: cloudProvider.id,
+      serviceCategory: "Database",
+      serviceName: "Managed PostgreSQL HA (4 vCPU)",
+      skuCode: "DB-PG-4C16G",
+      unit: "month",
+      unitRate: "18500.00",
+      currency: "INR",
+      gstPercent: "18.00",
+      isApproved: true,
+      effectiveFrom: daysAgo(90),
+      effectiveTo: daysAhead(275),
+      createdAt: daysAgo(90),
+      updatedAt: daysAgo(78),
+    },
+    {
+      id: "demo-rate-3",
+      cloudProviderId: cloudProvider.id,
+      serviceCategory: "Storage",
+      serviceName: "Sovereign Object Storage (1 TB)",
+      skuCode: "OBJ-STG-1TB",
+      unit: "month",
+      unitRate: "1800.00",
+      currency: "INR",
+      gstPercent: "18.00",
+      isApproved: true,
+      effectiveFrom: daysAgo(60),
+      effectiveTo: daysAhead(305),
+      createdAt: daysAgo(60),
+      updatedAt: daysAgo(50),
+    },
+    {
+      id: "demo-rate-4",
+      cloudProviderId: cloudProvider.id,
+      serviceCategory: "Security",
+      serviceName: "WAF & DDoS Shield (Enterprise)",
+      skuCode: "SEC-WAF-ENT",
+      unit: "month",
+      unitRate: "9500.00",
+      currency: "INR",
+      gstPercent: "18.00",
+      isApproved: false,
+      effectiveFrom: daysAgo(5),
+      effectiveTo: daysAhead(360),
+      createdAt: daysAgo(5),
+      updatedAt: daysAgo(5),
+    },
+    {
+      id: "demo-rate-5",
+      cloudProviderId: cloudProvider2.id,
+      serviceCategory: "Compute",
+      serviceName: "High-Memory VM (16 vCPU, 64 GB RAM)",
+      skuCode: "BSC-VM-16C64G",
+      unit: "month",
+      unitRate: "22000.00",
+      currency: "INR",
+      gstPercent: "18.00",
+      isApproved: true,
+      effectiveFrom: daysAgo(75),
+      effectiveTo: daysAhead(290),
+      createdAt: daysAgo(75),
+      updatedAt: daysAgo(70),
+    },
+    {
+      id: "demo-rate-6",
+      cloudProviderId: cloudProvider2.id,
+      serviceCategory: "Storage",
+      serviceName: "NVMe Block Storage (500 GB)",
+      skuCode: "BSC-BLK-500G",
+      unit: "month",
+      unitRate: "3200.00",
+      currency: "INR",
+      gstPercent: "18.00",
+      isApproved: true,
+      effectiveFrom: daysAgo(75),
+      effectiveTo: daysAhead(290),
+      createdAt: daysAgo(75),
+      updatedAt: daysAgo(70),
+    },
+    {
+      id: "demo-rate-7",
+      cloudProviderId: cloudProvider2.id,
+      serviceCategory: "Networking",
+      serviceName: "MPLS Direct Connect (1 Gbps)",
+      skuCode: "BSC-NET-1G",
+      unit: "month",
+      unitRate: "14500.00",
+      currency: "INR",
+      gstPercent: "18.00",
+      isApproved: false,
+      effectiveFrom: daysAgo(3),
+      effectiveTo: daysAhead(362),
+      createdAt: daysAgo(3),
+      updatedAt: daysAgo(3),
+    },
+  ];
+
   const base = {
     department,
     departmentId: department.id,
@@ -141,141 +406,467 @@ function createSample(role: Role) {
     cloudProvider,
     cloudProviderId: cloudProvider.id,
     requestedById: "demo-nodal",
-    title: "Service centre hosting",
-    durationMonths: 10,
-    lineItems: [{ ...rate, quantity: 1, monthlyCost: "10000" }],
-    estimatedMonthlyCost: "10000",
-    totalEstimatedCost: "100000",
-    gstAmount: "18000",
-    grandTotal: "118000",
+    title: "Aaple Sarkar Production Compute Cluster",
+    durationMonths: 12,
+    lineItems: [
+      { ...rate, quantity: 4, monthlyCost: "48000.00" },
+      { ...rateCards[1], quantity: 2, monthlyCost: "37000.00" },
+      { ...rateCards[2], quantity: 5, monthlyCost: "9000.00" },
+    ],
+    estimatedMonthlyCost: "94000.00",
+    totalEstimatedCost: "1128000.00",
+    gstAmount: "203040.00",
+    grandTotal: "1331040.00",
     createdAt,
   };
-  const requisitions: RequisitionRecord[] = (
-    [
-      "SUBMITTED_TO_APPROVING_AUTH",
-      "RECOMMENDED_TO_CSP",
-      "QUOTATION_SUBMITTED",
-      "WORK_ORDER_ISSUED",
-    ] as const
-  ).map((status, i) => ({
-    ...base,
-    status,
-    id: "demo-req-" + i,
-    requisitionNo: "SAMPLE-" + (i + 1),
-    quotations:
-      status === "RECOMMENDED_TO_CSP"
-        ? [
-            {
-              id: "demo-qt-req1-1",
-              requisitionId: "demo-req-1",
-              cloudProviderId: cloudProvider.id,
-              cloudProvider,
-              status: "REQUESTED",
-              recommendedAt: createdAt,
-            },
-            {
-              id: "demo-qt-req1-2",
-              requisitionId: "demo-req-1",
-              cloudProviderId: cloudProvider2.id,
-              cloudProvider: cloudProvider2,
-              status: "REQUESTED",
-              recommendedAt: createdAt,
-            },
-          ]
-        : status === "QUOTATION_SUBMITTED"
-          ? [
-              {
-                id: "demo-qt-req2-1",
-                requisitionId: "demo-req-2",
-                cloudProviderId: cloudProvider.id,
-                cloudProvider,
-                quotationNo: "QT-SCP-101",
-                status: "SUBMITTED",
-                monthlyCost: "9500.00",
-                totalCost: "95000.00",
-                gstAmount: "17100.00",
-                grandTotal: "112100.00",
-                validUntil: new Date(Date.now() + 30 * 86400000).toISOString(),
-                remarks: "Includes 99.95% uptime SLA and managed backups.",
-                recommendedAt: createdAt,
-                submittedAt: createdAt,
-              },
-              {
-                id: "demo-qt-req2-2",
-                requisitionId: "demo-req-2",
-                cloudProviderId: cloudProvider2.id,
-                cloudProvider: cloudProvider2,
-                quotationNo: "QT-BSC-204",
-                status: "SUBMITTED",
-                monthlyCost: "8900.00",
-                totalCost: "89000.00",
-                gstAmount: "16020.00",
-                grandTotal: "105020.00",
-                validUntil: new Date(Date.now() + 30 * 86400000).toISOString(),
-                remarks: "Sovereign Tier-IV data centre in Navi Mumbai.",
-                recommendedAt: createdAt,
-                submittedAt: createdAt,
-              },
-            ]
-          : [],
-  }));
+  const requisitions: RequisitionRecord[] = [
+    {
+      ...base,
+      id: "demo-req-0",
+      requisitionNo: "REQ-2026-101",
+      title: "Aaple Sarkar Citizen Portal Scaling",
+      status: "SUBMITTED_TO_APPROVING_AUTH",
+      createdAt: daysAgo(4),
+      quotations: [],
+    },
+    {
+      ...base,
+      id: "demo-req-1",
+      requisitionNo: "REQ-2026-102",
+      title: "MahaArogya DR Site Replication",
+      department: deptHealth,
+      departmentId: deptHealth.id,
+      project: projHealth,
+      projectId: projHealth.id,
+      status: "RECOMMENDED_TO_CSP",
+      createdAt: daysAgo(9),
+      quotations: [
+        {
+          id: "demo-qt-req1-1",
+          requisitionId: "demo-req-1",
+          cloudProviderId: cloudProvider.id,
+          cloudProvider,
+          status: "REQUESTED",
+          recommendedAt: daysAgo(7),
+        },
+        {
+          id: "demo-qt-req1-2",
+          requisitionId: "demo-req-1",
+          cloudProviderId: cloudProvider2.id,
+          cloudProvider: cloudProvider2,
+          status: "REQUESTED",
+          recommendedAt: daysAgo(7),
+        },
+      ],
+    },
+    {
+      ...base,
+      id: "demo-req-2",
+      requisitionNo: "REQ-2026-103",
+      title: "Mantralaya eOffice Archival Storage",
+      project: projDms,
+      projectId: projDms.id,
+      status: "QUOTATION_SUBMITTED",
+      createdAt: daysAgo(14),
+      quotations: [
+        {
+          id: "demo-qt-req2-1",
+          requisitionId: "demo-req-2",
+          cloudProviderId: cloudProvider.id,
+          cloudProvider,
+          quotationNo: "QT-MEGH-401",
+          status: "SUBMITTED",
+          monthlyCost: "52000.00",
+          totalCost: "624000.00",
+          gstAmount: "112320.00",
+          grandTotal: "736320.00",
+          validUntil: daysAhead(30),
+          remarks: "Includes 99.95% uptime SLA and automated daily backups.",
+          recommendedAt: daysAgo(12),
+          submittedAt: daysAgo(10),
+        },
+        {
+          id: "demo-qt-req2-2",
+          requisitionId: "demo-req-2",
+          cloudProviderId: cloudProvider2.id,
+          cloudProvider: cloudProvider2,
+          quotationNo: "QT-BSC-512",
+          status: "SUBMITTED",
+          monthlyCost: "48500.00",
+          totalCost: "582000.00",
+          gstAmount: "104760.00",
+          grandTotal: "686760.00",
+          validUntil: daysAhead(25),
+          remarks: "Tier-IV Navi Mumbai sovereign zone with free egress up to 2 TB.",
+          recommendedAt: daysAgo(12),
+          submittedAt: daysAgo(9),
+        },
+      ],
+    },
+    {
+      ...base,
+      id: "demo-req-3",
+      requisitionNo: "REQ-2026-104",
+      title: "Aaple Sarkar Production Hosting",
+      status: "WORK_ORDER_ISSUED",
+      createdAt: daysAgo(72),
+      quotations: [],
+    },
+    {
+      ...base,
+      id: "demo-req-4",
+      requisitionNo: "REQ-2026-105",
+      title: "MahaArogya HMIS Core Database",
+      department: deptHealth,
+      departmentId: deptHealth.id,
+      project: projHealth,
+      projectId: projHealth.id,
+      cloudProvider: cloudProvider2,
+      cloudProviderId: cloudProvider2.id,
+      lineItems: [
+        { ...rateCards[4], quantity: 3, monthlyCost: "66000.00" },
+        { ...rateCards[5], quantity: 4, monthlyCost: "12800.00" },
+      ],
+      estimatedMonthlyCost: "78800.00",
+      totalEstimatedCost: "945600.00",
+      gstAmount: "170208.00",
+      grandTotal: "1115808.00",
+      status: "WORK_ORDER_ISSUED",
+      createdAt: daysAgo(58),
+      quotations: [],
+    },
+    {
+      ...base,
+      id: "demo-req-5",
+      requisitionNo: "REQ-2026-106",
+      title: "Mantralaya eOffice Compute Nodes",
+      project: projDms,
+      projectId: projDms.id,
+      lineItems: [
+        { ...rate, quantity: 3, monthlyCost: "36000.00" },
+        { ...rateCards[2], quantity: 4, monthlyCost: "7200.00" },
+      ],
+      estimatedMonthlyCost: "43200.00",
+      totalEstimatedCost: "518400.00",
+      gstAmount: "93312.00",
+      grandTotal: "611712.00",
+      status: "WORK_ORDER_ISSUED",
+      createdAt: daysAgo(40),
+      quotations: [],
+    },
+  ];
   const workOrders: WorkOrderRecord[] = [];
   function issue(req: RequisitionRecord) {
     const order = {
       id: "demo-wo-" + req.id,
-      workOrderNo: "WO-" + req.requisitionNo,
+      workOrderNo: "WO-MH-" + req.requisitionNo.replace("REQ-", ""),
       requisitionId: req.id,
       requisition: { ...req },
-      cloudProvider,
-      cloudProviderId: cloudProvider.id,
+      cloudProvider: req.cloudProvider,
+      cloudProviderId: req.cloudProviderId,
       sanctionedAmount: req.totalEstimatedCost,
       gstAmount: req.gstAmount,
       totalContractValue: req.grandTotal,
-      validFrom: createdAt,
-      validTo: new Date(Date.now() + 300 * 86400000).toISOString(),
-      issuedAt: createdAt,
+      validFrom: req.createdAt,
+      validTo: daysAhead(300),
+      issuedAt: req.createdAt,
     };
     workOrders.unshift(order);
     req.workOrder = order;
     req.status = "WORK_ORDER_ISSUED";
   }
   issue(requisitions[3]);
-  const invoices: InvoiceRecord[] = (
-    [
-      "INVOICE_SUBMITTED",
-      "MATCHED",
-      "APPROVED_FOR_PAYMENT",
-      "DEPT_PAID_TO_MAHAIT",
-    ] as const
-  ).map((status, i) => ({
-    id: "demo-inv-" + i,
-    invoiceNo: "INV-SAMPLE-" + (i + 1),
-    workOrder: workOrders[0],
-    workOrderId: workOrders[0].id,
-    cloudProvider,
-    cloudProviderId: cloudProvider.id,
-    billingPeriodStart: createdAt,
-    billingPeriodEnd: createdAt,
-    createdAt,
-    status,
-    ...computeInvoicePreview(10000),
-  }));
-  const projects = [project],
-    departments = [department],
-    providers = [cloudProvider, cloudProvider2];
+  issue(requisitions[4]);
+  issue(requisitions[5]);
+
+  const invoices: InvoiceRecord[] = [
+    {
+      id: "demo-inv-0",
+      invoiceNo: "INV-MEGH-2026-011",
+      workOrder: workOrders[2],
+      workOrderId: workOrders[2].id,
+      cloudProvider,
+      cloudProviderId: cloudProvider.id,
+      billingPeriodStart: daysAgo(30),
+      billingPeriodEnd: daysAgo(1),
+      createdAt: daysAgo(5),
+      status: "INVOICE_SUBMITTED",
+      ...computeInvoicePreview(94000),
+    },
+    {
+      id: "demo-inv-1",
+      invoiceNo: "INV-BSC-2026-008",
+      workOrder: workOrders[1],
+      workOrderId: workOrders[1].id,
+      cloudProvider: cloudProvider2,
+      cloudProviderId: cloudProvider2.id,
+      billingPeriodStart: daysAgo(48),
+      billingPeriodEnd: daysAgo(18),
+      createdAt: daysAgo(12),
+      status: "MATCHED",
+      ...computeInvoicePreview(78800),
+    },
+    {
+      id: "demo-inv-2",
+      invoiceNo: "INV-MEGH-2026-009",
+      workOrder: workOrders[0],
+      workOrderId: workOrders[0].id,
+      cloudProvider,
+      cloudProviderId: cloudProvider.id,
+      billingPeriodStart: daysAgo(52),
+      billingPeriodEnd: daysAgo(22),
+      createdAt: daysAgo(22),
+      adviceNo: "ADV-MH-2026-009",
+      status: "APPROVED_FOR_PAYMENT",
+      ...computeInvoicePreview(43200),
+    },
+    {
+      id: "demo-inv-3",
+      invoiceNo: "INV-MEGH-2026-004",
+      workOrder: workOrders[2],
+      workOrderId: workOrders[2].id,
+      cloudProvider,
+      cloudProviderId: cloudProvider.id,
+      billingPeriodStart: daysAgo(75),
+      billingPeriodEnd: daysAgo(45),
+      createdAt: daysAgo(44),
+      adviceNo: "ADV-MH-2026-004",
+      deptPaymentRef: "CHALLAN-DIT-88412",
+      deptPaidAmount: computeInvoicePreview(88000).grossAmount,
+      deptPaidAt: daysAgo(10),
+      status: "DEPT_PAID_TO_MAHAIT",
+      ...computeInvoicePreview(88000),
+    },
+    {
+      id: "demo-inv-4",
+      invoiceNo: "INV-BSC-2026-002",
+      workOrder: workOrders[1],
+      workOrderId: workOrders[1].id,
+      cloudProvider: cloudProvider2,
+      cloudProviderId: cloudProvider2.id,
+      billingPeriodStart: daysAgo(100),
+      billingPeriodEnd: daysAgo(70),
+      createdAt: daysAgo(68),
+      adviceNo: "ADV-MH-2026-002",
+      deptPaymentRef: "CHALLAN-PHFW-44109",
+      deptPaidAmount: computeInvoicePreview(75000).grossAmount,
+      deptPaidAt: daysAgo(32),
+      mahaitDisbursementRef: "NEFT-MHA-9981203",
+      mahaitDisbursedAmount: computeInvoicePreview(75000).netPayableToCsp,
+      mahaitDisbursedAt: daysAgo(18),
+      status: "MAHAIT_DISBURSED_TO_CSP",
+      ...computeInvoicePreview(75000),
+    },
+    {
+      id: "demo-inv-5",
+      invoiceNo: "INV-MEGH-2026-003",
+      workOrder: workOrders[0],
+      workOrderId: workOrders[0].id,
+      cloudProvider,
+      cloudProviderId: cloudProvider.id,
+      billingPeriodStart: daysAgo(98),
+      billingPeriodEnd: daysAgo(68),
+      createdAt: daysAgo(65),
+      disputeReason: "Storage usage mismatch against verified monthly report.",
+      status: "DISPUTED",
+      ...computeInvoicePreview(49500),
+    },
+  ];
+  const projects = [project, projHealth, projDms, projAgri],
+    departments = [department, deptHealth, deptAgri, deptUrban],
+    providers = [cloudProvider, cloudProvider2, cloudProvider3, cloudProvider4];
   const auditLogs: AuditLogRecord[] = [
     {
-      id: "demo-log",
+      id: "demo-log-1",
+      actorEmail: "admin@mahait.gov.in",
+      actorRole: "MAHAIT_ADMIN",
+      action: "CSP_SUBMITTED_FOR_REVIEW",
+      entityType: "CloudProvider",
+      entityId: cloudProvider3.id,
+      ipAddress: "10.24.12.8",
+      createdAt: daysAgo(2),
+    },
+    {
+      id: "demo-log-2",
+      actorEmail: "finance@mahait.gov.in",
+      actorRole: "MAHAIT_FINANCE",
+      action: "LEG2_DISBURSED",
+      entityType: "Invoice",
+      entityId: invoices[4].id,
+      ipAddress: "10.24.18.14",
+      createdAt: daysAgo(4),
+    },
+    {
+      id: "demo-log-3",
+      actorEmail: "approving@mahait.gov.in",
+      actorRole: "DEPT_APPROVING_AUTH",
+      action: "LEG1_REMITTED",
+      entityType: "Invoice",
+      entityId: invoices[3].id,
+      ipAddress: "10.24.9.31",
+      createdAt: daysAgo(10),
+    },
+    {
+      id: "demo-log-4",
+      actorEmail: "reviewer@mahait.gov.in",
+      actorRole: "MAHAIT_REVIEWER",
+      action: "QUOTATION_RECOMMENDED",
+      entityType: "Requisition",
+      entityId: requisitions[1].id,
+      ipAddress: "10.24.15.22",
+      createdAt: daysAgo(7),
+    },
+    {
+      id: "demo-log-5",
+      actorEmail: "csp@cloudpartner.in",
+      actorRole: "CSP_PROVIDER",
+      action: "INVOICE_SUBMITTED",
+      entityType: "Invoice",
+      entityId: invoices[0].id,
+      ipAddress: "103.21.54.19",
+      createdAt: daysAgo(5),
+    },
+    {
+      id: "demo-log-6",
+      actorEmail: "nodal@mahait.gov.in",
+      actorRole: "DEPT_NODAL_OFFICER",
+      action: "INVOICE_DISPUTED",
+      entityType: "Invoice",
+      entityId: invoices[5].id,
+      ipAddress: "10.24.9.10",
+      createdAt: daysAgo(14),
+    },
+    {
+      id: "demo-log-7",
+      actorEmail: "reviewer@mahait.gov.in",
+      actorRole: "MAHAIT_REVIEWER",
+      action: "RATE_CARD_APPROVED",
+      entityType: "RateCardItem",
+      entityId: rate.id,
+      ipAddress: "10.24.15.22",
+      createdAt: daysAgo(21),
+    },
+    {
+      id: "demo-log-8",
       actorEmail: user.email,
       actorRole: role,
       action: "DEMO_STARTED",
       entityType: "Sample",
       entityId: user.id,
-      createdAt,
+      ipAddress: "127.0.0.1",
+      createdAt: new Date().toISOString(),
     },
   ];
-  const tickets: Record<string, unknown>[] = [];
-  const usage: Record<string, unknown>[] = [];
+  const tickets: Record<string, unknown>[] = [
+    {
+      id: "demo-tkt-1",
+      workOrder: workOrders[2],
+      workOrderId: workOrders[2].id,
+      subject: "Intermittent latency spike on Citizen Portal API",
+      description:
+        "Response times exceeded 1.8s between 11:00 and 11:45 IST during peak certificate downloads. Please inspect ingress load balancer metrics.",
+      createdAt: daysAgo(3),
+    },
+    {
+      id: "demo-tkt-2",
+      workOrder: workOrders[1],
+      workOrderId: workOrders[1].id,
+      subject: "Scheduled backup snapshot delayed by 4 hours",
+      description:
+        "Nightly PostgreSQL WAL snapshot for MahaArogya HMIS completed at 06:30 IST instead of the contracted 02:30 IST window.",
+      createdAt: daysAgo(6),
+    },
+    {
+      id: "demo-tkt-3",
+      workOrder: workOrders[0],
+      workOrderId: workOrders[0].id,
+      subject: "SSL certificate renewal alert on eOffice gateway",
+      description:
+        "Automated TLS renewal flagged a DNS TXT mismatch on the document preview subdomain.",
+      resolution:
+        "Updated DNS validation record, renewed wildcard certificate, and verified HTTPS chain across all edge nodes.",
+      createdAt: daysAgo(15),
+    },
+    {
+      id: "demo-tkt-4",
+      workOrder: workOrders[2],
+      workOrderId: workOrders[2].id,
+      subject: "Read-replica CPU saturation during batch sync",
+      description:
+        "Database read-replica spiked to 94% CPU during nightly MIS reporting export.",
+      resolution:
+        "Moved MIS batch export to a dedicated off-peak schedule and tuned connection pooling.",
+      createdAt: daysAgo(24),
+    },
+  ];
+  const usage: Record<string, unknown>[] = [
+    {
+      id: "demo-usage-1",
+      workOrder: workOrders[2],
+      workOrderId: workOrders[2].id,
+      start: "2026-11-01",
+      end: "2026-11-30",
+      amount: "94000.00",
+      items: [
+        { skuCode: "VM-STD-8C32G", quantity: "4", amount: "48000.00" },
+        { skuCode: "DB-PG-4C16G", quantity: "2", amount: "37000.00" },
+        { skuCode: "OBJ-STG-1TB", quantity: "5", amount: "9000.00" },
+      ],
+      invoice: {
+        invoiceNo: invoices[0].invoiceNo,
+        status: invoices[0].status,
+      },
+      createdAt: daysAgo(6),
+    },
+    {
+      id: "demo-usage-2",
+      workOrder: workOrders[1],
+      workOrderId: workOrders[1].id,
+      start: "2026-11-01",
+      end: "2026-11-30",
+      amount: "78800.00",
+      items: [
+        { skuCode: "BSC-VM-16C64G", quantity: "3", amount: "66000.00" },
+        { skuCode: "BSC-BLK-500G", quantity: "4", amount: "12800.00" },
+      ],
+      invoice: {
+        invoiceNo: invoices[1].invoiceNo,
+        status: invoices[1].status,
+      },
+      createdAt: daysAgo(13),
+    },
+    {
+      id: "demo-usage-3",
+      workOrder: workOrders[0],
+      workOrderId: workOrders[0].id,
+      start: "2026-11-01",
+      end: "2026-11-30",
+      amount: "43200.00",
+      items: [
+        { skuCode: "VM-STD-8C32G", quantity: "3", amount: "36000.00" },
+        { skuCode: "OBJ-STG-1TB", quantity: "4", amount: "7200.00" },
+      ],
+      createdAt: daysAgo(19),
+    },
+    {
+      id: "demo-usage-4",
+      workOrder: workOrders[2],
+      workOrderId: workOrders[2].id,
+      start: "2026-10-01",
+      end: "2026-10-31",
+      amount: "88000.00",
+      items: [
+        { skuCode: "VM-STD-8C32G", quantity: "4", amount: "48000.00" },
+        { skuCode: "DB-PG-4C16G", quantity: "2", amount: "37000.00" },
+        { skuCode: "OBJ-STG-1TB", quantity: "1.67", amount: "3000.00" },
+      ],
+      invoice: {
+        invoiceNo: invoices[3].invoiceNo,
+        status: invoices[3].status,
+      },
+      createdAt: daysAgo(45),
+    },
+  ];
   const users = Object.entries(demoAccounts).map(([role, email]) => ({
     id: email,
     name: "Demo User",
@@ -406,6 +997,45 @@ function createSample(role: Role) {
       }
     }
     if ((init.method ?? "GET") !== "GET") {
+      if (
+        pathname === "/api/upload" &&
+        (init.method ?? "GET").toUpperCase() === "POST" &&
+        typeof FormData !== "undefined" &&
+        init.body instanceof FormData
+      ) {
+        const file = init.body.get("file");
+        if (!(file instanceof File)) return unavailable();
+        if (
+          !["application/pdf", "image/jpeg", "image/png"].includes(file.type) ||
+          file.size > 4 * 1024 * 1024
+        ) {
+          return Response.json(
+            { success: false, error: "Use PDF, JPEG or PNG up to 4 MB." },
+            { status: 400 },
+          );
+        }
+        const uploadId = crypto.randomUUID();
+        auditLogs.unshift({
+          id: "demo-" + crypto.randomUUID(),
+          actorEmail: user.email,
+          actorRole: role,
+          action: "DOCUMENT_UPLOADED",
+          entityType: "Upload",
+          entityId: uploadId,
+          createdAt: new Date().toISOString(),
+        });
+        return Response.json(
+          {
+            success: true,
+            data: {
+              url: `/api/upload/${uploadId}`,
+              fileName: file.name,
+              demo: true,
+            },
+          },
+          { status: 201 },
+        );
+      }
       if (typeof init.body !== "string" || !init.body.startsWith("{"))
         return unavailable();
       const body = JSON.parse(init.body);
@@ -607,8 +1237,14 @@ function createSample(role: Role) {
         entry.status = body.status;
         entry.updatedAt = new Date().toISOString();
       } else if (step === "rate-cards" && typeof body.isApproved === "boolean") {
-        rate.isApproved = body.isApproved;
-        rate.updatedAt = new Date().toISOString();
+        const target = rateCards.find((r) => r.id === step || r.id === pathname.split("/")[5]);
+        if (target) {
+          target.isApproved = body.isApproved;
+          target.updatedAt = new Date().toISOString();
+        } else {
+          rate.isApproved = body.isApproved;
+          rate.updatedAt = new Date().toISOString();
+        }
       } else if (pathname === "/api/departments") {
         const nowIso = new Date().toISOString();
         departments.unshift({
@@ -678,22 +1314,44 @@ function createSample(role: Role) {
         invoiceCounts: counts(invoices),
         requestCounts: counts(requisitions),
         projects,
-        requisitions: requisitions.slice(0, 4),
-        totalSanctionedBudget: project.sanctionedBudget,
-        utilizedBudget: project.utilizedBudget,
+        requisitions: requisitions.slice(0, 6),
+        budgetAlerts: projects.filter(
+          (p) =>
+            p.status === "APPROVED" &&
+            Number(p.sanctionedBudget) > 0 &&
+            Number(p.utilizedBudget) >= Number(p.sanctionedBudget) * 0.8,
+        ).length,
+        expiryAlerts: providers.filter(
+          (p) =>
+            p.agreementExpiry &&
+            new Date(p.agreementExpiry).getTime() <= now + 30 * 86400000,
+        ).length,
+        disputes: invoices.filter((i) => i.status === "DISPUTED").length,
+        overdue: pendingInvoices.filter(
+          (i) => now - Date.parse(i.createdAt) > 30 * 86400000,
+        ).length,
+        totalSanctionedBudget: projects
+          .filter((p) => p.status === "APPROVED")
+          .reduce((s, p) => s + Number(p.sanctionedBudget), 0)
+          .toFixed(2),
+        utilizedBudget: projects
+          .filter((p) => p.status === "APPROVED")
+          .reduce((s, p) => s + Number(p.utilizedBudget), 0)
+          .toFixed(2),
         activeRequisitions: requisitions.filter((r) => r.status !== "REJECTED")
           .length,
         issuedWorkOrders: workOrders.length,
         pendingLeg1Count: first.length,
-        pendingLeg1Amount: first.reduce((s, i) => s + Number(i.grossAmount), 0),
-        pendingLeg2Amount: second.reduce(
-          (s, i) => s + Number(i.netPayableToCsp),
-          0,
-        ),
-        totalDisbursed: invoices.reduce(
-          (s, i) => s + Number(i.mahaitDisbursedAmount ?? 0),
-          0,
-        ),
+        pendingLeg1Amount: first
+          .reduce((s, i) => s + Number(i.grossAmount), 0)
+          .toFixed(2),
+        pendingLeg2Count: second.length,
+        pendingLeg2Amount: second
+          .reduce((s, i) => s + Number(i.netPayableToCsp), 0)
+          .toFixed(2),
+        totalDisbursed: invoices
+          .reduce((s, i) => s + Number(i.mahaitDisbursedAmount ?? 0), 0)
+          .toFixed(2),
       });
     }
     if (pathname === "/api/reports/pending-payments") {
@@ -731,10 +1389,17 @@ function createSample(role: Role) {
         ),
       });
     }
-    if (resource === "providers" && step === "rate-cards")
+    if (resource === "providers" && step === "rate-cards") {
+      const providerId = id;
+      const matches = rateCards.filter(
+        (r) =>
+          r.cloudProviderId === providerId &&
+          (!params.has("approvedOnly") || r.isApproved),
+      );
       return ok({
-        rateCards: params.has("approvedOnly") && !rate.isApproved ? [] : [rate],
+        rateCards: matches,
       });
+    }
     if (pathname === "/api/office/overview") {
       const sampleOfficers = [
         {
@@ -906,22 +1571,49 @@ function createSample(role: Role) {
       return ok({
         rows: [
           {
+            projectId: project.id,
+            providerId: cloudProvider.id,
             project: project.name,
             code: project.code,
             provider: cloudProvider.name,
             department: department.name,
-            committed: workOrders.reduce(
-              (v, o) => v + Number(o.totalContractValue),
-              0,
-            ),
-            used: usage.reduce((v, o) => v + Number(o.amount), 0),
-            billed: invoices.reduce((v, i) => v + Number(i.grossAmount), 0),
-            paid: invoices.reduce(
-              (v, i) => v + Number(i.mahaitDisbursedAmount ?? 0),
-              0,
-            ),
-            pending: pendingInvoices.length,
-            idle: usage.filter((r) => !r.amount).length,
+            committed: "1331040.00",
+            used: "182000.00",
+            billed: "214760.00",
+            paid: "110000.00",
+            pending: 2,
+            idle: 0,
+            monthlyEstimate: "94000.00",
+          },
+          {
+            projectId: projHealth.id,
+            providerId: cloudProvider2.id,
+            project: projHealth.name,
+            code: projHealth.code,
+            provider: cloudProvider2.name,
+            department: deptHealth.name,
+            committed: "1115808.00",
+            used: "948000.00",
+            billed: "996000.00",
+            paid: "85500.00",
+            pending: 1,
+            idle: 0,
+            monthlyEstimate: "78800.00",
+          },
+          {
+            projectId: projDms.id,
+            providerId: cloudProvider.id,
+            project: projDms.name,
+            code: projDms.code,
+            provider: cloudProvider.name,
+            department: department.name,
+            committed: "611712.00",
+            used: "43200.00",
+            billed: "109386.00",
+            paid: "0.00",
+            pending: 2,
+            idle: 1,
+            monthlyEstimate: "43200.00",
           },
         ],
       });

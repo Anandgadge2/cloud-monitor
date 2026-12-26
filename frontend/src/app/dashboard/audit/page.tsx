@@ -17,6 +17,7 @@ import {
 import { usePagedList } from "@/components/dashboard/PagedList";
 import { useDashboardUser } from "@/components/layout/DashboardShell";
 import {
+  pageSize,
   RowsPlaceholder,
   Retry,
   useResource,
@@ -26,6 +27,12 @@ import {
   VerticalColumnChart,
 } from "@/components/analytics/EnterpriseCharts";
 import { KpiCard, KpiGrid } from "@/components/ui/KpiCard";
+import {
+  formatRecordId,
+  RecordDetailsModal,
+  RecordIdButton,
+  ViewEyeButton,
+} from "@/components/ui/RecordDetailsModal";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { SmoothTabs, SmoothTabPanel } from "@/components/ui/SmoothTabs";
 import { daysSince, formatDateTime, formatINR } from "@/lib/utils";
@@ -107,6 +114,10 @@ export default function AuditPage() {
   const [entityFilter, setEntityFilter] = useState("");
   const [exporting, setExporting] = useState<string | null>(null);
   const [exportError, setExportError] = useState(false);
+  const [selectedInvoice, setSelectedInvoice] = useState<InvoiceRecord | null>(
+    null,
+  );
+  const [selectedLog, setSelectedLog] = useState<AuditLogRecord | null>(null);
 
   const report = useResource<Record<string, number>>(
     "/api/reports/pending-payments?view=buckets",
@@ -638,35 +649,44 @@ export default function AuditPage() {
               <table className="mobile-records w-full text-left text-xs">
                 <thead className="text-slate-500 border-b border-slate-200 whitespace-nowrap">
                   <tr>
+                    <th className="py-2 pr-3 w-14 text-center">{mr ? "अ.क्र." : "Sr. No."}</th>
                     <th className="py-2 pr-3">{t("payments.invoiceNo")}</th>
                     <th className="py-2 pr-3">{t("requisitions.workOrderNo")}</th>
                     <th className="py-2 pr-3">{t("onboarding.cspName")}</th>
                     <th className="py-2 pr-3 text-right">{t("payments.grossAmount")}</th>
                     <th className="py-2 pr-3 text-right">{t("payments.netPayable")}</th>
                     <th className="py-2 pr-3">{t("dashboard.avgAgingDays")}</th>
-                    <th className="py-2">{t("common.status")}</th>
+                    <th className="py-2 pr-3">{t("common.status")}</th>
+                    <th className="py-2 text-center w-14">{mr ? "पहा" : "View"}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {aging.loading ? (
                     <tr>
-                      <td colSpan={7}>
+                      <td colSpan={9}>
                         <RowsPlaceholder rows={5} />
                       </td>
                     </tr>
                   ) : aging.failed ? null : filteredPending.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-8 text-center text-slate-500">
+                      <td colSpan={9} className="py-8 text-center text-slate-500">
                         {t("common.noRecords")}
                       </td>
                     </tr>
                   ) : (
-                    filteredPending.map((inv) => {
+                    filteredPending.map((inv, idx) => {
                       const days = daysSince(inv.createdAt);
+                      const serialNo = (aging.page - 1) * pageSize + idx + 1;
                       return (
                         <tr key={inv.id} className="hover:bg-slate-50/70">
-                          <td data-label={t("payments.invoiceNo")} className="py-3 pr-3 font-mono font-bold text-slate-900">
-                            {inv.invoiceNo}
+                          <td data-label={mr ? "अ.क्र." : "Sr. No."} className="py-3 pr-3 text-center font-mono font-semibold text-slate-500 tabular-nums">
+                            {serialNo}
+                          </td>
+                          <td data-label={t("payments.invoiceNo")} className="py-3 pr-3">
+                            <RecordIdButton
+                              idLabel={inv.invoiceNo}
+                              onClick={() => setSelectedInvoice(inv)}
+                            />
                           </td>
                           <td data-label={t("requisitions.workOrderNo")} className="py-3 pr-3 font-mono text-slate-700">
                             {inv.workOrder?.workOrderNo || "—"}
@@ -674,10 +694,10 @@ export default function AuditPage() {
                           <td data-label={t("onboarding.cspName")} className="py-3 pr-3 text-slate-700">
                             {inv.cloudProvider?.name || "—"}
                           </td>
-                          <td data-label={t("payments.grossAmount")} className="py-3 pr-3 text-right font-mono">
+                          <td data-label={t("payments.grossAmount")} className="py-3 pr-3 text-right font-mono tabular-nums">
                             {formatINR(inv.grossAmount)}
                           </td>
-                          <td data-label={t("payments.netPayable")} className="py-3 pr-3 text-right font-mono font-semibold text-slate-900">
+                          <td data-label={t("payments.netPayable")} className="py-3 pr-3 text-right font-mono font-semibold text-slate-900 tabular-nums">
                             {formatINR(inv.netPayableToCsp)}
                           </td>
                           <td data-label={t("dashboard.avgAgingDays")} className="py-3 pr-3 font-mono">
@@ -687,8 +707,14 @@ export default function AuditPage() {
                               {days} {t("common.days")}
                             </span>
                           </td>
-                          <td data-label={t("common.status")} className="py-3">
+                          <td data-label={t("common.status")} className="py-3 pr-3">
                             <StatusBadge status={inv.status} />
+                          </td>
+                          <td data-label={mr ? "पहा" : "View"} className="py-3 text-center">
+                            <ViewEyeButton
+                              onClick={() => setSelectedInvoice(inv)}
+                              label={`View details for ${inv.invoiceNo}`}
+                            />
                           </td>
                         </tr>
                       );
@@ -698,6 +724,40 @@ export default function AuditPage() {
               </table>
             </div>
             {aging.controls}
+
+            <RecordDetailsModal
+              open={!!selectedInvoice}
+              onClose={() => setSelectedInvoice(null)}
+              icon={Clock}
+              title={selectedInvoice?.invoiceNo ?? "Invoice Details"}
+              subtitle={
+                selectedInvoice?.workOrder?.workOrderNo
+                  ? `Work Order: ${selectedInvoice.workOrder.workOrderNo}`
+                  : undefined
+              }
+              sections={
+                selectedInvoice
+                  ? [
+                      {
+                        title: "Pending Invoice Summary",
+                        icon: Clock,
+                        fields: [
+                          { label: "Invoice No", value: selectedInvoice.invoiceNo, mono: true },
+                          { label: "Status", value: <StatusBadge status={selectedInvoice.status} /> },
+                          { label: "Work Order No", value: selectedInvoice.workOrder?.workOrderNo || "—", mono: true },
+                          { label: "Cloud Provider", value: selectedInvoice.cloudProvider?.name || "—" },
+                          { label: "Gross Amount (Incl. GST)", value: formatINR(selectedInvoice.grossAmount), mono: true },
+                          { label: "Net Payable to CSP", value: formatINR(selectedInvoice.netPayableToCsp), mono: true },
+                          { label: "Leg 1 Ref (Dept → MahaIT)", value: selectedInvoice.deptPaymentRef || "Pending", mono: true },
+                          { label: "Leg 2 Ref (MahaIT → CSP)", value: selectedInvoice.mahaitDisbursementRef || "Pending", mono: true },
+                          { label: "Aging Days", value: `${daysSince(selectedInvoice.createdAt)} ${t("common.days")}` },
+                          { label: "Submitted At", value: formatDateTime(selectedInvoice.createdAt, locale) },
+                        ],
+                      },
+                    ]
+                  : []
+              }
+            />
           </div>
         )}
 
@@ -734,57 +794,107 @@ export default function AuditPage() {
               <table className="mobile-records w-full text-left text-xs">
                 <thead className="text-slate-500 border-b border-slate-200 whitespace-nowrap">
                   <tr>
+                    <th className="py-2 pr-3 w-14 text-center">{mr ? "अ.क्र." : "Sr. No."}</th>
+                    <th className="py-2 pr-3">{mr ? "नोंद आयडी" : "Log ID"}</th>
                     <th className="py-2 pr-3">{t("audit.timestamp")}</th>
                     <th className="py-2 pr-3">{t("audit.actor")}</th>
                     <th className="py-2 pr-3">{t("audit.role")}</th>
                     <th className="py-2 pr-3">{t("audit.action")}</th>
                     <th className="py-2 pr-3">{t("audit.entity")}</th>
-                    <th className="py-2">{t("audit.ipAddress")}</th>
+                    <th className="py-2 pr-3">{t("audit.ipAddress")}</th>
+                    <th className="py-2 text-center w-14">{mr ? "पहा" : "View"}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {logs.loading ? (
                     <tr>
-                      <td colSpan={6}>
+                      <td colSpan={9}>
                         <RowsPlaceholder rows={6} />
                       </td>
                     </tr>
                   ) : filteredLogs.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="py-8 text-center text-slate-500">
+                      <td colSpan={9} className="py-8 text-center text-slate-500">
                         {t("common.noRecords")}
                       </td>
                     </tr>
                   ) : (
-                    filteredLogs.map((log) => (
-                      <tr key={log.id} className="hover:bg-slate-50/70">
-                        <td data-label={t("audit.timestamp")} className="py-2.5 pr-3 whitespace-nowrap text-slate-500">
-                          {formatDateTime(log.createdAt, locale)}
-                        </td>
-                        <td data-label={t("audit.actor")} className="py-2.5 pr-3 font-medium text-slate-900">
-                          {log.actorEmail || "—"}
-                        </td>
-                        <td data-label={t("audit.role")} className="py-2.5 pr-3">
-                          <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-mono text-[10px] font-semibold">
-                            {log.actorRole || "—"}
-                          </span>
-                        </td>
-                        <td data-label={t("audit.action")} className="py-2.5 pr-3 font-mono font-semibold text-[#0f295c]">
-                          {log.action}
-                        </td>
-                        <td data-label={t("audit.entity")} className="py-2.5 pr-3 font-mono text-slate-700">
-                          {log.entityType} ({log.entityId.slice(0, 8)}…)
-                        </td>
-                        <td data-label={t("audit.ipAddress")} className="py-2.5 font-mono text-slate-500">
-                          {log.ipAddress || "—"}
-                        </td>
-                      </tr>
-                    ))
+                    filteredLogs.map((log, idx) => {
+                      const serialNo = (logs.page - 1) * pageSize + idx + 1;
+                      const logCode = formatRecordId("LOG", log.id, serialNo - 1);
+                      return (
+                        <tr key={log.id} className="hover:bg-slate-50/70">
+                          <td data-label={mr ? "अ.क्र." : "Sr. No."} className="py-2.5 pr-3 text-center font-mono font-semibold text-slate-500 tabular-nums">
+                            {serialNo}
+                          </td>
+                          <td data-label={mr ? "नोंद आयडी" : "Log ID"} className="py-2.5 pr-3">
+                            <RecordIdButton
+                              idLabel={logCode}
+                              onClick={() => setSelectedLog(log)}
+                            />
+                          </td>
+                          <td data-label={t("audit.timestamp")} className="py-2.5 pr-3 whitespace-nowrap text-slate-500">
+                            {formatDateTime(log.createdAt, locale)}
+                          </td>
+                          <td data-label={t("audit.actor")} className="py-2.5 pr-3 font-medium text-slate-900">
+                            {log.actorEmail || "—"}
+                          </td>
+                          <td data-label={t("audit.role")} className="py-2.5 pr-3">
+                            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-mono text-[10px] font-semibold">
+                              {log.actorRole || "—"}
+                            </span>
+                          </td>
+                          <td data-label={t("audit.action")} className="py-2.5 pr-3 font-mono font-semibold text-[#0f295c]">
+                            {log.action}
+                          </td>
+                          <td data-label={t("audit.entity")} className="py-2.5 pr-3 font-mono text-slate-700">
+                            {log.entityType} ({log.entityId.slice(0, 8)}…)
+                          </td>
+                          <td data-label={t("audit.ipAddress")} className="py-2.5 pr-3 font-mono text-slate-500">
+                            {log.ipAddress || "—"}
+                          </td>
+                          <td data-label={mr ? "पहा" : "View"} className="py-2.5 text-center">
+                            <ViewEyeButton
+                              onClick={() => setSelectedLog(log)}
+                              label={`View audit log ${logCode}`}
+                            />
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>
             </div>
             {logs.controls}
+
+            <RecordDetailsModal
+              open={!!selectedLog}
+              onClose={() => setSelectedLog(null)}
+              icon={ShieldAlert}
+              title={selectedLog ? formatRecordId("LOG", selectedLog.id) : "Audit Log"}
+              subtitle={selectedLog?.action}
+              sections={
+                selectedLog
+                  ? [
+                      {
+                        title: "Immutable Audit Event",
+                        icon: ShieldAlert,
+                        fields: [
+                          { label: "Event ID", value: selectedLog.id, mono: true, fullWidth: true },
+                          { label: "Action", value: selectedLog.action, mono: true },
+                          { label: "Timestamp", value: formatDateTime(selectedLog.createdAt, locale) },
+                          { label: "Actor Email", value: selectedLog.actorEmail || "—" },
+                          { label: "Actor Role", value: selectedLog.actorRole || "—", mono: true },
+                          { label: "Entity Type", value: selectedLog.entityType, mono: true },
+                          { label: "Entity ID", value: selectedLog.entityId, mono: true },
+                          { label: "IP Address", value: selectedLog.ipAddress || "—", mono: true },
+                        ],
+                      },
+                    ]
+                  : []
+              }
+            />
           </div>
         )}
 

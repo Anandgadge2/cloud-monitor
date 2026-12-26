@@ -25,9 +25,15 @@ import {
 } from "@/components/onboarding/OnboardingHeader";
 import { KpiCard, KpiGrid } from "@/components/ui/KpiCard";
 import { Modal } from "@/components/ui/Modal";
+import { PageHelpBanner } from "@/components/ui/PageHelpBanner";
+import {
+  RecordDetailsModal,
+  RecordIdButton,
+  ViewEyeButton,
+} from "@/components/ui/RecordDetailsModal";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { apiUrl, uploadEvidence } from "@/lib/api";
-import { formatINR } from "@/lib/utils";
+import { formatDate, formatINR } from "@/lib/utils";
 import type { DepartmentRecord, OnboardingStatus } from "@/types/portal";
 
 const SAMPLE_DEPT_CSV = `code,name,allocatedBudget,nodalOfficerEmail,gstin,tan
@@ -56,6 +62,9 @@ export default function DepartmentsOnboardingPage() {
   } | null>(null);
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [selectedDept, setSelectedDept] = useState<DepartmentRecord | null>(
+    null,
+  );
   const [modalError, setModalError] = useState<string | null>(null);
   const [mode, setMode] = useState<"single" | "bulk">("single");
   const [submitting, setSubmitting] = useState(false);
@@ -268,6 +277,8 @@ export default function DepartmentsOnboardingPage() {
         }
       />
 
+      <PageHelpBanner pageKey="departments" />
+
       {feedback && (
         <div
           className={`rounded-lg border px-4 py-3 text-sm ${
@@ -393,23 +404,37 @@ export default function DepartmentsOnboardingPage() {
           <table className="min-w-full divide-y divide-slate-200 text-sm">
             <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-600">
               <tr>
+                <th className="px-4 py-3 text-center w-16">Sr. No.</th>
+                <th className="px-4 py-3 text-left">Dept ID</th>
                 <th className="px-4 py-3 text-left">Department</th>
                 <th className="px-4 py-3 text-left">Tax IDs</th>
                 <th className="px-4 py-3 text-left">Nodal Officer</th>
                 <th className="px-4 py-3 text-right">Allocated Budget</th>
                 <th className="px-4 py-3 text-left">Status</th>
+                <th className="px-4 py-3 text-center w-16">View</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {pager.items.map((dept) => (
+              {pager.items.map((dept, idx) => (
                 <tr key={dept.id} className="hover:bg-slate-50">
+                  <td className="px-4 py-3 text-center font-mono text-xs font-semibold text-slate-500 tabular-nums">
+                    {(pager.page - 1) * 20 + idx + 1}
+                  </td>
+                  <td className="px-4 py-3 text-xs">
+                    <RecordIdButton
+                      idLabel={dept.code}
+                      onClick={() => setSelectedDept(dept)}
+                    />
+                  </td>
                   <td className="px-4 py-3">
                     <div className="font-semibold text-slate-900">
                       {dept.name}
                     </div>
-                    <div className="text-xs font-mono text-slate-500">
-                      {dept.code}
-                    </div>
+                    {dept.nameMr && (
+                      <div className="text-xs text-slate-500">
+                        {dept.nameMr}
+                      </div>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-xs text-slate-600 space-y-0.5">
                     <div>GSTIN: {dept.gstin || "—"}</div>
@@ -418,11 +443,17 @@ export default function DepartmentsOnboardingPage() {
                   <td className="px-4 py-3 text-xs text-slate-600">
                     {dept.nodalOfficerEmail || "—"}
                   </td>
-                  <td className="px-4 py-3 text-right font-semibold text-slate-900">
+                  <td className="px-4 py-3 text-right font-semibold text-slate-900 tabular-nums">
                     {formatINR(dept.allocatedBudget)}
                   </td>
                   <td className="px-4 py-3">
                     <StatusBadge status={dept.status} />
+                  </td>
+                  <td className="px-4 py-3 text-center">
+                    <ViewEyeButton
+                      onClick={() => setSelectedDept(dept)}
+                      label={`View details for ${dept.name}`}
+                    />
                   </td>
                 </tr>
               ))}
@@ -431,6 +462,42 @@ export default function DepartmentsOnboardingPage() {
         )}
       </div>
       {pager.controls}
+
+      <RecordDetailsModal
+        open={!!selectedDept}
+        onClose={() => setSelectedDept(null)}
+        icon={Building2}
+        title={selectedDept?.name ?? "Department Details"}
+        subtitle={selectedDept ? `Dept ID: ${selectedDept.code}` : undefined}
+        sections={
+          selectedDept
+            ? [
+                {
+                  title: "Department Overview",
+                  icon: Building2,
+                  fields: [
+                    { label: "Department ID / Code", value: selectedDept.code, mono: true },
+                    { label: "Status", value: <StatusBadge status={selectedDept.status} /> },
+                    { label: "Name (English)", value: selectedDept.name },
+                    { label: "Name (Marathi)", value: selectedDept.nameMr || "—" },
+                    { label: "Allocated Budget", value: formatINR(selectedDept.allocatedBudget), mono: true },
+                    { label: "Nodal Officer Email", value: selectedDept.nodalOfficerEmail || "—" },
+                    { label: "GSTIN", value: selectedDept.gstin || "—", mono: true },
+                    { label: "TAN", value: selectedDept.tan || "—", mono: true },
+                    { label: "Address", value: selectedDept.address || "—", fullWidth: true },
+                    {
+                      label: "KYC Document",
+                      value: selectedDept.kycDocUrl ? "Open KYC Document" : "Not uploaded",
+                      href: selectedDept.kycDocUrl ? apiUrl(selectedDept.kycDocUrl) : undefined,
+                    },
+                    { label: "Registered On", value: formatDate(selectedDept.createdAt) },
+                    { label: "Last Updated", value: formatDate(selectedDept.updatedAt) },
+                  ],
+                },
+              ]
+            : []
+        }
+      />
 
       {/* Modal: Single or Bulk Multiple Departments */}
       <Modal

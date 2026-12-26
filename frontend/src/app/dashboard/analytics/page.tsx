@@ -34,6 +34,11 @@ import {
   VerticalColumnChart,
 } from "@/components/analytics/EnterpriseCharts";
 import { KpiCard, KpiGrid } from "@/components/ui/KpiCard";
+import {
+  RecordDetailsModal,
+  RecordIdButton,
+  ViewEyeButton,
+} from "@/components/ui/RecordDetailsModal";
 import { formatINR } from "@/lib/utils";
 import { useAppLocale } from "@/i18n/LocaleProvider";
 
@@ -110,6 +115,7 @@ export default function Analytics() {
   const [riskFilter, setRiskFilter] = useState<RiskFilter>("ALL");
   const [sortBy, setSortBy] = useState<SortKey>("committed");
   const [viewMode, setViewMode] = useState<"table" | "cards">("table");
+  const [selectedRow, setSelectedRow] = useState<Row | null>(null);
 
   const allRows = useMemo(() => query.data?.rows ?? [], [query.data]);
 
@@ -761,6 +767,8 @@ export default function Analytics() {
                 <table className="min-w-full divide-y divide-slate-200 text-xs">
                   <thead className="bg-slate-50 text-[11px] font-semibold uppercase text-slate-600 whitespace-nowrap">
                     <tr>
+                      <th className="px-3 py-2.5 text-center w-14">Sr. No.</th>
+                      <th className="px-3 py-2.5 text-left">Project ID</th>
                       <th className="px-3 py-2.5 text-left">Project</th>
                       <th className="px-3 py-2.5 text-left">Dept / CSP</th>
                       <th className="px-3 py-2.5 text-right">Committed</th>
@@ -769,16 +777,18 @@ export default function Analytics() {
                       <th className="px-3 py-2.5 text-right">Est. / mo</th>
                       <th className="px-3 py-2.5 text-left min-w-[140px]">Invoiced</th>
                       <th className="px-3 py-2.5 text-center">Risk</th>
+                      <th className="px-3 py-2.5 text-center w-14">View</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {pager.items.map((r) => {
+                    {pager.items.map((r, idx) => {
                       const pct =
                         Number(r.committed) > 0
                           ? Math.round(
                               (100 * Number(r.billed)) / Number(r.committed),
                             )
                           : 0;
+                      const serialNo = (pager.page - 1) * 20 + idx + 1;
                       return (
                         <tr
                           key={JSON.stringify([
@@ -788,12 +798,18 @@ export default function Analytics() {
                           ])}
                           className="hover:bg-slate-50/80"
                         >
+                          <td className="px-3 py-3 text-center font-mono font-semibold text-slate-500 tabular-nums">
+                            {serialNo}
+                          </td>
+                          <td className="px-3 py-3">
+                            <RecordIdButton
+                              idLabel={r.code}
+                              onClick={() => setSelectedRow(r)}
+                            />
+                          </td>
                           <td className="px-3 py-3">
                             <div className="font-semibold text-slate-900">
                               {r.project}
-                            </div>
-                            <div className="font-mono text-[11px] text-slate-500">
-                              {r.code}
                             </div>
                           </td>
                           <td className="px-3 py-3">
@@ -804,16 +820,16 @@ export default function Analytics() {
                               {r.provider}
                             </div>
                           </td>
-                          <td className="px-3 py-3 text-right font-mono font-semibold text-slate-900 whitespace-nowrap">
+                          <td className="px-3 py-3 text-right font-mono font-semibold text-slate-900 whitespace-nowrap tabular-nums">
                             {formatINR(r.committed)}
                           </td>
-                          <td className="px-3 py-3 text-right font-mono text-[#b94700] font-semibold whitespace-nowrap">
+                          <td className="px-3 py-3 text-right font-mono text-[#b94700] font-semibold whitespace-nowrap tabular-nums">
                             {formatINR(r.billed)}
                           </td>
-                          <td className="px-3 py-3 text-right font-mono text-emerald-700 font-semibold whitespace-nowrap">
+                          <td className="px-3 py-3 text-right font-mono text-emerald-700 font-semibold whitespace-nowrap tabular-nums">
                             {formatINR(r.paid)}
                           </td>
-                          <td className="px-3 py-3 text-right font-mono text-slate-700 whitespace-nowrap">
+                          <td className="px-3 py-3 text-right font-mono text-slate-700 whitespace-nowrap tabular-nums">
                             {r.monthlyEstimate != null
                               ? formatINR(r.monthlyEstimate)
                               : "—"}
@@ -855,6 +871,12 @@ export default function Analytics() {
                                 </span>
                               )}
                             </div>
+                          </td>
+                          <td className="px-3 py-3 text-center">
+                            <ViewEyeButton
+                              onClick={() => setSelectedRow(r)}
+                              label={`View analytics for ${r.project}`}
+                            />
                           </td>
                         </tr>
                       );
@@ -945,6 +967,60 @@ export default function Analytics() {
           </div>
         </>
       )}
+
+      <RecordDetailsModal
+        open={!!selectedRow}
+        onClose={() => setSelectedRow(null)}
+        icon={BarChart3}
+        title={selectedRow?.project ?? "Project Analytics"}
+        subtitle={
+          selectedRow
+            ? `Project ID: ${selectedRow.code} · ${selectedRow.department}`
+            : undefined
+        }
+        sections={
+          selectedRow
+            ? [
+                {
+                  title: "Financial & Utilization Summary",
+                  icon: IndianRupee,
+                  fields: [
+                    { label: "Project ID / Code", value: selectedRow.code, mono: true },
+                    { label: "Project Name", value: selectedRow.project },
+                    { label: "Department", value: selectedRow.department },
+                    { label: "Cloud Service Provider", value: selectedRow.provider },
+                    { label: "Committed Value", value: formatINR(selectedRow.committed), mono: true },
+                    { label: "Usage Reported", value: formatINR(selectedRow.used), mono: true },
+                    { label: "Billed Amount", value: formatINR(selectedRow.billed), mono: true },
+                    { label: "Disbursed Amount", value: formatINR(selectedRow.paid), mono: true },
+                    {
+                      label: "Monthly Estimate",
+                      value:
+                        selectedRow.monthlyEstimate != null
+                          ? formatINR(selectedRow.monthlyEstimate)
+                          : "—",
+                      mono: true,
+                    },
+                    {
+                      label: "Invoice Utilization",
+                      value: `${
+                        Number(selectedRow.committed) > 0
+                          ? Math.round(
+                              (100 * Number(selectedRow.billed)) /
+                                Number(selectedRow.committed),
+                            )
+                          : 0
+                      }%`,
+                      mono: true,
+                    },
+                    { label: "Open / Unsettled Invoices", value: String(selectedRow.pending), mono: true },
+                    { label: "Zero-Use Reports", value: String(selectedRow.idle), mono: true },
+                  ],
+                },
+              ]
+            : []
+        }
+      />
     </div>
   );
 }

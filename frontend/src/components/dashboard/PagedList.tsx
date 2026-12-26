@@ -114,6 +114,7 @@ export function usePagedList<T>(
     controls,
     failed: result.isError,
     refresh: result.refetch,
+    page,
   };
 }
 

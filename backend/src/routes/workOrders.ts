@@ -53,12 +53,27 @@ router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
         orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }],
         select: {
           id: true,
-          cloudProvider: { select: { name: true } },
+          cloudProvider: {
+            select: { id: true, code: true, name: true, meityEmpanelmentNo: true },
+          },
           workOrderNo: true,
+          sanctionedAmount: true,
+          gstAmount: true,
           totalContractValue: true,
           validFrom: true,
           validTo: true,
-          requisition: { select: { requisitionNo: true } },
+          issuedAt: true,
+          requisition: {
+            select: {
+              id: true,
+              requisitionNo: true,
+              title: true,
+              durationMonths: true,
+              lineItems: true,
+              department: { select: { id: true, code: true, name: true } },
+              project: { select: { id: true, code: true, name: true } },
+            },
+          },
         },
       });
       apiSuccess(res, result('workOrders', rows));

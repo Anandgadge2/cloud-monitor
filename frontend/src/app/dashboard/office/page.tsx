@@ -27,6 +27,11 @@ import {
 } from "@/components/dashboard/queries";
 import { useClientPagination } from "@/components/dashboard/PagedList";
 import { KpiCard, KpiGrid } from "@/components/ui/KpiCard";
+import {
+  formatRecordId,
+  RecordIdButton,
+  ViewEyeButton,
+} from "@/components/ui/RecordDetailsModal";
 import { RoleBadge, StatusBadge } from "@/components/ui/StatusBadge";
 import { SmoothTabs } from "@/components/ui/SmoothTabs";
 import { useAppLocale } from "@/i18n/LocaleProvider";
@@ -551,19 +556,32 @@ export default function OfficeManagementPage() {
           <table className="w-full text-left text-xs">
             <thead className="text-slate-500 border-b border-slate-200 whitespace-nowrap">
               <tr>
+                <th className="py-2 pr-3 w-14 text-center">{mr ? "अ.क्र." : "Sr. No."}</th>
+                <th className="py-2 pr-3">{mr ? "अधिकारी आयडी" : "Officer ID"}</th>
                 <th className="py-2 pr-3">{mr ? "अधिकारी" : "Officer"}</th>
                 <th className="py-2 pr-3">{mr ? "विभाग" : "Department"}</th>
                 <th className="py-2 pr-3">{mr ? "प्रकल्प" : "Projects"}</th>
                 <th className="py-2 pr-3">{mr ? "प्रलंबित कामे" : "Pending"}</th>
                 <th className="py-2 pr-3">{mr ? "कार्यभार" : "Workload"}</th>
-                <th className="py-2">{t("common.actions")}</th>
+                <th className="py-2 text-center w-14">{mr ? "पहा" : "View"}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {pager.items.map((o) => {
+              {pager.items.map((o, idx) => {
                 const style = WORKLOAD_STYLES[o.workload.level];
+                const serialNo = (pager.page - 1) * 20 + idx + 1;
+                const officerCode = formatRecordId("OFF", o.id, serialNo - 1);
                 return (
                   <tr key={o.id} className="hover:bg-slate-50/70">
+                    <td className="py-3 pr-3 text-center font-mono font-semibold text-slate-500 tabular-nums">
+                      {serialNo}
+                    </td>
+                    <td className="py-3 pr-3">
+                      <RecordIdButton
+                        idLabel={officerCode}
+                        onClick={() => setSelected(o)}
+                      />
+                    </td>
                     <td className="py-3 pr-3">
                       <div className="font-bold text-[#190e09]">{o.name}</div>
                       <div className="text-[11px] text-slate-500">
@@ -586,14 +604,11 @@ export default function OfficeManagementPage() {
                         {mr ? style.labelMr : style.label} ({o.workload.capacityPercent}%)
                       </span>
                     </td>
-                    <td className="py-3">
-                      <button
-                        type="button"
+                    <td className="py-3 text-center">
+                      <ViewEyeButton
                         onClick={() => setSelected(o)}
-                        className="text-[#b94700] font-semibold hover:underline cursor-pointer"
-                      >
-                        {t("common.viewDetails")}
-                      </button>
+                        label={`View details for ${o.name}`}
+                      />
                     </td>
                   </tr>
                 );

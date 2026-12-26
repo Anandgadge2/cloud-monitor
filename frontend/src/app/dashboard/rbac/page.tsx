@@ -18,6 +18,12 @@ import { useDashboardUser } from "@/components/layout/DashboardShell";
 import { useResource } from "@/components/dashboard/queries";
 import { apiFetch } from "@/lib/api";
 import { SmoothTabs, SmoothTabPanel } from "@/components/ui/SmoothTabs";
+import {
+  formatRecordId,
+  RecordDetailsModal,
+  RecordIdButton,
+  ViewEyeButton,
+} from "@/components/ui/RecordDetailsModal";
 
 async function apiJson<T>(input: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
@@ -168,6 +174,7 @@ export default function RbacPage() {
   const [assignModalOpen, setAssignModalOpen] = useState(false);
   const [assignUserId, setAssignUserId] = useState("");
   const [assignRoleIds, setAssignRoleIds] = useState<string[]>([]);
+  const [selectedInvite, setSelectedInvite] = useState<InviteItem | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
 
@@ -644,6 +651,8 @@ export default function RbacPage() {
           <table className="min-w-full divide-y divide-slate-200 text-sm">
             <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-600">
               <tr>
+                <th className="px-4 py-3 text-center w-16">Sr. No.</th>
+                <th className="px-4 py-3 text-left">Invite ID</th>
                 <th className="px-4 py-3 text-left">Officer</th>
                 <th className="px-4 py-3 text-left">Scope / Department</th>
                 <th className="px-4 py-3 text-left">Assigned Sub-Roles</th>
@@ -656,14 +665,14 @@ export default function RbacPage() {
               {invites.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={6}
+                    colSpan={8}
                     className="px-4 py-10 text-center text-slate-500"
                   >
                     No invitations sent yet.
                   </td>
                 </tr>
               ) : (
-                invites.map((inv) => {
+                invites.map((inv, idx) => {
                   const status = inv.acceptedAt
                     ? "ACCEPTED"
                     : inv.revokedAt
@@ -671,8 +680,18 @@ export default function RbacPage() {
                       : new Date(inv.expiresAt).getTime() <= Date.now()
                         ? "EXPIRED"
                         : "PENDING";
+                  const invCode = formatRecordId("INV", inv.id, idx);
                   return (
                     <tr key={inv.id} className="hover:bg-slate-50">
+                      <td className="px-4 py-3 text-center font-mono text-xs font-semibold text-slate-500 tabular-nums">
+                        {idx + 1}
+                      </td>
+                      <td className="px-4 py-3 text-xs">
+                        <RecordIdButton
+                          idLabel={invCode}
+                          onClick={() => setSelectedInvite(inv)}
+                        />
+                      </td>
                       <td className="px-4 py-3">
                         <div className="font-semibold text-slate-900">
                           {inv.name}
@@ -715,17 +734,23 @@ export default function RbacPage() {
                       <td className="px-4 py-3 text-xs text-slate-600">
                         {new Date(inv.expiresAt).toLocaleString()}
                       </td>
-                      <td className="px-4 py-3 text-right">
-                        {canInvite && status === "PENDING" && (
-                          <button
-                            type="button"
-                            onClick={() => handleRevokeInvite(inv.id)}
-                            className="inline-flex items-center gap-1 text-xs font-semibold text-rose-700 hover:underline cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            Revoke
-                          </button>
-                        )}
+                      <td className="px-4 py-3">
+                        <div className="flex items-center justify-end gap-2">
+                          <ViewEyeButton
+                            onClick={() => setSelectedInvite(inv)}
+                            label={`View invite ${invCode}`}
+                          />
+                          {canInvite && status === "PENDING" && (
+                            <button
+                              type="button"
+                              onClick={() => handleRevokeInvite(inv.id)}
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-rose-700 hover:underline cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              Revoke
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -1281,6 +1306,63 @@ export default function RbacPage() {
           </div>
         </div>
       )}
+
+      <RecordDetailsModal
+        open={!!selectedInvite}
+        onClose={() => setSelectedInvite(null)}
+        icon={MailPlus}
+        title={selectedInvite?.name ?? "Invitation Details"}
+        subtitle={
+          selectedInvite
+            ? `Invite ID: ${formatRecordId("INV", selectedInvite.id)} · ${selectedInvite.email}`
+            : undefined
+        }
+        sections={
+          selectedInvite
+            ? [
+                {
+                  title: "Invitation Summary",
+                  icon: MailPlus,
+                  fields: [
+                    { label: "Invite ID", value: formatRecordId("INV", selectedInvite.id), mono: true },
+                    { label: "Full Name", value: selectedInvite.name },
+                    { label: "Email", value: selectedInvite.email },
+                    { label: "Scope", value: SCOPE_LABELS[selectedInvite.scope] },
+                    {
+                      label: "Department",
+                      value: selectedInvite.department?.name || "Platform / Global",
+                    },
+                    {
+                      label: "Status",
+                      value: selectedInvite.acceptedAt
+                        ? "ACCEPTED"
+                        : selectedInvite.revokedAt
+                          ? "REVOKED"
+                          : new Date(selectedInvite.expiresAt).getTime() <=
+                              Date.now()
+                            ? "EXPIRED"
+                            : "PENDING",
+                    },
+                    {
+                      label: "Assigned Sub-Roles",
+                      value:
+                        selectedInvite.roles.map((r) => r.name).join(", ") || "—",
+                      fullWidth: true,
+                    },
+                    {
+                      label: "Expires At",
+                      value: new Date(selectedInvite.expiresAt).toLocaleString(),
+                    },
+                    {
+                      label: "Created At",
+                      value: new Date(selectedInvite.createdAt).toLocaleString(),
+                    },
+                  ],
+                },
+              ]
+            : []
+        }
+      />
     </div>
   );
 }

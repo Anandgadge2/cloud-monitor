@@ -24,6 +24,12 @@ import {
   apiJson,
 } from "@/components/onboarding/OnboardingHeader";
 import { KpiCard, KpiGrid } from "@/components/ui/KpiCard";
+import { PageHelpBanner } from "@/components/ui/PageHelpBanner";
+import {
+  RecordDetailsModal,
+  RecordIdButton,
+  ViewEyeButton,
+} from "@/components/ui/RecordDetailsModal";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { formatDate, formatINR } from "@/lib/utils";
 import type {
@@ -61,6 +67,9 @@ export default function ProjectsOnboardingPage() {
   } | null>(null);
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [selectedProject, setSelectedProject] = useState<ProjectRecord | null>(
+    null,
+  );
   const [modalError, setModalError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [form, setForm] = useState({
@@ -194,6 +203,8 @@ export default function ProjectsOnboardingPage() {
           )
         }
       />
+
+      <PageHelpBanner pageKey="projects" />
 
       {feedback && (
         <div
@@ -337,6 +348,8 @@ export default function ProjectsOnboardingPage() {
           <table className="min-w-full divide-y divide-slate-200 text-sm">
             <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-600">
               <tr>
+                <th className="px-4 py-3 text-center w-16">Sr. No.</th>
+                <th className="px-4 py-3 text-left">Project ID</th>
                 <th className="px-4 py-3 text-left">Project</th>
                 <th className="px-4 py-3 text-left">Department</th>
                 <th className="px-4 py-3 text-left">DDO Code</th>
@@ -344,10 +357,11 @@ export default function ProjectsOnboardingPage() {
                 <th className="px-4 py-3 text-left">Valid Until</th>
                 <th className="px-4 py-3 text-left">Budget Utilization</th>
                 <th className="px-4 py-3 text-left">Status</th>
+                <th className="px-4 py-3 text-center w-16">View</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {pager.items.map((p) => {
+              {pager.items.map((p, idx) => {
                 const sanctioned = Number(p.sanctionedBudget || 0);
                 const utilized = Number(p.utilizedBudget || 0);
                 const pct =
@@ -358,13 +372,22 @@ export default function ProjectsOnboardingPage() {
                   p.validUntil ? new Date(p.validUntil) < new Date() : false;
                 return (
                   <tr key={p.id} className="hover:bg-slate-50">
+                    <td className="px-4 py-3 text-center font-mono text-xs font-semibold text-slate-500 tabular-nums">
+                      {(pager.page - 1) * 20 + idx + 1}
+                    </td>
+                    <td className="px-4 py-3 text-xs">
+                      <RecordIdButton
+                        idLabel={p.code}
+                        onClick={() => setSelectedProject(p)}
+                      />
+                    </td>
                     <td className="px-4 py-3">
                       <div className="font-semibold text-slate-900">
                         {p.name}
                       </div>
-                      <div className="text-xs font-mono text-slate-500">
-                        {p.code}
-                      </div>
+                      {p.nameMr && (
+                        <div className="text-xs text-slate-500">{p.nameMr}</div>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-700">
                       {p.department?.name ?? "—"}
@@ -407,6 +430,12 @@ export default function ProjectsOnboardingPage() {
                     <td className="px-4 py-3">
                       <StatusBadge status={p.status} />
                     </td>
+                    <td className="px-4 py-3 text-center">
+                      <ViewEyeButton
+                        onClick={() => setSelectedProject(p)}
+                        label={`View details for ${p.name}`}
+                      />
+                    </td>
                   </tr>
                 );
               })}
@@ -415,6 +444,56 @@ export default function ProjectsOnboardingPage() {
         )}
       </div>
       {pager.controls}
+
+      <RecordDetailsModal
+        open={!!selectedProject}
+        onClose={() => setSelectedProject(null)}
+        icon={FolderKanban}
+        title={selectedProject?.name ?? "Project Details"}
+        subtitle={
+          selectedProject
+            ? `Project ID: ${selectedProject.code}${
+                selectedProject.department?.name
+                  ? ` · ${selectedProject.department.name}`
+                  : ""
+              }`
+            : undefined
+        }
+        sections={
+          selectedProject
+            ? [
+                {
+                  title: "Project & Budget Summary",
+                  icon: FolderKanban,
+                  fields: [
+                    { label: "Project ID / Code", value: selectedProject.code, mono: true },
+                    { label: "Status", value: <StatusBadge status={selectedProject.status} /> },
+                    { label: "Department", value: selectedProject.department?.name || "—" },
+                    { label: "Name (Marathi)", value: selectedProject.nameMr || "—" },
+                    { label: "DDO Code", value: selectedProject.ddoCode || "—", mono: true },
+                    { label: "Budget Head", value: selectedProject.budgetHead || "—", mono: true },
+                    { label: "Sanctioned Budget", value: formatINR(selectedProject.sanctionedBudget), mono: true },
+                    { label: "Utilized Budget", value: formatINR(selectedProject.utilizedBudget), mono: true },
+                    {
+                      label: "Available Balance",
+                      value: formatINR(
+                        Math.max(
+                          0,
+                          Number(selectedProject.sanctionedBudget || 0) -
+                            Number(selectedProject.utilizedBudget || 0),
+                        ),
+                      ),
+                      mono: true,
+                    },
+                    { label: "Valid Until", value: formatDate(selectedProject.validUntil) },
+                    { label: "Registered On", value: formatDate(selectedProject.createdAt) },
+                    { label: "Last Updated", value: formatDate(selectedProject.updatedAt) },
+                  ],
+                },
+              ]
+            : []
+        }
+      />
 
       {/* Modal */}
       {modalOpen &&

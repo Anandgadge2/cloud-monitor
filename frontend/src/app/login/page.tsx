@@ -9,12 +9,13 @@ import { Eye, EyeOff, ArrowRight, ChevronDown } from "lucide-react";
 import { apiFetch, rememberLogin } from "@/lib/api";
 import { demoPassword, demoRole, startDemo } from "@/lib/demo";
 import { PRIMARY_DEMO_ROLES } from "@/lib/demoRbac";
+import { ROLE_GUIDANCE } from "@/lib/portalGuidance";
 import type { AuthUser } from "@/types/portal";
 
 function destination() {
   const next = new URLSearchParams(window.location.search).get("next");
   return next &&
-    /^\/dashboard\/(onboarding(\?tab=(departments|csps))?|requisitions|payments|audit|analytics|operations|office|rbac|users|profile)$/.test(
+    /^\/dashboard\/(guide|onboarding(\/(departments|projects|csps|rate-cards|verification)|\?tab=(departments|csps|projects|ratecards|verification))?|requisitions|payments|audit|analytics|operations|office|rbac|users|profile)$/.test(
       next,
     )
     ? next
@@ -202,6 +203,17 @@ export default function LoginPage() {
                       size={18}
                     />
                   </div>
+                  {demoEmail && (() => {
+                    const selected = PRIMARY_DEMO_ROLES.find(
+                      (item) => item.email === demoEmail,
+                    );
+                    const info = selected ? ROLE_GUIDANCE[selected.role] : null;
+                    return info ? (
+                      <p className="mt-2 rounded-xl bg-black/25 border border-white/25 px-3 py-2 text-xs text-white/90 leading-relaxed">
+                        {c(info.summaryEn, info.summaryMr)}
+                      </p>
+                    ) : null;
+                  })()}
                 </>
               )}
               <label htmlFor="email">{t("login.emailLabel")}</label>
@@ -283,6 +295,31 @@ export default function LoginPage() {
               {c("Use another account", "दुसरे खाते वापरा")}
             </button>
           )}
+          <div className="mt-2 mb-3 rounded-xl bg-black/25 border border-white/20 p-3.5 text-xs text-white/90 space-y-1.5">
+            <div className="font-semibold text-white">
+              {c("New here? 3 quick steps:", "नवीन आहात? ३ सोप्या पायऱ्या:")}
+            </div>
+            <ol className="list-decimal list-inside space-y-1 text-white/80 leading-relaxed">
+              <li>
+                {c(
+                  "Sign in with your official email (or pick a Demo role above).",
+                  "अधिकृत ईमेलने लॉगिन करा (किंवा वरील डेमो भूमिका निवडा).",
+                )}
+              </li>
+              <li>
+                {c(
+                  "Follow the numbered checklist on your Dashboard home.",
+                  "डॅशबोर्डवरील क्रमांकित चेकलिस्टनुसार पुढे जा.",
+                )}
+              </li>
+              <li>
+                {c(
+                  "Click Help (?) in the top bar anytime for steps & terms.",
+                  "पायऱ्या व शब्दांच्या अर्थासाठी कधीही वरच्या मदत (?) बटणावर क्लिक करा.",
+                )}
+              </li>
+            </ol>
+          </div>
           <p className="text-sm">
             {c(
               "For help with access, contact your portal administrator.",

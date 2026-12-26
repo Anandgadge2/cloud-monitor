@@ -265,11 +265,18 @@ export interface WorkOrderRecord {
     id: string;
     requisitionNo: string;
     title: string;
+    durationMonths?: number;
+    lineItems?: RequisitionLineItem[];
     department?: { id: string; name: string; code: string };
     project?: { id: string; name: string; code: string };
   };
   cloudProviderId: string;
-  cloudProvider?: { id: string; name: string; code: string };
+  cloudProvider?: {
+    id: string;
+    name: string;
+    code: string;
+    meityEmpanelmentNo?: string;
+  };
   sanctionedAmount: string;
   gstAmount: string;
   totalContractValue: string;

@@ -32,7 +32,7 @@ export function SmoothTabs<T extends string>({
   activeKey: T;
   onChange: (key: T) => void;
   layoutId: string;
-  variant?: "pill" | "underline" | "segmented";
+  variant?: "pill" | "underline" | "segmented" | "tray";
   className?: string;
 }) {
   const reduced = useReducedMotion();
@@ -61,7 +61,7 @@ export function SmoothTabs<T extends string>({
                   : "text-slate-500 hover:text-slate-800",
               )}
             >
-              {Icon && <Icon className="w-4 h-4" />}
+              {Icon && <Icon className="w-4 h-4" aria-hidden="true" />}
               <span>{tab.label}</span>
               {isActive && (
                 <motion.span
@@ -112,8 +112,55 @@ export function SmoothTabs<T extends string>({
                 />
               )}
               <span className="relative z-10 inline-flex items-center gap-1.5">
-                {Icon && <Icon className="w-4 h-4" />}
+                {Icon && <Icon className="w-4 h-4" aria-hidden="true" />}
                 {tab.label && <span>{tab.label}</span>}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
+
+  if (variant === "tray") {
+    return (
+      <div
+        role="tablist"
+        className={cn(
+          "inline-flex flex-wrap items-center gap-1 rounded-xl border border-slate-200/90 bg-slate-100/90 p-1",
+          className,
+        )}
+      >
+        {tabs.map((tab) => {
+          const isActive = tab.key === activeKey;
+          const Icon = tab.icon;
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              title={tab.title}
+              onClick={() => onChange(tab.key)}
+              className={cn(
+                "relative inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold whitespace-nowrap transition-colors duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b94700]",
+                isActive
+                  ? "text-white"
+                  : "text-slate-600 hover:text-[#190e09]",
+              )}
+            >
+              {isActive && (
+                <motion.span
+                  layoutId={layoutId}
+                  transition={reduced ? { duration: 0 } : TAB_SPRING}
+                  className="absolute inset-0 rounded-lg bg-[#190e09] shadow-xs"
+                />
+              )}
+              <span className="relative z-10 inline-flex items-center gap-2">
+                {Icon && (
+                  <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                )}
+                <span>{tab.label}</span>
               </span>
             </button>
           );
@@ -156,7 +203,7 @@ export function SmoothTabs<T extends string>({
               />
             )}
             <span className="relative z-10 inline-flex items-center gap-2">
-              {Icon && <Icon className="w-4 h-4" />}
+              {Icon && <Icon className="w-4 h-4" aria-hidden="true" />}
               <span>{tab.label}</span>
             </span>
           </button>

@@ -28,6 +28,12 @@ import {
 } from "@/components/onboarding/OnboardingHeader";
 import { KpiCard, KpiGrid } from "@/components/ui/KpiCard";
 import { Modal } from "@/components/ui/Modal";
+import { PageHelpBanner } from "@/components/ui/PageHelpBanner";
+import {
+  RecordDetailsModal,
+  RecordIdButton,
+  ViewEyeButton,
+} from "@/components/ui/RecordDetailsModal";
 import { apiFetch } from "@/lib/api";
 import { formatDate, formatINR } from "@/lib/utils";
 import type { CloudProviderRecord, RateCardItemRecord } from "@/types/portal";
@@ -71,6 +77,9 @@ export default function RateCardsOnboardingPage() {
   } | null>(null);
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [selectedSku, setSelectedSku] = useState<RateCardItemRecord | null>(
+    null,
+  );
   const [modalError, setModalError] = useState<string | null>(null);
   const [csvText, setCsvText] = useState(SAMPLE_RATE_CSV);
   const [csvFileName, setCsvFileName] = useState("");
@@ -247,6 +256,8 @@ export default function RateCardsOnboardingPage() {
           )
         }
       />
+
+      <PageHelpBanner pageKey="rateCards" />
 
       {feedback && (
         <div
@@ -438,7 +449,9 @@ export default function RateCardsOnboardingPage() {
           <table className="min-w-full divide-y divide-slate-200 text-sm">
             <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-600">
               <tr>
-                <th className="px-4 py-3 text-left">SKU</th>
+                <th className="px-4 py-3 text-center w-16">Sr. No.</th>
+                <th className="px-4 py-3 text-left">SKU ID</th>
+                <th className="px-4 py-3 text-left">Service</th>
                 <th className="px-4 py-3 text-left">Category</th>
                 <th className="px-4 py-3 text-left">Currency</th>
                 <th className="px-4 py-3 text-right">Unit Rate</th>
@@ -446,20 +459,27 @@ export default function RateCardsOnboardingPage() {
                 <th className="px-4 py-3 text-right">Incl. GST (INR)</th>
                 <th className="px-4 py-3 text-left">Effective Window</th>
                 <th className="px-4 py-3 text-left">Status</th>
-                {isAdmin && (
-                  <th className="px-4 py-3 text-right">Action</th>
-                )}
+                <th className="px-4 py-3 text-right">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {pager.items.map((item) => (
+              {pager.items.map((item, idx) => (
                 <tr key={item.id} className="hover:bg-slate-50">
+                  <td className="px-4 py-3 text-center font-mono text-xs font-semibold text-slate-500 tabular-nums">
+                    {(pager.page - 1) * 25 + idx + 1}
+                  </td>
+                  <td className="px-4 py-3 text-xs">
+                    <RecordIdButton
+                      idLabel={item.skuCode}
+                      onClick={() => setSelectedSku(item)}
+                    />
+                  </td>
                   <td className="px-4 py-3">
                     <div className="font-semibold text-slate-900">
                       {item.serviceName}
                     </div>
-                    <div className="text-xs font-mono text-slate-500">
-                      {item.skuCode} • per {item.unit}
+                    <div className="text-xs text-slate-500">
+                      per {item.unit}
                     </div>
                   </td>
                   <td className="px-4 py-3 text-xs text-slate-600">
@@ -468,13 +488,13 @@ export default function RateCardsOnboardingPage() {
                   <td className="px-4 py-3 text-xs font-mono text-slate-700">
                     {item.currency || "INR"}
                   </td>
-                  <td className="px-4 py-3 text-right font-semibold text-slate-900 whitespace-nowrap">
+                  <td className="px-4 py-3 text-right font-semibold text-slate-900 whitespace-nowrap tabular-nums">
                     {formatINR(item.unitRate)}
                   </td>
-                  <td className="px-4 py-3 text-right text-xs text-slate-600 whitespace-nowrap">
+                  <td className="px-4 py-3 text-right text-xs text-slate-600 whitespace-nowrap tabular-nums">
                     {item.gstPercent}%
                   </td>
-                  <td className="px-4 py-3 text-right text-xs font-semibold text-slate-800 whitespace-nowrap">
+                  <td className="px-4 py-3 text-right text-xs font-semibold text-slate-800 whitespace-nowrap tabular-nums">
                     {item.currency === "INR" || !item.currency
                       ? gstInclusiveINR(item.unitRate, item.gstPercent)
                       : "Non-INR"}
@@ -495,22 +515,28 @@ export default function RateCardsOnboardingPage() {
                       <span className="text-amber-700">Pending</span>
                     )}
                   </td>
-                  {isAdmin && (
-                    <td className="px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        disabled={busyId === item.id}
-                        onClick={() => handleToggleApprove(item)}
-                        className="text-xs font-semibold text-[#0f295c] hover:underline disabled:opacity-50 cursor-pointer"
-                      >
-                        {busyId === item.id
-                          ? "Saving..."
-                          : item.isApproved
-                            ? "Revoke"
-                            : "Approve"}
-                      </button>
-                    </td>
-                  )}
+                  <td className="px-4 py-3">
+                    <div className="flex items-center justify-end gap-2">
+                      <ViewEyeButton
+                        onClick={() => setSelectedSku(item)}
+                        label={`View details for ${item.skuCode}`}
+                      />
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          disabled={busyId === item.id}
+                          onClick={() => handleToggleApprove(item)}
+                          className="text-xs font-semibold text-[#0f295c] hover:underline disabled:opacity-50 cursor-pointer"
+                        >
+                          {busyId === item.id
+                            ? "Saving..."
+                            : item.isApproved
+                              ? "Revoke"
+                              : "Approve"}
+                        </button>
+                      )}
+                    </div>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -518,6 +544,57 @@ export default function RateCardsOnboardingPage() {
         )}
       </div>
       {pager.controls}
+
+      <RecordDetailsModal
+        open={!!selectedSku}
+        onClose={() => setSelectedSku(null)}
+        icon={FileSpreadsheet}
+        title={selectedSku?.serviceName ?? "SKU Details"}
+        subtitle={
+          selectedSku
+            ? `SKU ID: ${selectedSku.skuCode}${
+                selectedProvider ? ` · ${selectedProvider.name}` : ""
+              }`
+            : undefined
+        }
+        sections={
+          selectedSku
+            ? [
+                {
+                  title: "Rate Card Item Details",
+                  icon: FileSpreadsheet,
+                  fields: [
+                    { label: "SKU Code", value: selectedSku.skuCode, mono: true },
+                    {
+                      label: "Approval Status",
+                      value: selectedSku.isApproved ? "Approved" : "Pending Approval",
+                    },
+                    { label: "Service Category", value: selectedSku.serviceCategory },
+                    { label: "Billing Unit", value: `per ${selectedSku.unit}` },
+                    { label: "Unit Rate (Excl. GST)", value: formatINR(selectedSku.unitRate), mono: true },
+                    { label: "GST Rate", value: `${selectedSku.gstPercent}%`, mono: true },
+                    {
+                      label: "Rate Incl. GST",
+                      value:
+                        selectedSku.currency === "INR" || !selectedSku.currency
+                          ? gstInclusiveINR(selectedSku.unitRate, selectedSku.gstPercent)
+                          : "Non-INR",
+                      mono: true,
+                    },
+                    { label: "Currency", value: selectedSku.currency || "INR", mono: true },
+                    { label: "Effective From", value: formatDate(selectedSku.effectiveFrom) },
+                    {
+                      label: "Effective To",
+                      value: selectedSku.effectiveTo
+                        ? formatDate(selectedSku.effectiveTo)
+                        : "Open-ended",
+                    },
+                  ],
+                },
+              ]
+            : []
+        }
+      />
 
       <Modal
         open={modalOpen}

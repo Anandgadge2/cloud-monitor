@@ -26,8 +26,14 @@ import {
 } from "@/components/onboarding/OnboardingHeader";
 import { KpiCard, KpiGrid } from "@/components/ui/KpiCard";
 import { Modal } from "@/components/ui/Modal";
+import { PageHelpBanner } from "@/components/ui/PageHelpBanner";
+import {
+  RecordDetailsModal,
+  RecordIdButton,
+  ViewEyeButton,
+} from "@/components/ui/RecordDetailsModal";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { uploadEvidence } from "@/lib/api";
+import { apiUrl, uploadEvidence } from "@/lib/api";
 import { formatDate } from "@/lib/utils";
 import type { CloudProviderRecord, OnboardingStatus } from "@/types/portal";
 
@@ -113,6 +119,9 @@ export default function CspsOnboardingPage() {
   } | null>(null);
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [selectedCsp, setSelectedCsp] = useState<CloudProviderRecord | null>(
+    null,
+  );
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [submitting, setSubmitting] = useState(false);
   const [uploadingKey, setUploadingKey] = useState<DocFieldKey | null>(null);
@@ -297,6 +306,8 @@ export default function CspsOnboardingPage() {
         }
       />
 
+      <PageHelpBanner pageKey="csps" />
+
       {feedback && (
         <div
           role="alert"
@@ -426,6 +437,8 @@ export default function CspsOnboardingPage() {
           <table className="min-w-full divide-y divide-slate-200 text-sm">
             <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-600">
               <tr>
+                <th className="px-4 py-3 text-center w-16">Sr. No.</th>
+                <th className="px-4 py-3 text-left">CSP ID</th>
                 <th className="px-4 py-3 text-left">Provider</th>
                 <th className="px-4 py-3 text-left">MeitY Empanelment</th>
                 <th className="px-4 py-3 text-left">Contact</th>
@@ -437,24 +450,35 @@ export default function CspsOnboardingPage() {
                 )}
                 <th className="px-4 py-3 text-left">Agreement Expiry</th>
                 <th className="px-4 py-3 text-left">Status</th>
+                <th className="px-4 py-3 text-center w-16">View</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {pager.items.map((p) => {
+              {pager.items.map((p, idx) => {
                 const docCount = countUploadedDocs(p);
                 const isExpired = p.agreementExpiry
                   ? new Date(p.agreementExpiry) < new Date()
                   : false;
                 return (
                   <tr key={p.id} className="hover:bg-slate-50">
+                    <td className="px-4 py-3 text-center font-mono text-xs font-semibold text-slate-500 tabular-nums">
+                      {(pager.page - 1) * 20 + idx + 1}
+                    </td>
+                    <td className="px-4 py-3 text-xs">
+                      <RecordIdButton
+                        idLabel={p.code}
+                        onClick={() => setSelectedCsp(p)}
+                      />
+                    </td>
                     <td className="px-4 py-3">
                       <div className="font-semibold text-slate-900">
                         {p.name}
                       </div>
-                      <div className="text-xs font-mono text-slate-500">
-                        {p.code}
-                        {p.platform ? ` • ${p.platform}` : ""}
-                      </div>
+                      {p.platform && (
+                        <div className="text-xs text-slate-500">
+                          {p.platform}
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-3 font-mono text-xs text-slate-700">
                       {p.meityEmpanelmentNo}
@@ -502,6 +526,12 @@ export default function CspsOnboardingPage() {
                     <td className="px-4 py-3">
                       <StatusBadge status={p.status} />
                     </td>
+                    <td className="px-4 py-3 text-center">
+                      <ViewEyeButton
+                        onClick={() => setSelectedCsp(p)}
+                        label={`View details for ${p.name}`}
+                      />
+                    </td>
                   </tr>
                 );
               })}
@@ -510,6 +540,55 @@ export default function CspsOnboardingPage() {
         )}
       </div>
       {pager.controls}
+
+      <RecordDetailsModal
+        open={!!selectedCsp}
+        onClose={() => setSelectedCsp(null)}
+        icon={Cloud}
+        title={selectedCsp?.name ?? "Cloud Provider Details"}
+        subtitle={
+          selectedCsp
+            ? `CSP ID: ${selectedCsp.code} · ${selectedCsp.meityEmpanelmentNo}`
+            : undefined
+        }
+        sections={
+          selectedCsp
+            ? [
+                {
+                  title: "Provider Identity & Compliance",
+                  icon: Cloud,
+                  fields: [
+                    { label: "CSP ID / Code", value: selectedCsp.code, mono: true },
+                    { label: "Status", value: <StatusBadge status={selectedCsp.status} /> },
+                    { label: "Platform", value: selectedCsp.platform || "—" },
+                    { label: "MeitY Empanelment No", value: selectedCsp.meityEmpanelmentNo, mono: true },
+                    { label: "GSTIN", value: selectedCsp.gstin || "—", mono: true },
+                    { label: "PAN", value: selectedCsp.pan || "—", mono: true },
+                    { label: "Official Email", value: selectedCsp.contactEmail },
+                    { label: "Contact Phone", value: selectedCsp.contactPhone || "—" },
+                    { label: "Agreement Expiry", value: formatDate(selectedCsp.agreementExpiry) },
+                    { label: "Submitted On", value: formatDate(selectedCsp.createdAt) },
+                  ],
+                },
+                ...(canSeeDocs
+                  ? [
+                      {
+                        title: `Compliance Documents (${countUploadedDocs(selectedCsp)}/6)`,
+                        icon: FileCheck2,
+                        fields: REQUIRED_DOCS.map((doc) => ({
+                          label: doc.label,
+                          value: selectedCsp[doc.key] ? "Open Document" : "Missing",
+                          href: selectedCsp[doc.key]
+                            ? apiUrl(selectedCsp[doc.key]!)
+                            : undefined,
+                        })),
+                      },
+                    ]
+                  : []),
+              ]
+            : []
+        }
+      />
 
       <Modal
         open={modalOpen}

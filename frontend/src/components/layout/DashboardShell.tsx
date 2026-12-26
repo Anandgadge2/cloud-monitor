@@ -21,6 +21,7 @@ import {
   CreditCard,
   FileSpreadsheet,
   FolderKanban,
+  HelpCircle,
   LayoutDashboard,
   LayoutGrid,
   LogOut,
@@ -33,6 +34,8 @@ import {
   X,
 } from "lucide-react";
 import { LanguageSwitcher } from "@/components/ui/LanguageSwitcher";
+import { PortalHelpDrawer } from "@/components/ui/PortalHelpDrawer";
+import { useAppLocale } from "@/i18n/LocaleProvider";
 
 import { cn } from "@/lib/utils";
 import { apiFetch, takeLogin } from "@/lib/api";
@@ -165,6 +168,7 @@ const NAV_ITEMS: NavItem[] = [
 interface SubNavItem {
   href: string;
   label: string;
+  labelMr: string;
   icon: React.ComponentType<{ className?: string }>;
   visible: (role: Role) => boolean;
 }
@@ -173,36 +177,42 @@ const ONBOARDING_SUB_ITEMS: SubNavItem[] = [
   {
     href: "/dashboard/onboarding",
     label: "Overview",
+    labelMr: "आढावा",
     icon: LayoutGrid,
     visible: () => true,
   },
   {
     href: "/dashboard/onboarding/departments",
     label: "Departments",
+    labelMr: "विभाग",
     icon: Building2,
     visible: (r) => r !== "CSP_PROVIDER",
   },
   {
     href: "/dashboard/onboarding/projects",
     label: "Projects",
+    labelMr: "प्रकल्प",
     icon: FolderKanban,
     visible: (r) => r !== "CSP_PROVIDER",
   },
   {
     href: "/dashboard/onboarding/csps",
     label: "Cloud Providers",
+    labelMr: "क्लाउड प्रदाता",
     icon: Cloud,
     visible: () => true,
   },
   {
     href: "/dashboard/onboarding/rate-cards",
     label: "Rate Cards",
+    labelMr: "दरपत्रके",
     icon: FileSpreadsheet,
     visible: () => true,
   },
   {
     href: "/dashboard/onboarding/verification",
     label: "Approvals",
+    labelMr: "मंजुरी रांग",
     icon: ShieldCheck,
     visible: (r) =>
       r === "MAHAIT_ADMIN" ||
@@ -215,6 +225,8 @@ const SIDEBAR_PIN_KEY = "mahait_sidebar_pinned";
 
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   const t = useTranslations();
+  const { locale } = useAppLocale();
+  const mr = locale === "mr";
   const pathname = usePathname();
   const router = useRouter();
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -222,6 +234,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const [logoutFailed, setLogoutFailed] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   useEffect(() => {
     if (!mobileOpen) return;
     const wide = window.matchMedia("(min-width: 1024px)");
@@ -236,7 +249,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       document.removeEventListener("keydown", escape);
     };
   }, [mobileOpen]);
-  const [pinned, setPinned] = useState(false);
+  const [pinned, setPinned] = useState(true);
   const [hovered, setHovered] = useState(false);
   const reduced = useReducedMotion();
   const mainRef = React.useRef<HTMLElement>(null);
@@ -254,7 +267,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (typeof window !== "undefined") {
       const saved = window.localStorage.getItem(SIDEBAR_PIN_KEY);
-      if (saved === "true") setPinned(true);
+      if (saved === "false") setPinned(false);
+      else if (saved === "true") setPinned(true);
     }
   }, []);
 
@@ -390,6 +404,18 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             </div>
 
             <div className="flex items-center justify-end gap-2 sm:gap-3 min-w-0 flex-1">
+              <button
+                type="button"
+                onClick={() => setHelpOpen(true)}
+                aria-label={mr ? "मदत व मार्गदर्शन उघडा" : "Open help and step guide"}
+                title={mr ? "मदत व मार्गदर्शन" : "Help & Step Guide"}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-orange-200/90 bg-[#fff8f3] hover:bg-orange-100/80 px-2.5 py-1.5 text-xs font-semibold text-[#b94700] transition-colors cursor-pointer shrink-0"
+              >
+                <HelpCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span className="hidden sm:inline whitespace-nowrap">
+                  {mr ? "मदत" : "Help"}
+                </span>
+              </button>
               <LanguageSwitcher variant="light" className="shrink-0" />
               <span className="hidden xl:inline-flex items-center text-xs font-medium text-slate-500 pl-3 border-l border-slate-200 whitespace-nowrap">
                 {t(`roles.${user.role}`)}
@@ -433,10 +459,10 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               )}
             </AnimatePresence>
 
-            {/* Desktop Liquid Glass Auto-Collapsible Sidebar (76px -> 260px on hover or pin) */}
+            {/* Desktop Liquid Glass Auto-Collapsible Sidebar (76px -> 296px on hover or pin) */}
             <motion.aside
               initial={false}
-              animate={{ width: isExpanded ? 260 : 76 }}
+              animate={{ width: isExpanded ? 296 : 76 }}
               transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
               onMouseEnter={() => setHovered(true)}
               onMouseLeave={() => setHovered(false)}
@@ -569,7 +595,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                                   )}
                                 >
                                   <SubIcon className="w-3.5 h-3.5 shrink-0" />
-                                  <span className="truncate">{sub.label}</span>
+                                  <span className="truncate">{mr ? sub.labelMr : sub.label}</span>
                                 </Link>
                               );
                             })}
@@ -747,7 +773,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                                       )}
                                     >
                                       <SubIcon className="w-3.5 h-3.5 shrink-0" />
-                                      <span>{sub.label}</span>
+                                      <span>{mr ? sub.labelMr : sub.label}</span>
                                     </Link>
                                   );
                                 })}
@@ -826,6 +852,11 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               </div>
             </main>
           </div>
+          <PortalHelpDrawer
+            open={helpOpen}
+            onClose={() => setHelpOpen(false)}
+            role={user.role}
+          />
         </div>
       </DashboardUserContext.Provider>
     </SessionQueries>

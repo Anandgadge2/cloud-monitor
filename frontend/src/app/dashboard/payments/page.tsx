@@ -27,6 +27,7 @@ import {
   useOptions,
 } from "@/components/dashboard/queries";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { PageHelpBanner } from "@/components/ui/PageHelpBanner";
 import { SmoothTabs, SmoothTabPanel } from "@/components/ui/SmoothTabs";
 import { InvoiceStepper } from "@/components/ui/WorkflowStepper";
 import { computeInvoicePreview, formatDate, formatINR } from "@/lib/utils";
@@ -124,6 +125,8 @@ function PaymentsContent() {
   const [billingPeriodEnd, setBillingPeriodEnd] = useState("");
   const [baseAmount, setBaseAmount] = useState("");
   const [invoiceDocUrl, setInvoiceDocUrl] = useState("");
+  const [invoiceDocName, setInvoiceDocName] = useState("");
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadingDoc, setUploadingDoc] = useState(false);
 
   const [legRefMap, setLegRefMap] = useState<Record<string, string>>({});
@@ -157,6 +160,7 @@ function PaymentsContent() {
   const loading = ledger.loading;
   const handleInvoiceDocUpload = async (file: File) => {
     setUploadingDoc(true);
+    setUploadError(null);
     setFeedback(null);
     try {
       const fd = new FormData();
@@ -165,10 +169,19 @@ function PaymentsContent() {
       const res = await apiFetch("/api/upload", { method: "POST", body: fd });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        setFeedback({ type: "error", text: json.error || "Upload failed" });
+        const msg = json.error || "Upload failed";
+        setUploadError(msg);
+        setInvoiceDocUrl("");
+        setInvoiceDocName("");
+        setFeedback({ type: "error", text: msg });
         return;
       }
       setInvoiceDocUrl(json.data.url);
+      setInvoiceDocName(file.name);
+    } catch {
+      const msg = "Upload failed. Please try again.";
+      setUploadError(msg);
+      setFeedback({ type: "error", text: msg });
     } finally {
       setUploadingDoc(false);
     }
@@ -232,6 +245,8 @@ function PaymentsContent() {
       setInvoiceNo("");
       setBaseAmount("");
       setInvoiceDocUrl("");
+      setInvoiceDocName("");
+      setUploadError(null);
       setActiveTab("ledger");
     } finally {
       setSubmitting(false);
@@ -518,6 +533,8 @@ function PaymentsContent() {
         <p className="text-sm text-slate-500 mt-1">{t("payments.subtitle")}</p>
       </div>
 
+      <PageHelpBanner pageKey="payments" />
+
       <AnimatePresence mode="wait">
         {feedback && (
           <motion.div
@@ -696,29 +713,65 @@ function PaymentsContent() {
                   </div>
                 </div>
 
-                <div className="p-3 rounded-xl border border-dashed border-slate-300 space-y-1.5">
-                  <div className="text-xs font-semibold text-slate-700">
-                    {t("payments.invoiceDoc")}
+                <div
+                  className={`p-3.5 rounded-xl border border-dashed space-y-2 ${
+                    uploadError
+                      ? "border-rose-300 bg-rose-50/50"
+                      : invoiceDocUrl
+                        ? "border-emerald-300 bg-emerald-50/40"
+                        : "border-slate-300 bg-slate-50/40"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-xs font-semibold text-slate-700">
+                      {t("payments.invoiceDoc")}
+                    </div>
+                    <span className="text-[11px] text-slate-500">
+                      PDF, JPG, or PNG (max 4 MB)
+                    </span>
                   </div>
-                  <input
-                    type="file"
-                    accept=".pdf,image/*"
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      if (f) handleInvoiceDocUpload(f);
-                    }}
-                    className="text-xs"
-                  />
-                  {uploadingDoc && (
-                    <div className="inline-flex items-center gap-1.5 text-xs text-blue-700">
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      {t("common.uploading")}
-                    </div>
-                  )}
-                  {invoiceDocUrl && (
-                    <div className="text-xs text-emerald-700 truncate">
-                      ✓ {invoiceDocUrl}
-                    </div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">
+                      {uploadingDoc ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600" />
+                      ) : (
+                        <FilePlus2 className="w-3.5 h-3.5 text-slate-500" />
+                      )}
+                      {uploadingDoc
+                        ? t("common.uploading")
+                        : invoiceDocUrl
+                          ? "Replace File"
+                          : "Choose File"}
+                      <input
+                        type="file"
+                        accept=".pdf,.jpg,.jpeg,.png"
+                        className="sr-only"
+                        disabled={uploadingDoc}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) void handleInvoiceDocUpload(f);
+                          e.target.value = "";
+                        }}
+                      />
+                    </label>
+                    {invoiceDocUrl && !uploadingDoc && (
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 truncate max-w-full">
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">
+                          {invoiceDocName || invoiceDocUrl}
+                        </span>
+                        {demo && (
+                          <span className="text-[11px] text-emerald-600/80 font-normal shrink-0">
+                            (demo only)
+                          </span>
+                        )}
+                      </span>
+                    )}
+                  </div>
+                  {uploadError && (
+                    <p role="alert" className="text-xs font-medium text-rose-700">
+                      {uploadError}
+                    </p>
                   )}
                 </div>
 
