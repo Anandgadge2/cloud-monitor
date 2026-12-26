@@ -57,15 +57,14 @@ export function KpiCard({
           : "xl:border-l xl:border-slate-200/80 xl:px-6";
 
   const sharedCls = cn(
-    "group relative flex min-w-0 w-full flex-col justify-between gap-2.5 overflow-hidden text-left rounded-xl border border-slate-200/80 bg-white p-3 sm:p-4 transition-all duration-200 ease-out xl:gap-3 xl:rounded-none xl:border-y-0 xl:border-r-0 xl:py-5",
+    "group relative flex min-w-0 w-full flex-col justify-between gap-2.5 text-left rounded-xl border border-slate-200/80 bg-white p-3 sm:p-4 transition-all duration-200 ease-out xl:gap-3 xl:rounded-none xl:border-y-0 xl:border-r-0 xl:py-5",
     "hover:bg-[#faf9f7] hover:border-[#b94700]/35 hover:shadow-xs xl:hover:border-slate-200/80 xl:hover:shadow-none",
-    "after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:origin-left after:bg-[#b94700] after:transition-transform after:duration-200 after:ease-out",
     interactive
       ? "cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b94700] focus-visible:ring-inset"
       : "cursor-default",
     active
-      ? "bg-[#faf9f7] border-[#b94700]/50 after:scale-x-100"
-      : "xl:bg-transparent after:scale-x-0 hover:after:scale-x-100",
+      ? "bg-[#faf9f7] border-[#b94700]/50 ring-1 ring-[#b94700]/30 xl:ring-0"
+      : "xl:bg-transparent",
     spacingCls,
     className,
   );
@@ -103,7 +102,7 @@ export function KpiCard({
         </span>
       </div>
 
-      <div className="text-[clamp(0.95rem,4.4vw,1.5rem)] sm:text-2xl xl:text-[30px] font-semibold tracking-tight text-[#190e09] tabular-nums leading-tight xl:leading-none transition-transform duration-200 group-hover:translate-x-0.5">
+      <div className="text-[clamp(0.95rem,4.4vw,1.5rem)] sm:text-2xl xl:text-[30px] font-semibold tracking-tight text-[#190e09] tabular-nums leading-tight xl:leading-none">
         {loading ? (
           <span className="block w-3/5 h-6 sm:h-8 rounded bg-slate-100 motion-safe:animate-pulse" />
         ) : (
@@ -114,10 +113,16 @@ export function KpiCard({
       <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs text-slate-500 group-hover:text-slate-700 transition-colors duration-200 min-w-0 pt-0.5">
         <span className="flex items-center gap-1.5 min-w-0">
           {Icon && (
-            <Icon
-              className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-slate-400 group-hover:text-[#b94700] transition-colors duration-200 shrink-0"
+            <span
+              className={cn(
+                "inline-flex items-center justify-center w-5 h-5 rounded-md bg-slate-100/80 text-slate-400 transition-all duration-200 shrink-0",
+                "group-hover:bg-orange-50 group-hover:text-[#b94700] group-hover:scale-105",
+                active && "bg-orange-50 text-[#b94700]",
+              )}
               aria-hidden="true"
-            />
+            >
+              <Icon className="w-3.5 h-3.5" />
+            </span>
           )}
           <span className="truncate tabular-nums">
             {loading ? "\u00a0" : (sub ?? "\u00a0")}
