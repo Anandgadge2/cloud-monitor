@@ -3,6 +3,7 @@ import { serviceRows } from "@/lib/serviceSheet";
 
 import { usePagedList } from "@/components/dashboard/PagedList";
 import React, { Suspense, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import Decimal from "decimal.js";
@@ -27,6 +28,7 @@ import {
   useOptions,
 } from "@/components/dashboard/queries";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { SmoothTabs, SmoothTabPanel } from "@/components/ui/SmoothTabs";
 import { RequisitionStepper } from "@/components/ui/WorkflowStepper";
 import { formatDate, formatINR } from "@/lib/utils";
 import { apiFetch, apiUrl } from "@/lib/api";
@@ -48,6 +50,9 @@ const REQ_STATUSES: Array<"ALL" | RequisitionStatus> = [
   "SUBMITTED_TO_APPROVING_AUTH",
   "DEPT_APPROVED",
   "MAHAIT_SCRUTINY",
+  "RECOMMENDED_TO_CSP",
+  "QUOTATION_SUBMITTED",
+  "QUOTATION_ACCEPTED",
   "TECH_APPROVED",
   "FINANCE_SANCTIONED",
   "WORK_ORDER_ISSUED",
@@ -125,12 +130,17 @@ function RequisitionsContent() {
 
   const canBuild =
     user.role === "DEPT_NODAL_OFFICER" || user.role === "MAHAIT_ADMIN";
+  const isDeptUser =
+    user.role === "DEPT_NODAL_OFFICER" || user.role === "DEPT_APPROVING_AUTH";
   const isApprovingAuth = user.role === "DEPT_APPROVING_AUTH";
+  const isCsp = user.role === "CSP_PROVIDER";
   const isReviewer =
     user.role === "MAHAIT_REVIEWER" || user.role === "MAHAIT_ADMIN";
   const canSanction =
     isApprovingAuth ||
-    (user.id.startsWith("demo-") && user.role === "MAHAIT_ADMIN");
+    user.role === "MAHAIT_ADMIN";
+  const canDecideQuotation =
+    isDeptUser || user.role === "MAHAIT_ADMIN";
 
   const statusParam = searchParams.get("status");
   const initialStatus: "ALL" | RequisitionStatus =
@@ -161,6 +171,13 @@ function RequisitionsContent() {
   const [skuChoice, setSelectedSku] = useState("");
   const [lineItems, setLineItems] = useState<DraftLineItem[]>([]);
   const [remarksMap, setRemarksMap] = useState<Record<string, string>>({});
+  const [recommendMap, setRecommendMap] = useState<Record<string, string[]>>({});
+  const [quoteFormMap, setQuoteFormMap] = useState<
+    Record<
+      string,
+      { quotationNo: string; monthlyCost: string; validUntil: string; remarks: string }
+    >
+  >({});
 
   useEffect(() => {
     const sp = searchParams.get("status");
@@ -189,7 +206,9 @@ function RequisitionsContent() {
     "projects",
   );
   const providerQuery = useOptions<CloudProviderRecord>(
-    builder ? "/api/providers?view=options" : null,
+    builder || (isReviewer && activeTab === "workflow")
+      ? "/api/providers?view=options"
+      : null,
     "providers",
   );
   const projects = useMemo(
@@ -431,6 +450,128 @@ function RequisitionsContent() {
         return;
       }
       setFeedback({ type: "success", text: "Work Order issued successfully" });
+      requests.refresh?.();
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleRecommendCsp = async (req: RequisitionRecord) => {
+    const selected = recommendMap[req.id] ?? [];
+    if (!selected.length) {
+      setFeedback({
+        type: "error",
+        text: "Select at least one approved CSP to recommend.",
+      });
+      return;
+    }
+    setBusyKey(`${req.id}-RECOMMEND`);
+    setFeedback(null);
+    try {
+      const res = await apiFetch(`/api/requisitions/${req.id}/recommend-csp`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          cloudProviderIds: selected,
+          scrutinyRemarks:
+            remarksMap[req.id]?.trim() ||
+            "Reviewed by MahaIT and recommended to CSP(s) for formal quotation.",
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setFeedback({
+          type: "error",
+          text: json.error || "Failed to recommend to CSP",
+        });
+        return;
+      }
+      setFeedback({
+        type: "success",
+        text: `Recommended ${req.requisitionNo} to ${selected.length} CSP(s) for quotation.`,
+      });
+      requests.refresh?.();
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleSubmitQuotation = async (req: RequisitionRecord) => {
+    const form = quoteFormMap[req.id];
+    const monthlyCost = form?.monthlyCost?.trim();
+    if (!monthlyCost || Number(monthlyCost) <= 0) {
+      setFeedback({
+        type: "error",
+        text: "Enter a valid positive monthly cost for your quotation.",
+      });
+      return;
+    }
+    setBusyKey(`${req.id}-QUOTE`);
+    setFeedback(null);
+    try {
+      const res = await apiFetch(`/api/requisitions/${req.id}/quotations`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          quotationNo: form?.quotationNo?.trim() || undefined,
+          monthlyCost,
+          validUntil: form?.validUntil || undefined,
+          remarks: form?.remarks?.trim() || undefined,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setFeedback({
+          type: "error",
+          text: json.error || "Failed to submit quotation",
+        });
+        return;
+      }
+      setFeedback({
+        type: "success",
+        text: `Quotation submitted for ${req.requisitionNo}.`,
+      });
+      requests.refresh?.();
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleQuotationDecision = async (
+    req: RequisitionRecord,
+    quotationId: string,
+    decision: "ACCEPT" | "REJECT",
+  ) => {
+    setBusyKey(`${quotationId}-${decision}`);
+    setFeedback(null);
+    try {
+      const res = await apiFetch(
+        `/api/requisitions/${req.id}/quotations/${quotationId}/decision`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            decision,
+            remarks: remarksMap[req.id]?.trim() || undefined,
+          }),
+        },
+      );
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setFeedback({
+          type: "error",
+          text: json.error || "Failed to save quotation decision",
+        });
+        return;
+      }
+      setFeedback({
+        type: "success",
+        text:
+          decision === "ACCEPT"
+            ? "Quotation accepted! You can now issue the Work Order."
+            : "Quotation rejected.",
+      });
+      requests.refresh?.();
     } finally {
       setBusyKey(null);
     }
@@ -466,8 +607,11 @@ function RequisitionsContent() {
       </AnimatePresence>
 
       {/* Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
-        {[
+      <SmoothTabs
+        layoutId="requisitionsActiveTab"
+        activeKey={activeTab}
+        onChange={setActiveTab}
+        tabs={[
           ...(canBuild
             ? [
                 {
@@ -487,25 +631,8 @@ function RequisitionsContent() {
             label: t("requisitions.tabWorkOrders"),
             icon: FileCheck2,
           },
-        ].map((tab) => {
-          const Icon = tab.icon;
-          return (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => setActiveTab(tab.key)}
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                activeTab === tab.key
-                  ? "bg-[#190e09] text-white shadow-sm"
-                  : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-100"
-              }`}
-            >
-              <Icon className="w-4 h-4" />
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
+        ]}
+      />
 
       {/* Filter Bar for Workbench & Work Orders */}
       {activeTab !== "builder" && (
@@ -545,7 +672,7 @@ function RequisitionsContent() {
       {loading ? (
         <RowsPlaceholder />
       ) : (
-        <>
+        <SmoothTabPanel panelKey={activeTab}>
           {/* Tab 1: Requisition Builder */}
           {activeTab === "builder" && canBuild && (
             <div className="grid lg:grid-cols-12 gap-6">
@@ -933,17 +1060,341 @@ function RequisitionsContent() {
                           ? "मागणी तपशील"
                           : "Review requested services"}
                       </summary>
-                      <p>{req.justification}</p>
-                      {req.lineItems?.map((line, i) => (
-                        <p key={i}>
-                          {line.skuCode} · {line.serviceName} · {line.quantity}{" "}
-                          × {formatINR(line.unitRate)}
-                        </p>
-                      ))}
+                      <p className="text-slate-600 mt-1">{req.justification}</p>
+                      <div className="mt-2 divide-y divide-slate-100">
+                        {req.lineItems?.map((line, i) => (
+                          <p key={i} className="py-1 text-xs text-slate-700">
+                            <span className="font-mono font-semibold text-slate-500">
+                              {line.skuCode}
+                            </span>{" "}
+                            · {line.serviceName} · {line.quantity} ×{" "}
+                            {formatINR(line.unitRate)}
+                          </p>
+                        ))}
+                      </div>
                     </details>
+
+                    {/* CSP Quotations Table — sealed bid: CSP sees only own quote; Dept & MahaIT see all */}
+                    {req.quotations && req.quotations.length > 0 && (
+                      <div className="pt-3 border-t border-slate-200/80 space-y-2.5">
+                        <div className="flex items-center justify-between">
+                          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                            {t("requisitions.quotationsHeading")} (
+                            {req.quotations.length})
+                          </h4>
+                          {isCsp && (
+                            <span className="text-[11px] text-slate-400">
+                              Sealed bid — only visible to you & Department
+                            </span>
+                          )}
+                        </div>
+                        <div className="divide-y divide-slate-100">
+                          {req.quotations.map((q) => (
+                            <div
+                              key={q.id}
+                              className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                            >
+                              <div className="space-y-0.5 min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-semibold text-[#190e09]">
+                                    {q.cloudProvider?.name || "CSP"}
+                                  </span>
+                                  {q.quotationNo && (
+                                    <span className="font-mono text-slate-400">
+                                      {q.quotationNo}
+                                    </span>
+                                  )}
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                                      q.status === "ACCEPTED"
+                                        ? "bg-emerald-50 text-emerald-700"
+                                        : q.status === "SUBMITTED"
+                                          ? "bg-violet-50 text-violet-700"
+                                          : q.status === "REJECTED"
+                                            ? "bg-rose-50 text-rose-700"
+                                            : "bg-amber-50 text-amber-700"
+                                    }`}
+                                  >
+                                    {q.status}
+                                  </span>
+                                </div>
+                                {q.status !== "REQUESTED" ? (
+                                  <div className="text-slate-600 tabular-nums">
+                                    Monthly:{" "}
+                                    <strong className="text-[#190e09]">
+                                      {formatINR(q.monthlyCost)}
+                                    </strong>{" "}
+                                    · Total (incl. 18% GST):{" "}
+                                    <strong className="text-[#b94700]">
+                                      {formatINR(q.grandTotal)}
+                                    </strong>
+                                    {q.validUntil && (
+                                      <>
+                                        {" "}
+                                        · Valid until{" "}
+                                        {formatDate(q.validUntil, locale)}
+                                      </>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <div className="text-slate-400">
+                                    Recommended — awaiting quotation submission
+                                  </div>
+                                )}
+                                {q.remarks && (
+                                  <p className="text-slate-500">{q.remarks}</p>
+                                )}
+                                {q.decisionRemarks && (
+                                  <p className="text-slate-500 italic">
+                                    Decision note: {q.decisionRemarks}
+                                  </p>
+                                )}
+                              </div>
+
+                              {canDecideQuotation &&
+                                q.status === "SUBMITTED" &&
+                                req.status === "QUOTATION_SUBMITTED" && (
+                                  <div className="flex items-center gap-2 shrink-0">
+                                    <button
+                                      type="button"
+                                      disabled={busyKey === `${q.id}-ACCEPT`}
+                                      onClick={() =>
+                                        handleQuotationDecision(
+                                          req,
+                                          q.id,
+                                          "ACCEPT",
+                                        )
+                                      }
+                                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                                    >
+                                      {busyKey === `${q.id}-ACCEPT` && (
+                                        <Loader2 className="w-3 h-3 animate-spin" />
+                                      )}
+                                      {t("requisitions.acceptQuotation")}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={busyKey === `${q.id}-REJECT`}
+                                      onClick={() =>
+                                        handleQuotationDecision(
+                                          req,
+                                          q.id,
+                                          "REJECT",
+                                        )
+                                      }
+                                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 disabled:opacity-60 text-xs font-semibold cursor-pointer"
+                                    >
+                                      {t("requisitions.rejectQuotation")}
+                                    </button>
+                                  </div>
+                                )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* MahaIT Panel: Recommend Requisition to Approved CSP(s) */}
+                    {isReviewer &&
+                      [
+                        "DEPT_APPROVED",
+                        "TECH_APPROVED",
+                        "RECOMMENDED_TO_CSP",
+                        "QUOTATION_SUBMITTED",
+                      ].includes(req.status) &&
+                      providers.length > 0 && (
+                        <div className="pt-3 border-t border-slate-200/80 space-y-2.5 bg-[#faf9f7] -mx-5 px-5 py-3">
+                          <div className="text-xs font-semibold text-[#190e09]">
+                            {locale === "mr"
+                              ? "कोटेशनसाठी पात्र CSP निवडा"
+                              : "Recommend to approved CSP(s) for quotation"}
+                          </div>
+                          <div className="flex flex-wrap gap-3">
+                            {providers.map((p) => {
+                              const already = req.quotations?.some(
+                                (q) => q.cloudProviderId === p.id,
+                              );
+                              const checked =
+                                (recommendMap[req.id] ?? []).includes(p.id) ||
+                                false;
+                              return (
+                                <label
+                                  key={p.id}
+                                  className={`inline-flex items-center gap-2 text-xs px-3 py-1.5 rounded-lg border cursor-pointer transition-colors ${
+                                    already
+                                      ? "bg-emerald-50 border-emerald-200 text-emerald-800 cursor-default"
+                                      : checked
+                                        ? "bg-[#b94700]/10 border-[#b94700] text-[#963900] font-semibold"
+                                        : "bg-white border-slate-200 text-slate-700 hover:border-slate-300"
+                                  }`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    disabled={already}
+                                    checked={already || checked}
+                                    onChange={(e) => {
+                                      setRecommendMap((prev) => {
+                                        const curr = prev[req.id] ?? [];
+                                        return {
+                                          ...prev,
+                                          [req.id]: e.target.checked
+                                            ? [...curr, p.id]
+                                            : curr.filter((x) => x !== p.id),
+                                        };
+                                      });
+                                    }}
+                                  />
+                                  <span>
+                                    {p.code} — {p.name}
+                                    {already ? " (Recommended)" : ""}
+                                  </span>
+                                </label>
+                              );
+                            })}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2 pt-1">
+                            <button
+                              type="button"
+                              disabled={
+                                busyKey === `${req.id}-RECOMMEND` ||
+                                !(recommendMap[req.id]?.length > 0)
+                              }
+                              onClick={() => handleRecommendCsp(req)}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#190e09] hover:bg-[#b94700] disabled:opacity-40 text-white text-xs font-semibold cursor-pointer transition-colors"
+                            >
+                              {busyKey === `${req.id}-RECOMMEND` && (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              )}
+                              {t("requisitions.recommendCsp")}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                    {/* CSP Panel: Submit Formal Quotation */}
+                    {isCsp &&
+                      (req.status === "RECOMMENDED_TO_CSP" ||
+                        req.status === "QUOTATION_SUBMITTED") &&
+                      (() => {
+                        const myInvite = req.quotations?.find(
+                          (q) => q.cloudProviderId === user.cloudProviderId,
+                        );
+                        if (!myInvite || myInvite.status === "ACCEPTED") {
+                          return null;
+                        }
+                        const form = quoteFormMap[req.id] ?? {
+                          quotationNo: myInvite.quotationNo || "",
+                          monthlyCost: myInvite.monthlyCost || "",
+                          validUntil: myInvite.validUntil
+                            ? myInvite.validUntil.slice(0, 10)
+                            : "",
+                          remarks: myInvite.remarks || "",
+                        };
+                        const monthlyNum = Number(form.monthlyCost || 0);
+                        const previewTotal =
+                          monthlyNum > 0
+                            ? monthlyNum * req.durationMonths * 1.18
+                            : 0;
+                        return (
+                          <div className="pt-3 border-t border-slate-200/80 space-y-3 bg-[#faf9f7] -mx-5 px-5 py-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-xs font-semibold text-[#190e09]">
+                                {myInvite.status === "SUBMITTED"
+                                  ? "Update your submitted quotation"
+                                  : "Submit your quotation for this requisition"}
+                              </span>
+                              {previewTotal > 0 && (
+                                <span className="text-xs text-slate-600 tabular-nums">
+                                  Total ({req.durationMonths} mo + 18% GST):{" "}
+                                  <strong className="text-[#b94700]">
+                                    {formatINR(previewTotal)}
+                                  </strong>
+                                </span>
+                              )}
+                            </div>
+                            <div className="grid sm:grid-cols-4 gap-2.5 text-xs">
+                              <input
+                                placeholder="Quotation No (optional)"
+                                value={form.quotationNo}
+                                onChange={(e) =>
+                                  setQuoteFormMap((prev) => ({
+                                    ...prev,
+                                    [req.id]: {
+                                      ...form,
+                                      quotationNo: e.target.value,
+                                    },
+                                  }))
+                                }
+                                className="px-3 py-2 rounded-lg border border-slate-200 bg-white"
+                              />
+                              <input
+                                type="number"
+                                min="1"
+                                step="0.01"
+                                placeholder="Monthly Cost (INR) *"
+                                value={form.monthlyCost}
+                                onChange={(e) =>
+                                  setQuoteFormMap((prev) => ({
+                                    ...prev,
+                                    [req.id]: {
+                                      ...form,
+                                      monthlyCost: e.target.value,
+                                    },
+                                  }))
+                                }
+                                className="px-3 py-2 rounded-lg border border-slate-200 bg-white font-mono"
+                              />
+                              <input
+                                type="date"
+                                value={form.validUntil}
+                                onChange={(e) =>
+                                  setQuoteFormMap((prev) => ({
+                                    ...prev,
+                                    [req.id]: {
+                                      ...form,
+                                      validUntil: e.target.value,
+                                    },
+                                  }))
+                                }
+                                className="px-3 py-2 rounded-lg border border-slate-200 bg-white"
+                              />
+                              <input
+                                placeholder="SLA / commercial terms"
+                                value={form.remarks}
+                                onChange={(e) =>
+                                  setQuoteFormMap((prev) => ({
+                                    ...prev,
+                                    [req.id]: {
+                                      ...form,
+                                      remarks: e.target.value,
+                                    },
+                                  }))
+                                }
+                                className="px-3 py-2 rounded-lg border border-slate-200 bg-white"
+                              />
+                            </div>
+                            <button
+                              type="button"
+                              disabled={
+                                busyKey === `${req.id}-QUOTE` ||
+                                !(monthlyNum > 0)
+                              }
+                              onClick={() => handleSubmitQuotation(req)}
+                              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#b94700] hover:bg-[#963900] disabled:opacity-40 text-white text-xs font-semibold cursor-pointer"
+                            >
+                              {busyKey === `${req.id}-QUOTE` && (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              )}
+                              {t("requisitions.submitQuotation")}
+                            </button>
+                          </div>
+                        );
+                      })()}
+
                     <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
                       {(isReviewer ||
                         isApprovingAuth ||
+                        canDecideQuotation ||
                         (canBuild && req.status === "MAHAIT_SCRUTINY")) && (
                         <input
                           placeholder={t("requisitions.scrutinyRemarks")}
@@ -1014,19 +1465,6 @@ function RequisitionsContent() {
                           <>
                             <button
                               type="button"
-                              disabled={busyKey === `${req.id}-TECH_APPROVED`}
-                              onClick={() =>
-                                handleMahaitReview(req.id, "TECH_APPROVED")
-                              }
-                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
-                            >
-                              {busyKey === `${req.id}-TECH_APPROVED` && (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                              )}
-                              {t("requisitions.techApprove")}
-                            </button>
-                            <button
-                              type="button"
                               disabled={
                                 busyKey === `${req.id}-TECH_CLARIFICATION`
                               }
@@ -1038,7 +1476,7 @@ function RequisitionsContent() {
                               {busyKey === `${req.id}-TECH_CLARIFICATION` && (
                                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
                               )}
-                              {t("requisitions.startScrutiny")}
+                              {t("requisitions.requestClarification")}
                             </button>
                             <button
                               type="button"
@@ -1056,19 +1494,29 @@ function RequisitionsContent() {
                           </>
                         )}
 
-                      {canSanction && req.status === "TECH_APPROVED" && (
-                        <button
-                          type="button"
-                          disabled={busyKey === `${req.id}-SANCTION`}
-                          onClick={() => handleSanction(req.id)}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#190e09] hover:bg-[#492718] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                      {canSanction &&
+                        (req.status === "QUOTATION_ACCEPTED" ||
+                          req.status === "TECH_APPROVED") && (
+                          <button
+                            type="button"
+                            disabled={busyKey === `${req.id}-SANCTION`}
+                            onClick={() => handleSanction(req.id)}
+                            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#190e09] hover:bg-[#b94700] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer transition-colors"
+                          >
+                            {busyKey === `${req.id}-SANCTION` && (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            )}
+                            {t("requisitions.issueWorkOrder")}
+                          </button>
+                        )}
+
+                      {req.status === "WORK_ORDER_ISSUED" && (
+                        <Link
+                          href="/dashboard/payments"
+                          className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#b94700] hover:bg-[#963900] text-white text-xs font-semibold transition-colors"
                         >
-                          {busyKey === `${req.id}-SANCTION` && (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          )}
-                          {t("requisitions.financeSanction")} ·{" "}
-                          {t("requisitions.issueWorkOrder")}
-                        </button>
+                          {t("requisitions.generateInvoice")} →
+                        </Link>
                       )}
                     </div>
                   </div>
@@ -1089,7 +1537,13 @@ function RequisitionsContent() {
                     <th className="py-2 pr-3">{t("requisitions.reqNo")}</th>
                     <th className="py-2 pr-3">{t("onboarding.cspName")}</th>
                     <th className="py-2 pr-3">
-                      {t("requisitions.contractValue")}
+                      {t("requisitions.baseSanctioned")}
+                    </th>
+                    <th className="py-2 pr-3">
+                      {t("requisitions.gstValue")}
+                    </th>
+                    <th className="py-2 pr-3">
+                      {t("requisitions.lockedTotal")}
                     </th>
                     <th className="py-2 pr-3">{t("requisitions.validity")}</th>
                     <th className="py-2">{t("common.actions")}</th>
@@ -1099,7 +1553,7 @@ function RequisitionsContent() {
                   {filteredWorkOrders.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={6}
+                        colSpan={8}
                         className="py-8 text-center text-slate-500"
                       >
                         {t("common.noRecords")}
@@ -1127,10 +1581,25 @@ function RequisitionsContent() {
                           {wo.cloudProvider?.name || "—"}
                         </td>
                         <td
-                          data-label={t("requisitions.contractValue")}
-                          className="py-3 pr-3 font-mono font-semibold"
+                          data-label={t("requisitions.baseSanctioned")}
+                          className="py-3 pr-3 font-mono text-slate-700"
                         >
-                          {formatINR(wo.totalContractValue)}
+                          {formatINR(wo.sanctionedAmount)}
+                        </td>
+                        <td
+                          data-label={t("requisitions.gstValue")}
+                          className="py-3 pr-3 font-mono text-slate-600"
+                        >
+                          {formatINR(wo.gstAmount)}
+                        </td>
+                        <td
+                          data-label={t("requisitions.lockedTotal")}
+                          className="py-3 pr-3 font-mono font-semibold text-slate-900"
+                        >
+                          <div>{formatINR(wo.totalContractValue)}</div>
+                          <span className="inline-flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[10px] font-sans font-semibold text-emerald-700">
+                            {t("requisitions.budgetLocked")}
+                          </span>
                         </td>
                         <td
                           data-label={t("requisitions.validity")}
@@ -1161,7 +1630,7 @@ function RequisitionsContent() {
               </table>
             </div>
           )}
-        </>
+        </SmoothTabPanel>
       )}
       {requests.controls}
       {orders.controls}

@@ -6,13 +6,16 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   Building2,
   CheckCircle2,
+  KeyRound,
   Loader2,
+  LogOut,
   Mail,
   Phone,
   Save,
   ShieldCheck,
   UserCircle,
 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useDashboardUser } from "@/components/layout/DashboardShell";
 import { RoleBadge } from "@/components/ui/StatusBadge";
 import { apiFetch } from "@/lib/api";
@@ -59,16 +62,91 @@ const ROLE_PERMISSIONS: Record<Role, string[]> = {
 
 export default function ProfilePage() {
   const t = useTranslations();
+  const router = useRouter();
   const { user, refreshUser } = useDashboardUser();
+  const isDemo = user.id.startsWith("demo-");
 
   const [name, setName] = useState(user.name || "");
   const [designation, setDesignation] = useState(user.designation || "");
   const [phone, setPhone] = useState(user.phone || "");
   const [saving, setSaving] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [revokingSessions, setRevokingSessions] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
     text: string;
   } | null>(null);
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isDemo) return;
+    if (newPassword.length < 14) {
+      setFeedback({
+        type: "error",
+        text: "New password must be at least 14 characters.",
+      });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setFeedback({ type: "error", text: "New passwords do not match." });
+      return;
+    }
+    setChangingPassword(true);
+    setFeedback(null);
+    try {
+      const res = await apiFetch("/api/auth/change-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        setFeedback({
+          type: "error",
+          text: json?.error || "Failed to change password",
+        });
+        return;
+      }
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setFeedback({
+        type: "success",
+        text: "Password updated. Other active sessions have been signed out.",
+      });
+    } catch {
+      setFeedback({
+        type: "error",
+        text: "Network error while changing password",
+      });
+    } finally {
+      setChangingPassword(false);
+    }
+  };
+
+  const handleLogoutAll = async () => {
+    if (isDemo) return;
+    setRevokingSessions(true);
+    setFeedback(null);
+    try {
+      const res = await apiFetch("/api/auth/logout-all", { method: "POST" });
+      if (!res.ok) {
+        setFeedback({ type: "error", text: "Failed to revoke active sessions" });
+        return;
+      }
+      router.replace("/login");
+    } catch {
+      setFeedback({
+        type: "error",
+        text: "Network error while revoking active sessions",
+      });
+    } finally {
+      setRevokingSessions(false);
+    }
+  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -288,6 +366,110 @@ export default function ProfilePage() {
             </ul>
           </div>
         </div>
+      </div>
+
+      {/* Security & Sessions */}
+      <div className="rounded-2xl bg-white border border-[#E2E8F0] p-6 shadow-xs space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#E2E8F0]">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center">
+              <KeyRound className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-[#190e09]">
+                Security &amp; Active Sessions
+              </h2>
+              <p className="text-xs text-[#475569]">
+                Changing your password signs out all other devices immediately.
+              </p>
+            </div>
+          </div>
+          {!isDemo && (
+            <button
+              type="button"
+              disabled={revokingSessions}
+              onClick={handleLogoutAll}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-600 hover:text-white disabled:opacity-60 text-xs font-semibold transition-colors cursor-pointer"
+            >
+              {revokingSessions ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <LogOut className="w-3.5 h-3.5" />
+              )}
+              Sign out of all devices
+            </button>
+          )}
+        </div>
+
+        {isDemo ? (
+          <p className="text-xs text-slate-500">
+            Password and session controls are disabled in the sample demo
+            workspace.
+          </p>
+        ) : (
+          <form
+            onSubmit={handleChangePassword}
+            className="grid sm:grid-cols-3 gap-4 items-end"
+          >
+            <div>
+              <label className="block text-xs font-semibold text-[#475569] mb-1">
+                Current Password
+              </label>
+              <input
+                type="password"
+                required
+                autoComplete="current-password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                className="w-full h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm text-[#190e09] focus:outline-none focus:ring-2 focus:ring-[#b94700]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#475569] mb-1">
+                New Password (min 14 chars)
+              </label>
+              <input
+                type="password"
+                required
+                minLength={14}
+                maxLength={64}
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="w-full h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm text-[#190e09] focus:outline-none focus:ring-2 focus:ring-[#b94700]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#475569] mb-1">
+                Confirm New Password
+              </label>
+              <input
+                type="password"
+                required
+                minLength={14}
+                maxLength={64}
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                className="w-full h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm text-[#190e09] focus:outline-none focus:ring-2 focus:ring-[#b94700]"
+              />
+            </div>
+            <div className="sm:col-span-3">
+              <button
+                type="submit"
+                disabled={changingPassword}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#190e09] hover:bg-[#b94700] disabled:opacity-60 text-white text-xs font-bold transition-colors cursor-pointer"
+              >
+                {changingPassword ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <KeyRound className="w-3.5 h-3.5" />
+                )}
+                Update Password
+              </button>
+            </div>
+          </form>
+        )}
       </div>
     </div>
   );

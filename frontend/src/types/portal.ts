@@ -69,10 +69,44 @@ export type RequisitionStatus =
   | "SUBMITTED_TO_APPROVING_AUTH"
   | "DEPT_APPROVED"
   | "MAHAIT_SCRUTINY"
+  | "RECOMMENDED_TO_CSP"
+  | "QUOTATION_SUBMITTED"
+  | "QUOTATION_ACCEPTED"
   | "TECH_APPROVED"
   | "FINANCE_SANCTIONED"
   | "WORK_ORDER_ISSUED"
   | "REJECTED";
+
+export type CspQuotationStatus =
+  | "REQUESTED"
+  | "SUBMITTED"
+  | "ACCEPTED"
+  | "REJECTED";
+
+export interface CspQuotationRecord {
+  id: string;
+  requisitionId: string;
+  cloudProviderId: string;
+  cloudProvider?: {
+    id: string;
+    code: string;
+    name: string;
+    meityEmpanelmentNo?: string;
+  };
+  quotationNo?: string | null;
+  status: CspQuotationStatus;
+  monthlyCost?: string | null;
+  totalCost?: string | null;
+  gstAmount?: string | null;
+  grandTotal?: string | null;
+  validUntil?: string | null;
+  remarks?: string | null;
+  quotationDocUrl?: string | null;
+  recommendedAt: string;
+  submittedAt?: string | null;
+  decidedAt?: string | null;
+  decisionRemarks?: string | null;
+}
 
 export type PaymentLedgerStatus =
   | "INVOICE_SUBMITTED"
@@ -126,6 +160,10 @@ export interface ProjectRecord {
   name: string;
   nameMr?: string | null;
   description?: string | null;
+  ddoCode?: string | null;
+  budgetHead?: string | null;
+  legacyAccount?: string | null;
+  validUntil?: string | null;
   departmentId: string;
   department?: { id: string; name: string; code: string };
   sanctionedBudget: string;
@@ -139,6 +177,7 @@ export interface CloudProviderRecord {
   id: string;
   code: string;
   name: string;
+  platform?: string | null;
   meityEmpanelmentNo: string;
   gstin?: string | null;
   pan?: string | null;
@@ -146,6 +185,11 @@ export interface CloudProviderRecord {
   contactPhone?: string | null;
   meityCertUrl?: string | null;
   kycDocUrl?: string | null;
+  bankEvidence?: string | null;
+  agreement?: string | null;
+  agreementExpiry?: string | null;
+  securityCertificate?: string | null;
+  residencyDeclaration?: string | null;
   status: OnboardingStatus;
   createdAt: string;
 }
@@ -208,6 +252,7 @@ export interface RequisitionRecord {
   scrutinizedAt?: string | null;
   sanctionedAmount?: string | null;
   sanctionedAt?: string | null;
+  quotations?: CspQuotationRecord[];
   workOrder?: WorkOrderRecord | null;
   createdAt: string;
 }

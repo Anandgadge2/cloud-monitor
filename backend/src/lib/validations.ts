@@ -19,6 +19,40 @@ export const loginSchema = z.object({
   password: z.string().min(6, 'Password must be at least 6 characters'),
 });
 
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, 'Current password is required'),
+    newPassword: z
+      .string()
+      .min(14, 'New password must be at least 14 characters')
+      .max(64, 'New password must be at most 64 characters'),
+  })
+  .refine((d) => d.newPassword !== d.currentPassword, {
+    message: 'New password must differ from current password',
+    path: ['newPassword'],
+  });
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export const safeDocUrlSchema = z
+  .string()
+  .trim()
+  .refine(
+    (val) => {
+      if (val.startsWith('/api/upload/')) {
+        return UUID_REGEX.test(val.slice('/api/upload/'.length));
+      }
+      try {
+        const parsed = new URL(val);
+        return parsed.protocol === 'https:';
+      } catch {
+        return false;
+      }
+    },
+    { message: 'Must be an uploaded document path or HTTPS URL' }
+  );
+
 const gstinSchema = z
   .string()
   .trim()
@@ -73,7 +107,7 @@ export const createDepartmentSchema = z.object({
   tan: tanSchema.optional(),
   address: z.string().trim().max(500).optional(),
   nodalOfficerEmail: z.string().trim().email().optional(),
-  kycDocUrl: z.string().trim().url().optional(),
+  kycDocUrl: safeDocUrlSchema.optional(),
   allocatedBudget: decimalStringSchema.optional().default('0.00'),
 });
 
@@ -115,8 +149,8 @@ export const createProviderSchema = z.object({
   pan: panSchema.optional(),
   contactEmail: z.string().trim().email(),
   contactPhone: phoneSchema.optional(),
-  meityCertUrl: z.string().trim().url().optional(),
-  kycDocUrl: z.string().trim().url().optional(),
+  meityCertUrl: safeDocUrlSchema.optional(),
+  kycDocUrl: safeDocUrlSchema.optional(),
 });
 
 export const savedFile = z.string().startsWith('/api/upload/').length(48);
@@ -199,6 +233,31 @@ export const mahaitReviewSchema = z.object({
 export const sanctionRequisitionSchema = z.object({
   validFrom: z.string().datetime().optional(),
   validTo: z.string().datetime().optional(),
+  remarks: z.string().trim().max(1000).optional(),
+});
+
+export const recommendCspSchema = z.object({
+  cloudProviderIds: z
+    .array(z.string().trim().min(1))
+    .min(1, 'Select at least one approved CSP to recommend')
+    .max(20),
+  scrutinyRemarks: z.string().trim().max(2000).optional(),
+});
+
+export const submitQuotationSchema = z.object({
+  quotationNo: z.string().trim().min(2).max(100).optional(),
+  monthlyCost: positiveDecimalStringSchema,
+  validUntil: z
+    .string()
+    .date()
+    .transform((d) => new Date(d + 'T23:59:59Z'))
+    .optional(),
+  remarks: z.string().trim().max(2000).optional(),
+  quotationDocUrl: z.string().trim().min(1).optional(),
+});
+
+export const quotationDecisionSchema = z.object({
+  decision: z.enum(['ACCEPT', 'REJECT']),
   remarks: z.string().trim().max(1000).optional(),
 });
 

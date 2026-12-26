@@ -170,19 +170,25 @@ export default function AuditPage() {
     setExportError(false);
     try {
       const XLSX = await import("xlsx");
+      const MAX_CLIENT_ROWS = 2000;
+      const safeCell = (v: unknown) => {
+        const s = String(v ?? "");
+        return /^\s*[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+      };
       const records: InvoiceRecord[] = [];
       const params = new URLSearchParams({
         limit: "100",
         q: searchQuery.trim(),
       });
       if (bucketFilter !== "ALL") params.set("bucket", bucketFilter);
-      for (let page = 1; ; page++) {
+      for (let page = 1; page <= 20; page++) {
         params.set("page", String(page));
         const res = await apiFetch("/api/reports/pending-payments?" + params);
         if (!res.ok) throw Error();
         const { data } = await res.json();
         records.push(...data.pendingInvoices);
-        if (!data.pagination?.hasMore) break;
+        if (!data.pagination?.hasMore || records.length >= MAX_CLIENT_ROWS)
+          break;
       }
 
       const summaryRows = BUCKET_META.map((b) => ({
@@ -195,16 +201,16 @@ export default function AuditPage() {
             : "0.0%",
       }));
 
-      const detailRows = records.map((inv) => ({
-        InvoiceNo: inv.invoiceNo,
-        WorkOrderNo: inv.workOrder?.workOrderNo || "",
-        CSP: inv.cloudProvider?.name || "",
+      const detailRows = records.slice(0, MAX_CLIENT_ROWS).map((inv) => ({
+        InvoiceNo: safeCell(inv.invoiceNo),
+        WorkOrderNo: safeCell(inv.workOrder?.workOrderNo || ""),
+        CSP: safeCell(inv.cloudProvider?.name || ""),
         GrossAmountINR: inv.grossAmount,
         NetPayableINR: inv.netPayableToCsp,
-        Status: inv.status,
+        Status: safeCell(inv.status),
         AgingDays: daysSince(inv.createdAt),
-        Leg1Ref: inv.deptPaymentRef || "",
-        Leg2Ref: inv.mahaitDisbursementRef || "",
+        Leg1Ref: safeCell(inv.deptPaymentRef || ""),
+        Leg2Ref: safeCell(inv.mahaitDisbursementRef || ""),
       }));
 
       const wb = XLSX.utils.book_new();
@@ -231,6 +237,11 @@ export default function AuditPage() {
     setExportError(false);
     try {
       const XLSX = await import("xlsx");
+      const MAX_CLIENT_ROWS = 2000;
+      const safeCell = (v: unknown) => {
+        const s = String(v ?? "");
+        return /^\s*[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+      };
       const all: AuditLogRecord[] = [];
       const params = new URLSearchParams({
         view: "list",
@@ -239,22 +250,23 @@ export default function AuditPage() {
         entitySearch: entityFilter.trim(),
       });
       let pages = 1;
-      for (let page = 1; page <= pages; page++) {
+      for (let page = 1; page <= Math.min(pages, 20); page++) {
         params.set("page", String(page));
         const res = await apiFetch("/api/audit-logs?" + params);
         if (!res.ok) throw Error();
         const { data } = await res.json();
         if (page === 1) pages = data.pagination.totalPages;
         all.push(...data.auditLogs);
+        if (all.length >= MAX_CLIENT_ROWS) break;
       }
-      const rows = all.map((l) => ({
+      const rows = all.slice(0, MAX_CLIENT_ROWS).map((l) => ({
         Timestamp: l.createdAt,
-        ActorEmail: l.actorEmail || "",
-        ActorRole: l.actorRole || "",
-        Action: l.action,
-        EntityType: l.entityType,
-        EntityId: l.entityId,
-        IPAddress: l.ipAddress || "",
+        ActorEmail: safeCell(l.actorEmail || ""),
+        ActorRole: safeCell(l.actorRole || ""),
+        Action: safeCell(l.action),
+        EntityType: safeCell(l.entityType),
+        EntityId: safeCell(l.entityId),
+        IPAddress: safeCell(l.ipAddress || ""),
       }));
       const ws = XLSX.utils.json_to_sheet(rows);
       const wb = XLSX.utils.book_new();
@@ -279,11 +291,15 @@ export default function AuditPage() {
         const json = await res.json();
         rows = json.data?.rows ?? [];
       }
+      const safeCell = (v: unknown) => {
+        const s = String(v ?? "");
+        return /^\s*[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+      };
       const formatted = (rows ?? []).map((r) => ({
-        Department: r.department,
-        Project: r.project,
-        Code: r.code,
-        Provider: r.provider,
+        Department: safeCell(r.department),
+        Project: safeCell(r.project),
+        Code: safeCell(r.code),
+        Provider: safeCell(r.provider),
         CommittedINR: r.committed,
         UsageBeforeTaxINR: r.used,
         BilledINR: r.billed,
@@ -310,6 +326,42 @@ export default function AuditPage() {
     if (activeTab === "logs") void exportLogsWorkbook();
     else if (activeTab === "reports") void exportAnalyticsWorkbook();
     else void exportAgingWorkbook();
+  };
+
+  const handleServerCsvExport = async () => {
+    if (user.id.startsWith("demo-") || activeTab === "reports") return;
+    setExporting(activeTab === "logs" ? "logs" : "aging");
+    setExportError(false);
+    try {
+      const endpoint =
+        activeTab === "logs"
+          ? "/api/audit-logs/export?" +
+            new URLSearchParams({
+              action: actionFilter.trim(),
+              entitySearch: entityFilter.trim(),
+            }).toString()
+          : "/api/reports/pending-payments/export?" +
+            new URLSearchParams({
+              q: searchQuery.trim(),
+              ...(bucketFilter !== "ALL" ? { bucket: bucketFilter } : {}),
+            }).toString();
+      const res = await apiFetch(endpoint);
+      if (!res.ok) throw Error();
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download =
+        activeTab === "logs"
+          ? "mahait-audit-logs.csv"
+          : "mahait-pending-payment-aging.csv";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      setExportError(true);
+    } finally {
+      setExporting(null);
+    }
   };
 
   const ageBadge = (days: number) => {
@@ -344,6 +396,17 @@ export default function AuditPage() {
             <Printer className="w-3.5 h-3.5" />
             {mr ? "प्रिंट / PDF" : "Print / PDF"}
           </button>
+          {!user.id.startsWith("demo-") && activeTab !== "reports" && (
+            <button
+              type="button"
+              disabled={!!exporting}
+              onClick={handleServerCsvExport}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-slate-200 bg-white hover:border-slate-300 disabled:opacity-50 text-slate-700 text-xs font-semibold cursor-pointer transition-colors"
+            >
+              <Download className="w-3.5 h-3.5" />
+              {mr ? "CSV निर्यात (10k)" : "Export CSV (max 10k)"}
+            </button>
+          )}
           <button
             type="button"
             disabled={

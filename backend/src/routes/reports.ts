@@ -4,10 +4,122 @@ import Decimal from 'decimal.js';
 import { Prisma, PaymentLedgerStatus, Role } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { ALL_ROLES, apiError, apiSuccess } from '../lib/rbac';
+import { toSafeCsv } from '../lib/csv';
 import { round2 } from '../lib/finance';
 import { requireAuth, requireRole } from '../middleware/auth';
 
 const router = Router();
+const MAX_EXPORT_ROWS = 10000;
+
+router.get(
+  '/pending-payments/export',
+  requireAuth,
+  requireRole(ALL_ROLES),
+  async (req, res) => {
+    try {
+      const user = req.user!;
+      const where: Record<string, unknown> = {
+        status: { not: PaymentLedgerStatus.MAHAIT_DISBURSED_TO_CSP },
+      };
+      const department =
+        user.role === Role.DEPT_NODAL_OFFICER ||
+        user.role === Role.DEPT_APPROVING_AUTH;
+      const provider = user.role === Role.CSP_PROVIDER;
+      if (
+        (department && !user.departmentId) ||
+        (provider && !user.cloudProviderId)
+      ) {
+        apiError(res, 'Missing organisation assignment', 403);
+        return;
+      }
+      if (department) {
+        where.workOrder = { requisition: { departmentId: user.departmentId } };
+      } else if (provider) {
+        where.cloudProviderId = user.cloudProviderId;
+      }
+
+      const nowMs = Date.now();
+      const cutoff = (days: number) => new Date(nowMs - days * 86400000);
+      const buckets: Record<string, object> = {
+        '0_15': { gt: cutoff(16) },
+        '16_30': { lte: cutoff(16), gt: cutoff(31) },
+        '31_60': { lte: cutoff(31), gt: cutoff(61) },
+        '60_PLUS': { lte: cutoff(61) },
+      };
+      const band = String(req.query.bucket || '');
+      if (Object.hasOwn(buckets, band)) {
+        where.createdAt = buckets[band];
+      }
+      const q =
+        typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 128) : '';
+      if (q) {
+        const match = { contains: q, mode: 'insensitive' as const };
+        where.OR = [
+          { invoiceNo: match },
+          { workOrder: { workOrderNo: match } },
+          { cloudProvider: { name: match } },
+        ];
+      }
+
+      const rows = await prisma.invoice.findMany({
+        where,
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        take: MAX_EXPORT_ROWS + 1,
+        select: {
+          invoiceNo: true,
+          createdAt: true,
+          status: true,
+          grossAmount: true,
+          netPayableToCsp: true,
+          deptPaymentRef: true,
+          mahaitDisbursementRef: true,
+          workOrder: { select: { workOrderNo: true } },
+          cloudProvider: { select: { name: true } },
+        },
+      });
+
+      const truncated = rows.length > MAX_EXPORT_ROWS;
+      const slice = truncated ? rows.slice(0, MAX_EXPORT_ROWS) : rows;
+      const csv = toSafeCsv(
+        [
+          'InvoiceNo',
+          'WorkOrderNo',
+          'CSP',
+          'GrossAmountINR',
+          'NetPayableINR',
+          'Status',
+          'AgingDays',
+          'Leg1Ref',
+          'Leg2Ref',
+        ],
+        slice.map((inv) => [
+          inv.invoiceNo,
+          inv.workOrder?.workOrderNo || '',
+          inv.cloudProvider?.name || '',
+          inv.grossAmount.toString(),
+          inv.netPayableToCsp.toString(),
+          inv.status,
+          Math.floor((nowMs - inv.createdAt.getTime()) / 86400000),
+          inv.deptPaymentRef || '',
+          inv.mahaitDisbursementRef || '',
+        ])
+      );
+
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader(
+        'Content-Disposition',
+        'attachment; filename="mahait-pending-payment-aging.csv"'
+      );
+      if (truncated) {
+        res.setHeader('X-Export-Truncated', 'true');
+      }
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.status(200).send(csv);
+    } catch {
+      apiError(res, 'Failed to export pending payments report', 500);
+    }
+  }
+);
 
 router.get(
   '/pending-payments',

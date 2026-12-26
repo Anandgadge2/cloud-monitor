@@ -1,5 +1,6 @@
 import { scanDocument } from '../lib/scanner';
 import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
 import { randomUUID } from 'node:crypto';
 import multer from 'multer';
 import { prisma } from '../lib/prisma';
@@ -15,12 +16,25 @@ import {
   serial,
 } from '../lib/workflow';
 const router = Router();
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const uploadLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    error: 'Too many document uploads. Please wait a minute and retry.',
+  },
+});
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 4 * 1024 * 1024, files: 1 },
 });
 router.post(
   '/',
+  uploadLimiter,
   requireAuth,
   requireRole(['MAHAIT_ADMIN', 'CSP_PROVIDER', 'DEPT_NODAL_OFFICER']),
   upload.single('file'),
@@ -61,6 +75,7 @@ router.get(
     const user = req.user!,
       id = String(req.params.id),
       url = '/api/upload/' + id;
+    check(UUID_REGEX.test(id), 'File unavailable', 404);
     if (
       !['MAHAIT_REVIEWER', 'MAHAIT_ADMIN', 'AUDITOR'].includes(user.role) &&
       !(await ownsFiles(user, [url]))
@@ -71,23 +86,52 @@ router.get(
         'Missing assignment',
         403
       );
-      check(
-        await prisma.invoice.findFirst({
-          where: { invoiceDocUrl: url, workOrder: scope(user) },
-          select: { id: true },
-        }),
-        'File unavailable',
-        404
-      );
+      const invoiceMatch = await prisma.invoice.findFirst({
+        where: { invoiceDocUrl: url, workOrder: scope(user) },
+        select: { id: true },
+      });
+      const quotationScope =
+        user.role === 'CSP_PROVIDER'
+          ? { cloudProviderId: user.cloudProviderId! }
+          : user.role.startsWith('DEPT_')
+            ? { requisition: { departmentId: user.departmentId! } }
+            : {};
+      const quotationMatch = invoiceMatch
+        ? null
+        : await prisma.cspQuotation.findFirst({
+            where: { quotationDocUrl: url, ...quotationScope },
+            select: { id: true },
+          });
+      check(invoiceMatch || quotationMatch, 'File unavailable', 404);
+    }
+    if (process.env.PORTAL_REQUIRE_SCAN === 'true') {
+      const scanRecord = await prisma.auditLog.findFirst({
+        where: {
+          entityType: 'Upload',
+          entityId: id,
+          action: 'DOCUMENT_UPLOADED',
+        },
+        orderBy: { createdAt: 'desc' },
+        select: { newState: true },
+      });
+      const verdict =
+        scanRecord &&
+        typeof scanRecord.newState === 'object' &&
+        scanRecord.newState !== null &&
+        !Array.isArray(scanRecord.newState)
+          ? (scanRecord.newState as Record<string, unknown>).scan
+          : null;
+      check(verdict === 'clean', 'Document awaiting security scan.', 403);
     }
     const [file] = await prisma.$queryRaw<
       { content: Buffer; mime: string }[]
     >`SELECT content,mime FROM "UploadedFile" WHERE id=${id}`;
     check(file, 'File unavailable', 404);
-    await scanDocument(file.content);
     await audit(prisma, req, 'DOCUMENT_READ', 'Upload', id, {
       mime: file.mime,
     });
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
     res
       .attachment(id + '.' + file.mime.split('/')[1])
       .type(file.mime)

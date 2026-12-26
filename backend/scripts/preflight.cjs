@@ -17,15 +17,19 @@ async function run() {
     'Demo disabled in frontend build environment',
     env.NEXT_PUBLIC_DISABLE_DEMO === 'true'
   );
+  const trustedOrigins = [env.FRONTEND_URL || '', env.CORS_ORIGIN || '']
+    .flatMap((v) => v.split(','))
+    .map((v) => v.trim())
+    .filter(Boolean);
   check(
     'Explicit trusted HTTPS origins',
-    !!env.FRONTEND_URL &&
-      env.FRONTEND_URL.split(',').every((item) => {
+    trustedOrigins.length > 0 &&
+      trustedOrigins.every((item) => {
         try {
-          const url = new URL(item.trim());
+          const url = new URL(item);
           return (
             url.protocol === 'https:' &&
-            url.origin === item.trim() &&
+            url.origin === item &&
             !url.hostname.includes('*')
           );
         } catch {
@@ -37,6 +41,22 @@ async function run() {
     'Session signing key length',
     Buffer.byteLength(env.JWT_SECRET || '') >= 32 &&
       !env.JWT_SECRET?.startsWith('replace-')
+  );
+  check(
+    'Payment webhook secret configured',
+    Buffer.byteLength(env.PAYMENT_GATEWAY_WEBHOOK_SECRET || '') >= 32 &&
+      !env.PAYMENT_GATEWAY_WEBHOOK_SECRET?.startsWith('replace-') &&
+      !env.PAYMENT_GATEWAY_WEBHOOK_SECRET?.startsWith('dev-')
+  );
+  check(
+    'Sandbox payment gateway disabled',
+    env.ENABLE_SANDBOX_GATEWAY !== 'true'
+  );
+  check(
+    'SMTP email delivery configured',
+    Boolean(
+      env.SMTP_HOST?.trim() && env.SMTP_USER?.trim() && env.SMTP_PASS?.trim()
+    )
   );
   check('Mandatory verification', env.PORTAL_REQUIRE_MFA === 'true');
   let secrets = {};

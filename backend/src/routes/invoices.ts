@@ -25,6 +25,7 @@ import {
   verifyInvoiceSchema,
 } from '../lib/validations';
 import { calcInvoiceFinancials, round2 } from '../lib/finance';
+import { generatePaymentAdvicePdf } from '../lib/pdf';
 import { getRequestMetadata, recordAuditLog } from '../lib/audit';
 import { requireAuth, requireRole } from '../middleware/auth';
 
@@ -423,6 +424,18 @@ actionRoute(
         row.deptPaidAmount?.eq(row.grossAmount),
       'Confirmed remittance and approved advice required.'
     );
+    if (d.action === 'DISPUTED_ON_HOLD') {
+      const reason = d.disputeReason?.trim();
+      check(
+        reason && reason.length >= 3,
+        'Provide a clear hold/dispute reason (minimum 3 characters).',
+        400
+      );
+      return {
+        status: 'DISPUTED',
+        disputeReason: reason,
+      };
+    }
     check(
       d.action === 'DISBURSE' &&
         d.mahaitDisbursementRef &&
@@ -443,4 +456,108 @@ actionRoute(
     };
   }
 );
+
+router.get(
+  '/:id/advice-pdf',
+  requireAuth,
+  requireRole(ALL_ROLES),
+  async (req, res) => {
+    try {
+      const user = req.user!;
+      const id = String(req.params.id);
+
+      const invoice = await prisma.invoice.findUnique({
+        where: { id },
+        include: {
+          cloudProvider: true,
+          workOrder: {
+            include: {
+              requisition: {
+                include: {
+                  department: true,
+                  project: true,
+                },
+              },
+            },
+          },
+        },
+      });
+
+      if (!invoice) {
+        apiError(res, 'Invoice not found', 404);
+        return;
+      }
+
+      if (
+        user.role === Role.CSP_PROVIDER &&
+        user.cloudProviderId &&
+        invoice.cloudProviderId !== user.cloudProviderId
+      ) {
+        apiError(res, 'Forbidden', 403);
+        return;
+      }
+
+      if (
+        (user.role === Role.DEPT_NODAL_OFFICER ||
+          user.role === Role.DEPT_APPROVING_AUTH) &&
+        user.departmentId &&
+        invoice.workOrder.requisition.departmentId !== user.departmentId
+      ) {
+        apiError(res, 'Forbidden', 403);
+        return;
+      }
+
+      if (!invoice.adviceNo) {
+        apiError(
+          res,
+          'Payment advice is only available after the invoice is approved for payment',
+          409
+        );
+        return;
+      }
+
+      const pdfBytes = await generatePaymentAdvicePdf({
+        adviceNo: invoice.adviceNo,
+        invoiceNo: invoice.invoiceNo,
+        workOrderNo: invoice.workOrder.workOrderNo,
+        departmentName: invoice.workOrder.requisition.department.name,
+        departmentCode: invoice.workOrder.requisition.department.code,
+        departmentGstin: invoice.workOrder.requisition.department.gstin,
+        projectName: invoice.workOrder.requisition.project.name,
+        projectCode: invoice.workOrder.requisition.project.code,
+        cspName: invoice.cloudProvider.name,
+        cspCode: invoice.cloudProvider.code,
+        meityEmpanelmentNo: invoice.cloudProvider.meityEmpanelmentNo,
+        cspGstin: invoice.cloudProvider.gstin,
+        billingPeriodStart: invoice.billingPeriodStart,
+        billingPeriodEnd: invoice.billingPeriodEnd,
+        baseAmount: invoice.baseAmount.toFixed(2),
+        gstAmount: invoice.gstAmount.toFixed(2),
+        grossAmount: invoice.grossAmount.toFixed(2),
+        itTdsAmount: invoice.itTdsAmount.toFixed(2),
+        gstTdsAmount: invoice.gstTdsAmount.toFixed(2),
+        netPayableToCsp: invoice.netPayableToCsp.toFixed(2),
+        status: invoice.status,
+        deptPaymentRef: invoice.deptPaymentRef,
+        deptPaidAmount: invoice.deptPaidAmount?.toFixed(2) ?? null,
+        deptPaidAt: invoice.deptPaidAt,
+        mahaitDisbursementRef: invoice.mahaitDisbursementRef,
+        mahaitDisbursedAmount: invoice.mahaitDisbursedAmount?.toFixed(2) ?? null,
+        mahaitDisbursedAt: invoice.mahaitDisbursedAt,
+        disputeReason: invoice.disputeReason,
+      });
+
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader(
+        'Content-Disposition',
+        `inline; filename="${invoice.adviceNo}.pdf"`
+      );
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200).send(Buffer.from(pdfBytes));
+    } catch {
+      apiError(res, 'Failed to generate Payment Advice PDF', 500);
+    }
+  }
+);
+
 export default router;

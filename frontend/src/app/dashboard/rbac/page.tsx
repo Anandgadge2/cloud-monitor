@@ -97,7 +97,7 @@ export default function RbacPage() {
     isPlatformAdmin ? "/api/providers" : null,
   );
   const userQuery = useResource<{ users: UserWithRoles[] }>(
-    isPlatformAdmin ? "/api/users" : null,
+    isPlatformAdmin || canAssign ? "/api/users" : null,
   );
 
   const permissions = useMemo(
@@ -179,7 +179,7 @@ export default function RbacPage() {
       invQuery.refetch(),
       deptQuery.refetch(),
       isPlatformAdmin ? cspQuery.refetch() : Promise.resolve(),
-      isPlatformAdmin ? userQuery.refetch() : Promise.resolve(),
+      isPlatformAdmin || canAssign ? userQuery.refetch() : Promise.resolve(),
     ]);
   };
 
@@ -434,7 +434,7 @@ export default function RbacPage() {
               Bootstrap Defaults
             </button>
           )}
-          {canAssign && isPlatformAdmin && (
+          {canAssign && (
             <button
               type="button"
               onClick={() => {

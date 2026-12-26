@@ -90,6 +90,16 @@ function createSample(role: Role) {
     status: "APPROVED",
     createdAt,
   };
+  const cloudProvider2 = {
+    id: "demo-provider-2",
+    code: "BSC",
+    name: "Bharat Sovereign Cloud",
+    meityEmpanelmentNo: "DEMO-02",
+    contactEmail: "quotes@bharatcloud.in",
+    contactPhone: "",
+    status: "APPROVED",
+    createdAt,
+  };
   let user: AuthUser = {
     id: "demo-" + role,
     name: "Demo User",
@@ -137,8 +147,8 @@ function createSample(role: Role) {
   const requisitions: RequisitionRecord[] = (
     [
       "SUBMITTED_TO_APPROVING_AUTH",
-      "DEPT_APPROVED",
-      "TECH_APPROVED",
+      "RECOMMENDED_TO_CSP",
+      "QUOTATION_SUBMITTED",
       "WORK_ORDER_ISSUED",
     ] as const
   ).map((status, i) => ({
@@ -146,6 +156,62 @@ function createSample(role: Role) {
     status,
     id: "demo-req-" + i,
     requisitionNo: "SAMPLE-" + (i + 1),
+    quotations:
+      status === "RECOMMENDED_TO_CSP"
+        ? [
+            {
+              id: "demo-qt-req1-1",
+              requisitionId: "demo-req-1",
+              cloudProviderId: cloudProvider.id,
+              cloudProvider,
+              status: "REQUESTED",
+              recommendedAt: createdAt,
+            },
+            {
+              id: "demo-qt-req1-2",
+              requisitionId: "demo-req-1",
+              cloudProviderId: cloudProvider2.id,
+              cloudProvider: cloudProvider2,
+              status: "REQUESTED",
+              recommendedAt: createdAt,
+            },
+          ]
+        : status === "QUOTATION_SUBMITTED"
+          ? [
+              {
+                id: "demo-qt-req2-1",
+                requisitionId: "demo-req-2",
+                cloudProviderId: cloudProvider.id,
+                cloudProvider,
+                quotationNo: "QT-SCP-101",
+                status: "SUBMITTED",
+                monthlyCost: "9500.00",
+                totalCost: "95000.00",
+                gstAmount: "17100.00",
+                grandTotal: "112100.00",
+                validUntil: new Date(Date.now() + 30 * 86400000).toISOString(),
+                remarks: "Includes 99.95% uptime SLA and managed backups.",
+                recommendedAt: createdAt,
+                submittedAt: createdAt,
+              },
+              {
+                id: "demo-qt-req2-2",
+                requisitionId: "demo-req-2",
+                cloudProviderId: cloudProvider2.id,
+                cloudProvider: cloudProvider2,
+                quotationNo: "QT-BSC-204",
+                status: "SUBMITTED",
+                monthlyCost: "8900.00",
+                totalCost: "89000.00",
+                gstAmount: "16020.00",
+                grandTotal: "105020.00",
+                validUntil: new Date(Date.now() + 30 * 86400000).toISOString(),
+                remarks: "Sovereign Tier-IV data centre in Navi Mumbai.",
+                recommendedAt: createdAt,
+                submittedAt: createdAt,
+              },
+            ]
+          : [],
   }));
   const workOrders: WorkOrderRecord[] = [];
   function issue(req: RequisitionRecord) {
@@ -190,7 +256,7 @@ function createSample(role: Role) {
   }));
   const projects = [project],
     departments = [department],
-    providers = [cloudProvider];
+    providers = [cloudProvider, cloudProvider2];
   const auditLogs: AuditLogRecord[] = [
     {
       id: "demo-log",
@@ -396,8 +462,91 @@ function createSample(role: Role) {
       } else if (resource === "requisitions") {
         const req = requisitions.find((r) => r.id === id);
         if (!req) return unavailable();
-        if (step === "sanction") issue(req);
-        else {
+        if (step === "sanction") {
+          issue(req);
+        } else if (step === "recommend-csp") {
+          const ids: string[] = Array.isArray(body.cloudProviderIds)
+            ? body.cloudProviderIds
+            : [];
+          if (!ids.length) return unavailable();
+          req.quotations = req.quotations ?? [];
+          for (const pid of ids) {
+            const p = providers.find((x) => x.id === pid);
+            if (!p) continue;
+            if (!req.quotations.some((q) => q.cloudProviderId === pid)) {
+              req.quotations.push({
+                id: "demo-qt-" + crypto.randomUUID().slice(0, 8),
+                requisitionId: req.id,
+                cloudProviderId: pid,
+                cloudProvider: p,
+                status: "REQUESTED",
+                recommendedAt: new Date().toISOString(),
+              });
+            }
+          }
+          if (req.status !== "QUOTATION_SUBMITTED") {
+            req.status = "RECOMMENDED_TO_CSP";
+          }
+          if (body.scrutinyRemarks) req.scrutinyRemarks = body.scrutinyRemarks;
+          result = { requisition: req };
+        } else if (step === "quotations") {
+          const parts = pathname.split("/");
+          const qId = parts[5];
+          const sub = parts[6];
+          if (qId && sub === "decision") {
+            const quote = req.quotations?.find((q) => q.id === qId);
+            if (!quote) return unavailable();
+            if (body.decision === "ACCEPT") {
+              quote.status = "ACCEPTED";
+              quote.decidedAt = new Date().toISOString();
+              quote.decisionRemarks = body.remarks ?? null;
+              for (const other of req.quotations ?? []) {
+                if (other.id !== qId && other.status !== "ACCEPTED") {
+                  other.status = "REJECTED";
+                  other.decisionRemarks = "Another quotation was accepted.";
+                }
+              }
+              req.status = "QUOTATION_ACCEPTED";
+              if (quote.cloudProvider) req.cloudProvider = quote.cloudProvider;
+              req.cloudProviderId = quote.cloudProviderId;
+              req.estimatedMonthlyCost = quote.monthlyCost || req.estimatedMonthlyCost;
+              req.totalEstimatedCost = quote.totalCost || req.totalEstimatedCost;
+              req.gstAmount = quote.gstAmount || req.gstAmount;
+              req.grandTotal = quote.grandTotal || req.grandTotal;
+              if (body.remarks) req.scrutinyRemarks = body.remarks;
+            } else {
+              quote.status = "REJECTED";
+              quote.decidedAt = new Date().toISOString();
+              quote.decisionRemarks = body.remarks ?? null;
+            }
+            result = { requisition: req, quotation: quote };
+          } else {
+            // CSP submits quotation
+            const invite = req.quotations?.find(
+              (q) => q.cloudProviderId === user.cloudProviderId,
+            );
+            if (!invite) return unavailable();
+            const monthly = Number(body.monthlyCost || 0);
+            const total = monthly * req.durationMonths;
+            const gst = total * 0.18;
+            const grand = total + gst;
+            Object.assign(invite, {
+              quotationNo:
+                body.quotationNo ||
+                "QT-" + crypto.randomUUID().slice(0, 6).toUpperCase(),
+              status: "SUBMITTED",
+              monthlyCost: monthly.toFixed(2),
+              totalCost: total.toFixed(2),
+              gstAmount: gst.toFixed(2),
+              grandTotal: grand.toFixed(2),
+              validUntil: body.validUntil || null,
+              remarks: body.remarks || null,
+              submittedAt: new Date().toISOString(),
+            });
+            req.status = "QUOTATION_SUBMITTED";
+            result = { quotation: invite };
+          }
+        } else {
           const states: Record<string, RequisitionRecord["status"]> = {
             SUBMIT: "SUBMITTED_TO_APPROVING_AUTH",
             DEPT_APPROVE: "DEPT_APPROVED",
@@ -774,17 +923,30 @@ function createSample(role: Role) {
           ? "auditLogs"
           : resource;
     if (!Object.prototype.hasOwnProperty.call(lists, key)) return unavailable();
-    const rows = lists[key as keyof typeof lists].filter((row) => {
-      if (
-        params.has("status") &&
-        (!("status" in row) || row.status !== params.get("status"))
-      )
-        return false;
-      const text = JSON.stringify(row).toLowerCase();
-      return ["q", "action", "entitySearch"].every((param) =>
-        text.includes((params.get(param) ?? "").toLowerCase()),
-      );
-    });
+    const rows = lists[key as keyof typeof lists]
+      .filter((row) => {
+        if (
+          params.has("status") &&
+          (!("status" in row) || row.status !== params.get("status"))
+        )
+          return false;
+        const text = JSON.stringify(row).toLowerCase();
+        return ["q", "action", "entitySearch"].every((param) =>
+          text.includes((params.get(param) ?? "").toLowerCase()),
+        );
+      })
+      .map((row) => {
+        if (key === "requisitions" && user.role === "CSP_PROVIDER") {
+          const r = row as RequisitionRecord;
+          return {
+            ...r,
+            quotations: (r.quotations ?? []).filter(
+              (q) => q.cloudProviderId === user.cloudProviderId,
+            ),
+          };
+        }
+        return row;
+      });
     const limit = Number(params.get("limit")) || rows.length || 1;
     const page = Number(params.get("page")) || 1;
     return ok({

@@ -320,6 +320,19 @@ router.patch(
 
       apiSuccess(res, { project: updated });
     } catch (err) {
+      if (
+        typeof err === 'object' &&
+        err !== null &&
+        'code' in err &&
+        (err as { code?: string }).code === 'P2025'
+      ) {
+        apiError(
+          res,
+          'Record was updated by another reviewer. Refresh and retry.',
+          409
+        );
+        return;
+      }
       if (String(err).includes('Department allocation exceeded')) {
         apiError(res, 'Department allocation exceeded', 409);
         return;

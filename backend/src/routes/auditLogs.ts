@@ -2,9 +2,128 @@ import { Router } from 'express';
 import { Role } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { apiError, apiSuccess } from '../lib/rbac';
+import { toSafeCsv } from '../lib/csv';
+import { getRequestMetadata, recordAuditLog } from '../lib/audit';
 import { requireAuth, requireRole } from '../middleware/auth';
 
 const router = Router();
+const MAX_EXPORT_ROWS = 10000;
+
+router.get(
+  '/export',
+  requireAuth,
+  requireRole([
+    Role.MAHAIT_ADMIN,
+    Role.AUDITOR,
+    Role.MAHAIT_FINANCE,
+    Role.MAHAIT_REVIEWER,
+  ]),
+  async (req, res) => {
+    try {
+      const action =
+        typeof req.query.action === 'string' && req.query.action
+          ? req.query.action.slice(0, 128)
+          : undefined;
+      const search =
+        typeof req.query.entitySearch === 'string'
+          ? req.query.entitySearch.slice(0, 128)
+          : '';
+      const fromRaw =
+        typeof req.query.from === 'string' ? req.query.from.trim() : '';
+      const toRaw = typeof req.query.to === 'string' ? req.query.to.trim() : '';
+      const fromDate = fromRaw ? new Date(`${fromRaw}T00:00:00.000Z`) : null;
+      const toDate = toRaw ? new Date(`${toRaw}T23:59:59.999Z`) : null;
+      if (
+        (fromDate && Number.isNaN(fromDate.getTime())) ||
+        (toDate && Number.isNaN(toDate.getTime()))
+      ) {
+        apiError(res, 'Invalid date filter format. Use YYYY-MM-DD.', 400);
+        return;
+      }
+
+      const where = {
+        ...(search
+          ? { entityType: { contains: search, mode: 'insensitive' as const } }
+          : {}),
+        ...(action
+          ? { action: { contains: action, mode: 'insensitive' as const } }
+          : {}),
+        ...(fromDate || toDate
+          ? {
+              createdAt: {
+                ...(fromDate ? { gte: fromDate } : {}),
+                ...(toDate ? { lte: toDate } : {}),
+              },
+            }
+          : {}),
+      };
+
+      const rows = await prisma.auditLog.findMany({
+        where,
+        select: {
+          createdAt: true,
+          actorEmail: true,
+          actorRole: true,
+          action: true,
+          entityType: true,
+          entityId: true,
+          ipAddress: true,
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: MAX_EXPORT_ROWS + 1,
+      });
+
+      const truncated = rows.length > MAX_EXPORT_ROWS;
+      const slice = truncated ? rows.slice(0, MAX_EXPORT_ROWS) : rows;
+      const user = req.user!;
+      const meta = getRequestMetadata(req);
+      await recordAuditLog(prisma, {
+        actorId: user.sub,
+        actorEmail: user.email,
+        actorRole: user.role,
+        action: 'AUDIT_LOG_EXPORTED',
+        entityType: 'AuditLog',
+        entityId: 'export',
+        newState: { rowCount: slice.length, truncated, action, search },
+        ...meta,
+      });
+
+      const csv = toSafeCsv(
+        [
+          'Timestamp',
+          'ActorEmail',
+          'ActorRole',
+          'Action',
+          'EntityType',
+          'EntityId',
+          'IPAddress',
+        ],
+        slice.map((l) => [
+          l.createdAt.toISOString(),
+          l.actorEmail || '',
+          l.actorRole || '',
+          l.action,
+          l.entityType,
+          l.entityId,
+          l.ipAddress || '',
+        ])
+      );
+
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader(
+        'Content-Disposition',
+        'attachment; filename="mahait-audit-logs.csv"'
+      );
+      if (truncated) {
+        res.setHeader('X-Export-Truncated', 'true');
+      }
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.status(200).send(csv);
+    } catch {
+      apiError(res, 'Failed to export audit logs', 500);
+    }
+  }
+);
 
 router.get(
   '/',

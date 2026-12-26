@@ -49,53 +49,70 @@ const updateMeSchema = z
     { message: 'At least one field (name, phone, or designation) is required' }
   );
 
-router.get(
-  '/',
-  requireAuth,
-  requireRole([Role.MAHAIT_ADMIN, Role.AUDITOR]),
-  async (_req, res) => {
-    try {
-      const { match, window, result } = listWindow(_req);
-      const users = await prisma.user.findMany({
-        ...window,
-        where: match ? { OR: [{ name: match }, { email: match }] } : {},
-        select: {
-          id: true,
-          email: true,
-          name: true,
-          designation: true,
-          phone: true,
-          role: true,
-          isActive: true,
-          departmentId: true,
-          cloudProviderId: true,
-          department: { select: { id: true, code: true, name: true } },
-          cloudProvider: { select: { id: true, code: true, name: true } },
-          dynamicRoles: {
-            where: { isActive: true },
-            select: {
-              role: {
-                select: {
-                  id: true,
-                  code: true,
-                  name: true,
-                  scope: true,
-                  departmentId: true,
-                },
+router.get('/', requireAuth, async (req, res) => {
+  try {
+    const actor = req.user!;
+    const isGlobal =
+      actor.role === Role.MAHAIT_ADMIN || actor.role === Role.AUDITOR;
+    const perms = actor.permissions ?? [];
+    const canDeptRead =
+      (perms.includes('rbac:read') || perms.includes('rbac:assign')) &&
+      Boolean(actor.departmentId) &&
+      actor.role.startsWith('DEPT_');
+
+    if (!isGlobal && !canDeptRead) {
+      apiError(
+        res,
+        `Forbidden: role ${actor.role} is not permitted for this operation`,
+        403
+      );
+      return;
+    }
+
+    const { match, window, result } = listWindow(req);
+    const where = {
+      ...(isGlobal ? {} : { departmentId: actor.departmentId! }),
+      ...(match ? { OR: [{ name: match }, { email: match }] } : {}),
+    };
+    const users = await prisma.user.findMany({
+      ...window,
+      where,
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        designation: true,
+        phone: true,
+        role: true,
+        isActive: true,
+        departmentId: true,
+        cloudProviderId: true,
+        department: { select: { id: true, code: true, name: true } },
+        cloudProvider: { select: { id: true, code: true, name: true } },
+        dynamicRoles: {
+          where: { isActive: true },
+          select: {
+            role: {
+              select: {
+                id: true,
+                code: true,
+                name: true,
+                scope: true,
+                departmentId: true,
               },
             },
           },
-          createdAt: true,
         },
-        orderBy: { createdAt: 'desc' },
-      });
+        createdAt: true,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
 
-      apiSuccess(res, result('users', users));
-    } catch {
-      apiError(res, 'Failed to fetch users', 500);
-    }
+    apiSuccess(res, result('users', users));
+  } catch {
+    apiError(res, 'Failed to fetch users', 500);
   }
-);
+});
 
 router.patch('/me', requireAuth, async (req, res) => {
   try {
@@ -226,6 +243,20 @@ const manage = endpoint(async (req, res) => {
     ...(password ? { passwordHash: await hashPassword(password) } : {}),
   };
   const user = await serial(async (tx) => {
+    if (d.departmentId) {
+      const dept = await tx.department.findUnique({
+        where: { id: d.departmentId },
+        select: { id: true },
+      });
+      check(dept, 'Department not found', 404);
+    }
+    if (d.cloudProviderId) {
+      const csp = await tx.cloudProvider.findUnique({
+        where: { id: d.cloudProviderId },
+        select: { id: true },
+      });
+      check(csp, 'Cloud provider not found', 404);
+    }
     const select = {
       id: true,
       email: true,
@@ -238,6 +269,27 @@ const manage = endpoint(async (req, res) => {
     const previous = id
       ? await tx.user.findUnique({ where: { id }, select })
       : undefined;
+    if (id) {
+      check(previous, 'User not found', 404);
+      const removingAdmin =
+        previous.role === Role.MAHAIT_ADMIN &&
+        previous.isActive &&
+        (d.role !== Role.MAHAIT_ADMIN || !d.isActive);
+      if (removingAdmin) {
+        const otherAdmins = await tx.user.count({
+          where: {
+            id: { not: id },
+            role: Role.MAHAIT_ADMIN,
+            isActive: true,
+          },
+        });
+        check(
+          otherAdmins >= 1,
+          'Cannot disable or demote the last active MahaIT administrator.',
+          409
+        );
+      }
+    }
     const current = id
       ? await tx.user.update({
           where: { id },

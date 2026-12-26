@@ -64,16 +64,18 @@ export default function LoginPage() {
     setError(null);
     setLoading(true);
     try {
-      const role = demoRole(email.trim());
-      if (role && password === demoPassword) {
-        startDemo(role);
-        router.replace(destination());
-        return;
-      }
-      if (demoEmail) {
-        setError(t("login.invalidCredentials"));
-        setLoading(false);
-        return;
+      if (process.env.NEXT_PUBLIC_DISABLE_DEMO !== "true") {
+        const role = demoRole(email.trim());
+        if (role && password === demoPassword) {
+          startDemo(role);
+          router.replace(destination());
+          return;
+        }
+        if (demoEmail) {
+          setError(t("login.invalidCredentials"));
+          setLoading(false);
+          return;
+        }
       }
       const res = await apiFetch("/api/auth/login", {
         method: "POST",

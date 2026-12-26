@@ -40,9 +40,19 @@ enum RequisitionStatus {
   SUBMITTED_TO_APPROVING_AUTH
   DEPT_APPROVED
   MAHAIT_SCRUTINY
+  RECOMMENDED_TO_CSP
+  QUOTATION_SUBMITTED
+  QUOTATION_ACCEPTED
   TECH_APPROVED
   FINANCE_SANCTIONED
   WORK_ORDER_ISSUED
+  REJECTED
+}
+
+enum CspQuotationStatus {
+  REQUESTED
+  SUBMITTED
+  ACCEPTED
   REJECTED
 }
 
@@ -150,6 +160,7 @@ model CloudProvider {
   users                User[]
   rateCardItems        RateCardItem[]
   requisitions         Requisition[]
+  quotations           CspQuotation[]
   workOrders           WorkOrder[]
   invoices             Invoice[]
   createdAt            DateTime         @default(now())
@@ -206,6 +217,7 @@ model Requisition {
   scrutinizedAt        DateTime?
   sanctionedAmount     Decimal?          @db.Decimal(14, 2)
   sanctionedAt         DateTime?
+  quotations           CspQuotation[]
   workOrder            WorkOrder?
   createdAt            DateTime          @default(now())
   updatedAt            DateTime          @updatedAt
@@ -217,6 +229,36 @@ model Requisition {
   @@index([createdAt, id])
   @@index([departmentId, createdAt, id])
   @@index([cloudProviderId, createdAt, id])
+}
+
+model CspQuotation {
+  id              String             @id @default(cuid())
+  requisitionId   String
+  requisition     Requisition        @relation(fields: [requisitionId], references: [id], onDelete: Cascade)
+  cloudProviderId String
+  cloudProvider   CloudProvider      @relation(fields: [cloudProviderId], references: [id], onDelete: Restrict)
+  quotationNo     String?
+  status          CspQuotationStatus @default(REQUESTED)
+  monthlyCost     Decimal?           @db.Decimal(14, 2)
+  totalCost       Decimal?           @db.Decimal(14, 2)
+  gstAmount       Decimal?           @db.Decimal(14, 2)
+  grandTotal      Decimal?           @db.Decimal(14, 2)
+  lineItems       Json?
+  validUntil      DateTime?
+  remarks         String?
+  quotationDocUrl String?
+  recommendedById String?
+  recommendedAt   DateTime           @default(now())
+  submittedAt     DateTime?
+  decidedById     String?
+  decidedAt       DateTime?
+  decisionRemarks String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  @@unique([requisitionId, cloudProviderId])
+  @@index([requisitionId])
+  @@index([cloudProviderId, status])
 }
 
 model WorkOrder {

@@ -184,6 +184,21 @@ router.post(
       orgName = csp.name;
     }
 
+    const isProd = process.env.NODE_ENV === 'production';
+    if (
+      isProd &&
+      (!process.env.SMTP_HOST?.trim() ||
+        !process.env.SMTP_USER?.trim() ||
+        !process.env.SMTP_PASS?.trim())
+    ) {
+      apiError(
+        res,
+        'Invitation email service (SMTP) is not configured in production.',
+        503
+      );
+      return;
+    }
+
     const rawToken = randomBytes(32).toString('hex');
     const tokenHash = hashToken(rawToken);
     const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000);
@@ -243,7 +258,15 @@ router.post(
           expiresAt: invite.expiresAt,
         },
         deliveredVia: emailResult.deliveredVia,
-        ...(emailResult.deliveredVia === 'PREVIEW' ? { inviteUrl } : {}),
+        ...(!isProd && emailResult.deliveredVia === 'PREVIEW'
+          ? { inviteUrl }
+          : {}),
+        ...(isProd && emailResult.deliveredVia === 'PREVIEW'
+          ? {
+              warning:
+                'SMTP is not configured in production. Configure SMTP_* to deliver invitation emails.',
+            }
+          : {}),
       },
       201
     );
@@ -426,7 +449,14 @@ router.post(
       return created;
     });
 
-    apiSuccess(res, { user }, 201);
+    apiSuccess(
+      res,
+      {
+        user,
+        mfaRequired: process.env.PORTAL_REQUIRE_MFA === 'true',
+      },
+      201
+    );
   })
 );
 

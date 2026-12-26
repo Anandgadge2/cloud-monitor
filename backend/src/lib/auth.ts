@@ -29,13 +29,36 @@ export interface SessionPayload {
   dynamicRoles?: DynamicRoleSummary[];
 }
 
+let cachedTotpRaw: string | undefined;
+let cachedTotpMap: Record<string, unknown> = {};
+
+function getTotpKeys(): Record<string, unknown> {
+  const raw = process.env.PORTAL_TOTP_KEYS || '{}';
+  if (raw !== cachedTotpRaw) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      throw new Error('Invalid account verification configuration');
+    }
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      throw new Error('Invalid account verification configuration');
+    }
+    cachedTotpRaw = raw;
+    cachedTotpMap = parsed as Record<string, unknown>;
+  }
+  return cachedTotpMap;
+}
+
 export function enrolment(id: string) {
-  const keys = JSON.parse(process.env.PORTAL_TOTP_KEYS || '{}');
-  const secret = keys[id];
+  const keys = getTotpKeys();
+  const secret = Object.prototype.hasOwnProperty.call(keys, id)
+    ? keys[id]
+    : undefined;
   if (secret !== undefined && (typeof secret !== 'string' || !secret.trim()))
     throw Error('Invalid account verification configuration');
   return {
-    secret,
+    secret: secret as string | undefined,
     factor: secret
       ? createHmac('sha256', getJwtSecret())
           .update(JSON.stringify([id, secret]))

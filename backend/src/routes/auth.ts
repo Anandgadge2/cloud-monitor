@@ -7,12 +7,17 @@ import {
   attachSessionCookie,
   clearSessionCookie,
   getSessionUser,
+  hashPassword,
   signSessionToken,
   verifyPassword,
 } from '../lib/auth';
 import { resolveUserAccess } from '../lib/permissions';
 import { apiError, apiSuccess } from '../lib/rbac';
-import { formatZodError, loginSchema } from '../lib/validations';
+import {
+  changePasswordSchema,
+  formatZodError,
+  loginSchema,
+} from '../lib/validations';
 import { getRequestMetadata, recordAuditLog } from '../lib/audit';
 import { requireAuth } from '../middleware/auth';
 
@@ -200,6 +205,114 @@ router.post('/logout', async (req, res) => {
     apiSuccess(res, { loggedOut: true });
   } catch {
     apiError(res, 'Could not confirm sign-out. Retry.', 503);
+  }
+});
+
+router.post('/change-password', loginLimiter, requireAuth, async (req, res) => {
+  try {
+    const sessionUser = req.user!;
+    const parsed = changePasswordSchema.safeParse(req.body);
+    if (!parsed.success) {
+      apiError(
+        res,
+        'Invalid password update request',
+        400,
+        formatZodError(parsed.error)
+      );
+      return;
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { id: sessionUser.sub },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        role: true,
+        departmentId: true,
+        cloudProviderId: true,
+        isActive: true,
+        passwordHash: true,
+      },
+    });
+    if (!user || !user.isActive) {
+      apiError(res, 'User account not found or inactive', 401);
+      return;
+    }
+
+    const valid = await verifyPassword(
+      parsed.data.currentPassword,
+      user.passwordHash
+    );
+    if (!valid) {
+      apiError(res, 'Current password is incorrect', 401);
+      return;
+    }
+
+    const passwordHash = await hashPassword(parsed.data.newPassword);
+    const meta = getRequestMetadata(req);
+    const updated = await prisma.$transaction(async (tx) => {
+      const next = await tx.user.update({
+        where: { id: user.id },
+        data: {
+          passwordHash,
+          sessionVersion: { increment: 1 },
+        },
+        select: { sessionVersion: true },
+      });
+      await recordAuditLog(tx, {
+        actorId: user.id,
+        actorEmail: user.email,
+        actorRole: user.role,
+        action: 'PASSWORD_CHANGED',
+        entityType: 'User',
+        entityId: user.id,
+        ...meta,
+      });
+      return next;
+    });
+
+    const { factor } = enrolment(user.id);
+    const token = await signSessionToken({
+      factor,
+      version: updated.sessionVersion,
+      sub: user.id,
+      email: user.email,
+      name: user.name,
+      role: user.role,
+      departmentId: user.departmentId,
+      cloudProviderId: user.cloudProviderId,
+    });
+    attachSessionCookie(res, token);
+    apiSuccess(res, { passwordChanged: true });
+  } catch {
+    apiError(res, 'Failed to change password', 500);
+  }
+});
+
+router.post('/logout-all', requireAuth, async (req, res) => {
+  try {
+    const sessionUser = req.user!;
+    const meta = getRequestMetadata(req);
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: sessionUser.sub },
+        data: { sessionVersion: { increment: 1 } },
+      });
+      await recordAuditLog(tx, {
+        actorId: sessionUser.sub,
+        actorEmail: sessionUser.email,
+        actorRole: sessionUser.role,
+        action: 'ALL_SESSIONS_REVOKED',
+        entityType: 'User',
+        entityId: sessionUser.sub,
+        ...meta,
+      });
+    });
+    clearSessionCookie(res);
+    apiSuccess(res, { loggedOutAll: true });
+  } catch {
+    apiError(res, 'Failed to revoke sessions', 500);
   }
 });
 

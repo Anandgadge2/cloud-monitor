@@ -10,10 +10,9 @@ interface Step {
 }
 
 const REQ_STEPS: Step[] = [
-  { label: "Submitted", labelMr: "सादर" },
-  { label: "Dept Approval", labelMr: "विभाग मंजुरी" },
-  { label: "MahaIT Check", labelMr: "MahaIT तपासणी" },
-  { label: "Sanctioned", labelMr: "अंतिम मान्यता" },
+  { label: "Dept Review", labelMr: "विभागीय पुनरावलोकन" },
+  { label: "MahaIT Tech & Rate Check", labelMr: "MahaIT तांत्रिक व दर तपासणी" },
+  { label: "Dept Sanction", labelMr: "विभागीय मंजुरी" },
   { label: "Work Order", labelMr: "कार्यादेश" },
 ];
 
@@ -32,46 +31,67 @@ function getReqInfo(status: RequisitionStatus, mr: boolean) {
       return {
         index: 0,
         next: mr
-          ? "पुढील पाऊल: नोडल अधिकाऱ्याने मंजुरीसाठी सादर करावे"
-          : "Next: Nodal Officer submits requisition for department approval",
+          ? "पुढील पाऊल: नोडल अधिकाऱ्याने विभागीय पुनरावलोकनासाठी सादर करावे"
+          : "Next: Nodal officer submits requisition for Dept Review",
       };
     case "SUBMITTED_TO_APPROVING_AUTH":
       return {
-        index: 1,
+        index: 0,
         next: mr
-          ? "प्रतीक्षेत: विभाग मान्यता अधिकारी प्राथमिक मंजुरी देईल"
-          : "Waiting on: Dept Approving Authority (Preliminary Approval)",
+          ? "प्रतीक्षेत: विभागीय पुनरावलोकन व मंजुरी (Dept Approving Authority)"
+          : "Waiting on: Dept Review & approval (Dept Approving Authority)",
       };
     case "DEPT_APPROVED":
       return {
-        index: 2,
+        index: 1,
         next: mr
-          ? "प्रतीक्षेत: MahaIT तांत्रिक परीक्षक दर व BoQ तपासेल"
-          : "Waiting on: MahaIT Technical Reviewer (Scrutiny)",
+          ? "प्रतीक्षेत: MahaIT तांत्रिक व दर तपासणी"
+          : "Waiting on: MahaIT Tech & Rate Check (technical scrutiny & CSP recommendation)",
       };
     case "MAHAIT_SCRUTINY":
       return {
-        index: 2,
+        index: 1,
         warn: true,
         next: mr
           ? "स्पष्टीकरण हवे: नोडल अधिकाऱ्याने उत्तर देऊन पुन्हा सादर करावे"
-          : "Action needed: Nodal Officer must reply to clarification & resubmit",
+          : "Action needed: Clarification requested — Dept must reply & resubmit",
+      };
+    case "RECOMMENDED_TO_CSP":
+      return {
+        index: 1,
+        next: mr
+          ? "प्रतीक्षेत: शिफारस केलेले CSP दरपत्रक (Quotation) सादर करतील"
+          : "Waiting on: MahaIT Tech & Rate Check — CSP(s) submitting quotation",
+      };
+    case "QUOTATION_SUBMITTED":
+      return {
+        index: 2,
+        next: mr
+          ? "प्रतीक्षेत: विभाग कोटेशन तपासून स्वीकारेल व मंजुरी देईल"
+          : "Waiting on: Dept Sanction — review & accept preferred CSP quotation",
+      };
+    case "QUOTATION_ACCEPTED":
+      return {
+        index: 2,
+        next: mr
+          ? "तयार: विभागीय मंजुरी पूर्ण करून कार्यादेश (Work Order) जारी करा"
+          : "Ready: Dept Sanction complete — issue Work Order PDF & lock budget",
       };
     case "TECH_APPROVED":
     case "FINANCE_SANCTIONED":
       return {
-        index: 3,
+        index: 2,
         next: mr
-          ? "प्रतीक्षेत: विभाग मान्यता अधिकारी अंतिम कार्यादेश जारी करेल"
-          : "Waiting on: Dept Approving Authority (Final Sanction & Issue Work Order)",
+          ? "प्रतीक्षेत: अंतिम विभागीय मंजुरी व कार्यादेश जारी करणे"
+          : "Waiting on: Dept Sanction to issue Work Order PDF & lock budget",
       };
     case "WORK_ORDER_ISSUED":
       return {
-        index: 5,
+        index: 4,
         done: true,
         next: mr
-          ? "पूर्ण: कार्यादेश जारी झाला आहे (वापर व चलन प्रक्रियेसाठी तयार)"
-          : "Complete: Work Order issued (Ready for monthly usage & invoicing)",
+          ? "पूर्ण: कार्यादेश जारी झाला व बजेट लॉक झाले (आता वापर व देयक सादर करा)"
+          : "Complete: Work Order PDF issued & budget locked — ready for usage & invoice",
       };
     case "REJECTED":
       return {

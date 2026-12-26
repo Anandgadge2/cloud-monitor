@@ -1,4 +1,4 @@
-import { termEnd, approvedItems, Rule, serial } from '../lib/workflow';
+import { termEnd, approvedItems, ownsFiles, Rule, serial } from '../lib/workflow';
 import { randomUUID } from 'node:crypto';
 import { listWindow } from '../lib/pagination';
 import { Router } from 'express';
@@ -10,7 +10,10 @@ import {
   createRequisitionSchema,
   formatZodError,
   mahaitReviewSchema,
+  quotationDecisionSchema,
+  recommendCspSchema,
   sanctionRequisitionSchema,
+  submitQuotationSchema,
 } from '../lib/validations';
 import {
   calcAvailableBudget,
@@ -41,7 +44,10 @@ router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
     ) {
       where.departmentId = user.departmentId;
     } else if (user.role === Role.CSP_PROVIDER && user.cloudProviderId) {
-      where.cloudProviderId = user.cloudProviderId;
+      where.OR = [
+        { cloudProviderId: user.cloudProviderId },
+        { quotations: { some: { cloudProviderId: user.cloudProviderId } } },
+      ];
     }
 
     if (statusParam && Object.values(RequisitionStatus).includes(statusParam)) {
@@ -49,12 +55,17 @@ router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
     }
 
     const { match, window, result } = listWindow(req);
-    if (match)
-      where.OR = [
-        { requisitionNo: match },
-        { title: match },
-        { department: { name: match } },
+    if (match) {
+      where.AND = [
+        {
+          OR: [
+            { requisitionNo: match },
+            { title: match },
+            { department: { name: match } },
+          ],
+        },
       ];
+    }
     if (req.query.view === 'list' && window.take) {
       const rows = await prisma.requisition.findMany({
         where,
@@ -62,7 +73,8 @@ router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         select: {
           id: true,
-          cloudProvider: { select: { name: true } },
+          cloudProviderId: true,
+          cloudProvider: { select: { id: true, code: true, name: true } },
           requisitionNo: true,
           title: true,
           status: true,
@@ -71,8 +83,48 @@ router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
           justification: true,
           lineItems: true,
           scrutinyRemarks: true,
-          project: { select: { name: true } },
-          department: { select: { name: true } },
+          project: { select: { id: true, code: true, name: true } },
+          department: { select: { id: true, code: true, name: true } },
+          quotations: {
+            ...(user.role === Role.CSP_PROVIDER && user.cloudProviderId
+              ? { where: { cloudProviderId: user.cloudProviderId } }
+              : {}),
+            select: {
+              id: true,
+              requisitionId: true,
+              cloudProviderId: true,
+              quotationNo: true,
+              status: true,
+              monthlyCost: true,
+              totalCost: true,
+              gstAmount: true,
+              grandTotal: true,
+              validUntil: true,
+              remarks: true,
+              quotationDocUrl: true,
+              recommendedAt: true,
+              submittedAt: true,
+              decidedAt: true,
+              decisionRemarks: true,
+              cloudProvider: {
+                select: {
+                  id: true,
+                  code: true,
+                  name: true,
+                  meityEmpanelmentNo: true,
+                },
+              },
+            },
+            orderBy: [{ createdAt: 'asc' }],
+          },
+          workOrder: {
+            select: {
+              id: true,
+              workOrderNo: true,
+              issuedAt: true,
+              totalContractValue: true,
+            },
+          },
         },
       });
       apiSuccess(res, result('requisitions', rows));
@@ -102,6 +154,22 @@ router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
           },
         },
         requestedBy: { select: { id: true, name: true, email: true } },
+        quotations: {
+          ...(user.role === Role.CSP_PROVIDER && user.cloudProviderId
+            ? { where: { cloudProviderId: user.cloudProviderId } }
+            : {}),
+          include: {
+            cloudProvider: {
+              select: {
+                id: true,
+                code: true,
+                name: true,
+                meityEmpanelmentNo: true,
+              },
+            },
+          },
+          orderBy: [{ createdAt: 'asc' }],
+        },
         workOrder: {
           select: {
             id: true,
@@ -294,6 +362,22 @@ router.get('/:id', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
         requestedBy: {
           select: { id: true, name: true, email: true, role: true },
         },
+        quotations: {
+          ...(user.role === Role.CSP_PROVIDER && user.cloudProviderId
+            ? { where: { cloudProviderId: user.cloudProviderId } }
+            : {}),
+          include: {
+            cloudProvider: {
+              select: {
+                id: true,
+                code: true,
+                name: true,
+                meityEmpanelmentNo: true,
+              },
+            },
+          },
+          orderBy: [{ createdAt: 'asc' }],
+        },
         workOrder: true,
       },
     });
@@ -316,7 +400,10 @@ router.get('/:id', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
     if (
       user.role === Role.CSP_PROVIDER &&
       user.cloudProviderId &&
-      requisition.cloudProviderId !== user.cloudProviderId
+      requisition.cloudProviderId !== user.cloudProviderId &&
+      !requisition.quotations.some(
+        (q) => q.cloudProviderId === user.cloudProviderId
+      )
     ) {
       apiError(res, 'Forbidden', 403);
       return;
@@ -610,10 +697,489 @@ router.patch(
   }
 );
 
+// MahaIT reviews a submitted/dept-approved requisition and recommends one or more approved CSPs for quotation
+router.post(
+  '/:id/recommend-csp',
+  requireAuth,
+  requireRole([Role.MAHAIT_REVIEWER, Role.MAHAIT_ADMIN]),
+  async (req, res) => {
+    try {
+      const user = req.user!;
+      const id = String(req.params.id);
+      const parsed = recommendCspSchema.safeParse(req.body);
+      if (!parsed.success) {
+        apiError(
+          res,
+          'Invalid recommendation payload',
+          400,
+          formatZodError(parsed.error)
+        );
+        return;
+      }
+
+      const uniqueProviderIds = [...new Set(parsed.data.cloudProviderIds)];
+      const existing = await prisma.requisition.findUnique({
+        where: { id },
+        include: { quotations: true },
+      });
+      if (!existing) {
+        apiError(res, 'Requisition not found', 404);
+        return;
+      }
+
+      const allowedSources: RequisitionStatus[] = [
+        RequisitionStatus.DEPT_APPROVED,
+        RequisitionStatus.TECH_APPROVED,
+        RequisitionStatus.RECOMMENDED_TO_CSP,
+        RequisitionStatus.QUOTATION_SUBMITTED,
+      ];
+      if (!allowedSources.includes(existing.status)) {
+        apiError(
+          res,
+          `Requisition in status ${existing.status} cannot be recommended to CSPs`,
+          400
+        );
+        return;
+      }
+
+      const now = new Date();
+      const providers = await prisma.cloudProvider.findMany({
+        where: {
+          id: { in: uniqueProviderIds },
+          status: 'APPROVED',
+          OR: [
+            { agreementExpiry: null },
+            { agreementExpiry: { gt: now } },
+          ],
+        },
+        select: { id: true, code: true, name: true, agreementExpiry: true },
+      });
+      if (providers.length !== uniqueProviderIds.length) {
+        apiError(
+          res,
+          'All recommended CSPs must exist, have APPROVED status, and hold an unexpired agreement',
+          400
+        );
+        return;
+      }
+
+      const meta = getRequestMetadata(req);
+      const nextStatus =
+        existing.status === RequisitionStatus.QUOTATION_SUBMITTED
+          ? RequisitionStatus.QUOTATION_SUBMITTED
+          : RequisitionStatus.RECOMMENDED_TO_CSP;
+
+      const updated = await prisma.$transaction(async (tx) => {
+        for (const p of providers) {
+          await tx.cspQuotation.upsert({
+            where: {
+              requisitionId_cloudProviderId: {
+                requisitionId: id,
+                cloudProviderId: p.id,
+              },
+            },
+            update: {},
+            create: {
+              requisitionId: id,
+              cloudProviderId: p.id,
+              status: 'REQUESTED',
+              recommendedById: user.sub,
+              recommendedAt: new Date(),
+            },
+          });
+        }
+
+        const reqRecord = await tx.requisition.update({
+          where: { id },
+          data: {
+            status: nextStatus,
+            reviewerId: user.sub,
+            scrutinizedAt: new Date(),
+            ...(parsed.data.scrutinyRemarks
+              ? { scrutinyRemarks: parsed.data.scrutinyRemarks }
+              : {}),
+          },
+          include: {
+            quotations: {
+              include: {
+                cloudProvider: {
+                  select: { id: true, code: true, name: true },
+                },
+              },
+            },
+          },
+        });
+
+        await recordAuditLog(tx, {
+          actorId: user.sub,
+          actorEmail: user.email,
+          actorRole: user.role,
+          action: 'REQUISITION_RECOMMENDED_TO_CSP',
+          entityType: 'Requisition',
+          entityId: id,
+          previousState: { status: existing.status },
+          newState: {
+            status: reqRecord.status,
+            recommendedProviders: providers.map((p) => p.code),
+            remarks: parsed.data.scrutinyRemarks ?? null,
+          },
+          ...meta,
+        });
+
+        return reqRecord;
+      });
+
+      apiSuccess(res, { requisition: updated });
+    } catch {
+      apiError(res, 'Failed to recommend requisition to CSPs', 500);
+    }
+  }
+);
+
+// Recommended CSP submits a quotation against the requisition
+router.post(
+  '/:id/quotations',
+  requireAuth,
+  requireRole([Role.CSP_PROVIDER]),
+  async (req, res) => {
+    try {
+      const user = req.user!;
+      const id = String(req.params.id);
+      if (!user.cloudProviderId) {
+        apiError(res, 'CSP affiliation required', 403);
+        return;
+      }
+
+      const parsed = submitQuotationSchema.safeParse(req.body);
+      if (!parsed.success) {
+        apiError(
+          res,
+          'Invalid quotation payload',
+          400,
+          formatZodError(parsed.error)
+        );
+        return;
+      }
+
+      const existing = await prisma.requisition.findUnique({
+        where: { id },
+        include: {
+          quotations: { where: { cloudProviderId: user.cloudProviderId } },
+        },
+      });
+      if (!existing) {
+        apiError(res, 'Requisition not found', 404);
+        return;
+      }
+
+      const invite = existing.quotations[0];
+      if (!invite) {
+        apiError(
+          res,
+          'Your CSP has not been recommended for this requisition',
+          403
+        );
+        return;
+      }
+
+      if (
+        existing.status !== RequisitionStatus.RECOMMENDED_TO_CSP &&
+        existing.status !== RequisitionStatus.QUOTATION_SUBMITTED
+      ) {
+        apiError(
+          res,
+          `Quotations cannot be submitted when requisition is ${existing.status}`,
+          409
+        );
+        return;
+      }
+
+      if (parsed.data.quotationDocUrl) {
+        const ownsDoc = await ownsFiles(user, [parsed.data.quotationDocUrl]);
+        if (!ownsDoc) {
+          apiError(
+            res,
+            'Upload the quotation document using your CSP account before attaching it',
+            400
+          );
+          return;
+        }
+      }
+
+      const monthly = round2(parsed.data.monthlyCost);
+      const total = round2(monthly.mul(existing.durationMonths));
+      const gst = round2(total.mul('0.18'));
+      const grandTotal = round2(total.add(gst));
+      const quotationNo =
+        parsed.data.quotationNo ||
+        `QT-${new Date().getFullYear()}-${randomUUID().slice(0, 8).toUpperCase()}`;
+
+      const meta = getRequestMetadata(req);
+
+      const quotation = await prisma.$transaction(async (tx) => {
+        const saved = await tx.cspQuotation.update({
+          where: { id: invite.id },
+          data: {
+            quotationNo,
+            status: 'SUBMITTED',
+            monthlyCost: monthly.toFixed(2),
+            totalCost: total.toFixed(2),
+            gstAmount: gst.toFixed(2),
+            grandTotal: grandTotal.toFixed(2),
+            validUntil: parsed.data.validUntil ?? null,
+            remarks: parsed.data.remarks ?? null,
+            quotationDocUrl: parsed.data.quotationDocUrl ?? null,
+            submittedAt: new Date(),
+          },
+          include: {
+            cloudProvider: { select: { id: true, code: true, name: true } },
+          },
+        });
+
+        await tx.requisition.update({
+          where: { id },
+          data: { status: RequisitionStatus.QUOTATION_SUBMITTED },
+        });
+
+        await recordAuditLog(tx, {
+          actorId: user.sub,
+          actorEmail: user.email,
+          actorRole: user.role,
+          action: 'QUOTATION_SUBMITTED',
+          entityType: 'Requisition',
+          entityId: id,
+          previousState: { status: existing.status },
+          newState: {
+            status: RequisitionStatus.QUOTATION_SUBMITTED,
+            quotationId: saved.id,
+            quotationNo: saved.quotationNo,
+            grandTotal: grandTotal.toFixed(2),
+          },
+          ...meta,
+        });
+
+        return saved;
+      });
+
+      apiSuccess(res, { quotation }, 201);
+    } catch {
+      apiError(res, 'Failed to submit quotation', 500);
+    }
+  }
+);
+
+// Department accepts or rejects a CSP quotation
+router.patch(
+  '/:id/quotations/:quotationId/decision',
+  requireAuth,
+  requireRole([
+    Role.DEPT_APPROVING_AUTH,
+    Role.DEPT_NODAL_OFFICER,
+    Role.MAHAIT_ADMIN,
+  ]),
+  async (req, res) => {
+    try {
+      const user = req.user!;
+      const id = String(req.params.id);
+      const quotationId = String(req.params.quotationId);
+
+      const parsed = quotationDecisionSchema.safeParse(req.body);
+      if (!parsed.success) {
+        apiError(
+          res,
+          'Invalid decision payload',
+          400,
+          formatZodError(parsed.error)
+        );
+        return;
+      }
+
+      const meta = getRequestMetadata(req);
+
+      const outcome = await serial(async (tx) => {
+        const requisition = await tx.requisition.findUnique({
+          where: { id },
+          include: { project: true, quotations: true },
+        });
+        if (!requisition) {
+          return { error: 'Requisition not found', status: 404 as const };
+        }
+
+        if (
+          (user.role === Role.DEPT_NODAL_OFFICER ||
+            user.role === Role.DEPT_APPROVING_AUTH) &&
+          user.departmentId &&
+          requisition.departmentId !== user.departmentId
+        ) {
+          return {
+            error: 'Forbidden: cannot decide on another department quotation',
+            status: 403 as const,
+          };
+        }
+
+        const quote = requisition.quotations.find((q) => q.id === quotationId);
+        if (!quote) {
+          return { error: 'Quotation not found', status: 404 as const };
+        }
+        if (quote.status !== 'SUBMITTED') {
+          return {
+            error: `Only SUBMITTED quotations can be reviewed (current: ${quote.status})`,
+            status: 409 as const,
+          };
+        }
+
+        const { decision, remarks } = parsed.data;
+        const now = new Date();
+
+        if (decision === 'ACCEPT') {
+          if (
+            user.role !== Role.DEPT_APPROVING_AUTH &&
+            user.role !== Role.MAHAIT_ADMIN
+          ) {
+            return {
+              error:
+                'Only Department Approving Authority can accept a quotation',
+              status: 403 as const,
+            };
+          }
+          if (requisition.requestedById === user.sub) {
+            return {
+              error:
+                'Maker-checker violation: requester cannot accept their own requisition quotation',
+              status: 403 as const,
+            };
+          }
+        }
+
+        if (decision === 'REJECT') {
+          const rejected = await tx.cspQuotation.update({
+            where: { id: quotationId },
+            data: {
+              status: 'REJECTED',
+              decidedById: user.sub,
+              decidedAt: now,
+              decisionRemarks: remarks ?? null,
+            },
+          });
+
+          await recordAuditLog(tx, {
+            actorId: user.sub,
+            actorEmail: user.email,
+            actorRole: user.role,
+            action: 'QUOTATION_REJECTED',
+            entityType: 'Requisition',
+            entityId: id,
+            newState: {
+              quotationId,
+              quotationNo: rejected.quotationNo,
+              remarks: remarks ?? null,
+            },
+            ...meta,
+          });
+
+          return { quotation: rejected };
+        }
+
+        if (!quote.grandTotal || !quote.monthlyCost || !quote.totalCost || !quote.gstAmount) {
+          return {
+            error: 'Quotation amounts are incomplete',
+            status: 400 as const,
+          };
+        }
+
+        const availableBudget = calcAvailableBudget(
+          requisition.project.sanctionedBudget.toString(),
+          requisition.project.utilizedBudget.toString()
+        );
+        const quoteGrandTotal = round2(quote.grandTotal.toString());
+        if (availableBudget.lt(quoteGrandTotal)) {
+          return {
+            error: `Insufficient project budget: available INR ${availableBudget.toFixed(2)}, quotation INR ${quoteGrandTotal.toFixed(2)}`,
+            status: 400 as const,
+          };
+        }
+
+        const accepted = await tx.cspQuotation.update({
+          where: { id: quotationId },
+          data: {
+            status: 'ACCEPTED',
+            decidedById: user.sub,
+            decidedAt: now,
+            decisionRemarks: remarks ?? null,
+          },
+        });
+
+        // Reject other competing quotations
+        await tx.cspQuotation.updateMany({
+          where: {
+            requisitionId: id,
+            id: { not: quotationId },
+            status: { in: ['REQUESTED', 'SUBMITTED'] },
+          },
+          data: {
+            status: 'REJECTED',
+            decidedById: user.sub,
+            decidedAt: now,
+            decisionRemarks: 'Another quotation was accepted.',
+          },
+        });
+
+        const updatedReq = await tx.requisition.update({
+          where: { id },
+          data: {
+            status: RequisitionStatus.QUOTATION_ACCEPTED,
+            cloudProviderId: quote.cloudProviderId,
+            estimatedMonthlyCost: quote.monthlyCost,
+            totalEstimatedCost: quote.totalCost,
+            gstAmount: quote.gstAmount,
+            grandTotal: quote.grandTotal,
+            deptApprovedBy: user.sub,
+            deptApprovedAt: now,
+            ...(remarks ? { scrutinyRemarks: remarks } : {}),
+          },
+        });
+
+        await recordAuditLog(tx, {
+          actorId: user.sub,
+          actorEmail: user.email,
+          actorRole: user.role,
+          action: 'QUOTATION_ACCEPTED',
+          entityType: 'Requisition',
+          entityId: id,
+          previousState: { status: requisition.status },
+          newState: {
+            status: updatedReq.status,
+            quotationId,
+            quotationNo: accepted.quotationNo,
+            cloudProviderId: quote.cloudProviderId,
+            grandTotal: quoteGrandTotal.toFixed(2),
+          },
+          ...meta,
+        });
+
+        return { requisition: updatedReq, quotation: accepted };
+      });
+
+      if ('error' in outcome) {
+        apiError(res, outcome.error ?? 'Decision failed', outcome.status);
+        return;
+      }
+
+      apiSuccess(res, outcome);
+    } catch (error) {
+      if (error instanceof Rule) {
+        apiError(res, error.message, error.status);
+        return;
+      }
+      apiError(res, 'Failed to record quotation decision', 500);
+    }
+  }
+);
+
 router.patch(
   '/:id/sanction',
   requireAuth,
-  requireRole([Role.DEPT_APPROVING_AUTH]),
+  requireRole([Role.DEPT_APPROVING_AUTH, Role.MAHAIT_ADMIN]),
   async (req, res) => {
     try {
       const user = req.user!;
@@ -667,34 +1233,48 @@ router.patch(
           };
         }
 
+        const isQuotationFlow =
+          requisition.status === RequisitionStatus.QUOTATION_ACCEPTED;
+
         if (
-          requisition.status !== 'TECH_APPROVED' ||
+          (requisition.status !== RequisitionStatus.TECH_APPROVED &&
+            !isQuotationFlow) ||
           !requisition.reviewerId ||
           !requisition.deptApprovedBy ||
-          [requisition.requestedById, requisition.reviewerId].includes(
-            user.sub
-          ) ||
+          [requisition.requestedById, requisition.reviewerId].includes(user.sub)
+        ) {
+          return {
+            error: `Requisition in status ${requisition.status} cannot be sanctioned (independent review and approval required)`,
+            status: 400 as const,
+          };
+        }
+
+        if (
           requisition.department.status !== 'APPROVED' ||
           requisition.project.status !== 'APPROVED' ||
           requisition.cloudProvider.status !== 'APPROVED'
         ) {
           return {
-            error: `Requisition in status ${requisition.status} cannot be sanctioned`,
+            error:
+              'Department, project, and selected CSP must all be APPROVED.',
             status: 400 as const,
           };
         }
 
-        const approved = await approvedItems(
-          tx,
-          requisition.cloudProviderId,
-          requisition.lineItems
-        );
-        const grandTotal = round2(
-          calcRequisitionFinancials(approved, requisition.durationMonths)
-            .grandTotal
-        );
-        if (!grandTotal.eq(requisition.grandTotal.toString()))
-          throw new Rule('Estimate changed. Submit a new request.');
+        let grandTotal = round2(requisition.grandTotal.toString());
+        if (!isQuotationFlow) {
+          const approved = await approvedItems(
+            tx,
+            requisition.cloudProviderId,
+            requisition.lineItems
+          );
+          grandTotal = round2(
+            calcRequisitionFinancials(approved, requisition.durationMonths)
+              .grandTotal
+          );
+          if (!grandTotal.eq(requisition.grandTotal.toString()))
+            throw new Rule('Estimate changed. Submit a new request.');
+        }
         const availableBudget = calcAvailableBudget(
           requisition.project.sanctionedBudget.toString(),
           requisition.project.utilizedBudget.toString()

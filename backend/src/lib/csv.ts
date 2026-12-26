@@ -37,6 +37,23 @@ function normalizeHeader(header: string): string {
   return HEADER_ALIASES[cleaned] ?? HEADER_ALIASES[cleaned.replace(/_/g, '')] ?? header.trim();
 }
 
+export function escapeCsvCell(value: unknown): string {
+  const raw = String(value ?? '').replace(/[\r\n\t]+/g, ' ');
+  const safe = /^\s*[=+\-@]/.test(raw) ? `'${raw}` : raw;
+  return `"${safe.replaceAll('"', '""')}"`;
+}
+
+export function toSafeCsv(
+  headers: string[],
+  rows: Array<Array<unknown>>
+): string {
+  const lines = [
+    headers.map(escapeCsvCell).join(','),
+    ...rows.map((row) => row.map(escapeCsvCell).join(',')),
+  ];
+  return `\uFEFF${lines.join('\r\n')}`;
+}
+
 export function parseRateCardCsv(csvText: string): CsvParseResult {
   const parsed = Papa.parse<Record<string, unknown>>(csvText, {
     header: true,

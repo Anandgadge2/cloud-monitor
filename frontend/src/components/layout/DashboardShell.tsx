@@ -8,7 +8,7 @@ import {
 } from "@/components/dashboard/queries";
 import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   Briefcase,
   Users,
@@ -17,6 +17,7 @@ import {
   Building2,
   ChevronDown,
   Cloud,
+  Compass,
   CreditCard,
   FileSpreadsheet,
   FolderKanban,
@@ -75,6 +76,12 @@ const NAV_ITEMS: NavItem[] = [
     href: "/dashboard",
     labelKey: "overview",
     icon: LayoutDashboard,
+    roles: ALL_ROLES,
+  },
+  {
+    href: "/dashboard/guide",
+    labelKey: "guide",
+    icon: Compass,
     roles: ALL_ROLES,
   },
   {
@@ -231,6 +238,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   }, [mobileOpen]);
   const [pinned, setPinned] = useState(false);
   const [hovered, setHovered] = useState(false);
+  const reduced = useReducedMotion();
+  const mainRef = React.useRef<HTMLElement>(null);
   const [onboardingOpen, setOnboardingOpen] = useState(() =>
     pathname.startsWith("/dashboard/onboarding"),
   );
@@ -239,6 +248,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     if (pathname.startsWith("/dashboard/onboarding")) {
       setOnboardingOpen(true);
     }
+    mainRef.current?.scrollTo({ top: 0 });
   }, [pathname]);
 
   useEffect(() => {
@@ -787,12 +797,21 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
             {/* Independent Scrollable Main Content (NO Footer After Login) */}
             <main
-              key={pathname}
+              ref={mainRef}
               inert={mobileOpen}
               className="flex-1 min-w-0 overflow-y-auto px-4 sm:px-5 lg:px-6 py-4 sm:py-5"
             >
               <div className="w-full">
-                <div key={pathname}>
+                <motion.div
+                  key={pathname}
+                  initial={reduced ? false : { opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{
+                    duration: reduced ? 0 : 0.18,
+                    ease: [0.22, 1, 0.36, 1],
+                  }}
+                  className="will-change-[opacity,transform]"
+                >
                   {allowed ? (
                     children
                   ) : (
@@ -804,7 +823,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                       </Link>
                     </div>
                   )}
-                </div>
+                </motion.div>
               </div>
             </main>
           </div>

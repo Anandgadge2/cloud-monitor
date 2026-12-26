@@ -42,6 +42,7 @@ function AcceptInviteContent() {
   const [confirm, setConfirm] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
+  const [mfaRequired, setMfaRequired] = useState(false);
 
   useEffect(() => {
     if (!token) {
@@ -77,10 +78,11 @@ function AcceptInviteContent() {
     }
     setSubmitting(true);
     try {
-      await apiJson("/api/invites/accept", {
+      const result = await apiJson<{ mfaRequired?: boolean }>("/api/invites/accept", {
         method: "POST",
         body: JSON.stringify({ token, password, name }),
       });
+      setMfaRequired(Boolean(result?.mfaRequired));
       setDone(true);
     } catch (err) {
       setError(
@@ -118,6 +120,13 @@ function AcceptInviteContent() {
                 Your credentials and assigned roles for{" "}
                 <strong>{invite?.organizationName}</strong> are ready.
               </p>
+              {mfaRequired && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 text-left">
+                  Two-factor authentication is mandatory on this portal. Contact
+                  your portal administrator to complete authenticator enrolment
+                  before your first sign-in.
+                </div>
+              )}
               <Link
                 href="/login"
                 className="inline-block rounded-lg bg-[#0f295c] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#17397d]"
