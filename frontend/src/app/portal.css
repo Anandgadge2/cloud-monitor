@@ -595,18 +595,31 @@ summary svg,
 }
 .auth {
   align-items: center;
-  justify-content: flex-end;
-  padding: 135px 6% 65px;
+  justify-content: center;
+  padding: 120px 24px 64px;
+  background: radial-gradient(
+    circle at 50% 0%,
+    #3d1b0c 0%,
+    #1c0c06 55%,
+    #120703 100%
+  );
+}
+.auth:before,
+.auth:after {
+  content: none;
+  display: none;
 }
 .auth form {
-  padding: 40px;
+  padding: 36px;
   border-radius: 28px;
-  width: min(440px, 100%);
+  width: min(460px, 100%);
+  border: 1px solid #ffffff26;
+  box-shadow: 0 24px 64px #00000066;
   animation: lift 0.16s;
 }
 .auth h1 {
-  font-size: 42px;
-  margin: 0 0 16px;
+  font-size: 38px;
+  margin: 0 0 12px;
 }
 .auth label {
   display: block;
@@ -929,10 +942,18 @@ summary svg,
   background: #ffffff;
 }
 .auth form {
-  background: #1c0b0677;
+  background: #241109eb;
 }
 .auth input::placeholder {
   color: #fff9;
+}
+.auth input:-webkit-autofill,
+.auth input:-webkit-autofill:hover,
+.auth input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #ffffff;
+  caret-color: #ffffff;
+  -webkit-box-shadow: 0 0 0 1000px #1a0b05 inset;
+  transition: background-color 5000s ease-in-out 0s;
 }
 
 
