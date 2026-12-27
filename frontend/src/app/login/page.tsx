@@ -136,6 +136,10 @@ export default function LoginPage() {
             interacting.current = true;
           }}
         >
+          <div className="mb-3 inline-flex items-center gap-2 border border-white/20 bg-black/30 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-white/85">
+            <span className="h-1.5 w-1.5 bg-[#fe6b02]" aria-hidden="true" />
+            {c("MahaIT Official Access", "महाआयटी अधिकृत प्रवेश")}
+          </div>
           <h1>
             {verify
               ? c("Verify sign-in", "प्रवेश पडताळणी")
@@ -157,7 +161,7 @@ export default function LoginPage() {
           {error && (
             <div
               role="alert"
-              className="mt-4 bg-red-50 text-red-800 p-3 rounded-lg"
+              className="mt-4 bg-red-950/70 border border-red-400/50 border-l-2 border-l-red-400 text-red-100 p-3 text-xs rounded-none"
             >
               {error}
             </div>
@@ -209,7 +213,7 @@ export default function LoginPage() {
                     );
                     const info = selected ? ROLE_GUIDANCE[selected.role] : null;
                     return info ? (
-                      <p className="mt-2 rounded-xl bg-black/25 border border-white/25 px-3 py-2 text-xs text-white/90 leading-relaxed">
+                      <p className="mt-2 rounded-none bg-black/35 border border-white/20 border-l-2 border-l-[#fe6b02] px-3 py-2 text-xs text-white/90 leading-relaxed">
                         {c(info.summaryEn, info.summaryMr)}
                       </p>
                     ) : null;

@@ -177,7 +177,11 @@ export default function LandingPage() {
       <main id="content">
         <section className="hero">
           <div className="wrap hero-grid">
-            <div className="hero-copy">
+            <div className="hero-copy space-y-5">
+              <div className="inline-flex items-center gap-2 border border-white/25 bg-black/35 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-white/90">
+                <span className="h-1.5 w-1.5 bg-[#fe6b02]" aria-hidden="true" />
+                {c("Government of Maharashtra · MahaIT", "महाराष्ट्र शासन · महाआयटी")}
+              </div>
               <h1>
                 {c("Cloud services,", "क्लाउड सेवा,")}
                 <br />
@@ -283,20 +287,20 @@ export default function LandingPage() {
               </Link>
             ))}
           </div>
-          <div className="flex justify-center gap-3 mt-5">
+          <div className="flex justify-center gap-2 mt-6">
             <button
               className="pill"
               aria-label={c("Previous services", "मागील सेवा")}
               onClick={() => moveCards(-1)}
             >
-              <ArrowRight className="rotate-180" />
+              <ArrowRight className="rotate-180" size={18} />
             </button>
             <button
               className="pill"
               aria-label={c("Next services", "पुढील सेवा")}
               onClick={() => moveCards(1)}
             >
-              <ArrowRight />
+              <ArrowRight size={18} />
             </button>
           </div>
         </section>
@@ -321,10 +325,14 @@ export default function LandingPage() {
                 {c("Show all services", "सर्व सेवा पहा")}
               </button>
             )}
-            {matches.map(([Icon, title, body, url, img]) => (
+            {matches.map(([Icon, title, body, url, img], index) => (
               <Link className="service" href={"/dashboard/" + url} key={title}>
                 <div>
-                  <Icon />
+                  <div className="flex items-center gap-3 text-white/45 text-xs font-mono tracking-widest">
+                    <span>{String(index + 1).padStart(2, "0")}</span>
+                    <span className="h-px w-6 bg-white/25" aria-hidden="true" />
+                    <Icon size={18} className="text-[#fe6b02]" />
+                  </div>
                   <h3>{title}</h3>
                   <span>
                     {c("Open service", "सेवा उघडा")} <ArrowUpRight size={17} />

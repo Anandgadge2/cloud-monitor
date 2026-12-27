@@ -100,7 +100,7 @@ export function KpiCard({
         >
           <span
             className={cn(
-              "mt-[5px] w-1.5 h-1.5 rounded-full shrink-0 transition-transform duration-200",
+              "mt-[5px] w-1.5 h-1.5 rounded-none shrink-0 transition-transform duration-200",
               interactive && "group-hover:scale-125",
               active && "scale-125",
               dot,
@@ -234,8 +234,8 @@ export function KpiGrid({
       aria-label={label}
       className={cn(
         contained
-          ? "grid grid-cols-2 divide-x divide-y divide-slate-200/80 rounded-2xl border border-slate-200/90 bg-white overflow-hidden shadow-2xs xl:grid-cols-4 xl:divide-x-0 xl:divide-y-0"
-          : "grid grid-cols-2 gap-2.5 sm:gap-3.5 xl:grid-cols-4 xl:gap-0 xl:border-b xl:border-slate-200/80",
+          ? "grid grid-cols-2 divide-x divide-y divide-slate-200 rounded-[2px] border border-slate-300 bg-white overflow-hidden xl:grid-cols-4 xl:divide-x-0 xl:divide-y-0"
+          : "grid grid-cols-2 gap-2.5 sm:gap-3.5 xl:grid-cols-4 xl:gap-0 xl:border-y xl:border-slate-300",
         className,
       )}
     >

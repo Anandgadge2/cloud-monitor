@@ -79,7 +79,7 @@ export function PortalHelpDrawer({
             animate={{ x: 0 }}
             exit={{ x: "100%" }}
             transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-            className="fixed inset-y-0 right-0 z-50 w-full max-w-md bg-white border-l border-slate-200 shadow-2xl flex flex-col"
+            className="fixed inset-y-0 right-0 z-50 w-full max-w-md bg-white border-l-2 border-[#140b07] shadow-2xl flex flex-col"
           >
             {/* Header */}
             <div className="px-5 py-4 border-b border-slate-200/80 flex items-start justify-between gap-3 bg-[#faf9f7]">
@@ -213,7 +213,7 @@ export function PortalHelpDrawer({
                         onClick={onClose}
                         className="group flex items-start gap-3 rounded-xl border border-slate-200/80 p-3 hover:border-orange-300 hover:bg-[#fffaf6] transition-colors"
                       >
-                        <span className="w-5 h-5 rounded-full bg-orange-100 text-[#b94700] text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
+                        <span className="w-5 h-5 rounded-none bg-[#140b07] text-white text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
                           {i + 1}
                         </span>
                         <div className="min-w-0 flex-1 space-y-0.5">

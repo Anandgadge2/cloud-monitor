@@ -185,16 +185,16 @@ function StepBar({
             <React.Fragment key={step.label}>
               <div className="flex items-center gap-1.5 shrink-0">
                 <span
-                  className={`w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center ${
+                  className={`w-5 h-5 rounded-none text-[10px] font-bold flex items-center justify-center ${
                     isCompleted
-                      ? "bg-emerald-600 text-white"
+                      ? "bg-emerald-700 text-white"
                       : isCurrent
                         ? rejected
-                          ? "bg-rose-600 text-white"
+                          ? "bg-rose-700 text-white"
                           : warn
-                            ? "bg-amber-500 text-white"
-                            : "bg-[#b94700] text-white ring-4 ring-orange-100"
-                        : "bg-slate-200 text-slate-500"
+                            ? "bg-amber-600 text-white"
+                            : "bg-[#b94700] text-white ring-2 ring-orange-200"
+                        : "bg-slate-200 text-slate-600"
                   }`}
                 >
                   {isCompleted ? <Check className="w-3 h-3" /> : i + 1}
@@ -217,8 +217,8 @@ function StepBar({
               </div>
               {i < steps.length - 1 && (
                 <div
-                  className={`h-0.5 flex-1 min-w-[14px] rounded-full ${
-                    isCompleted ? "bg-emerald-500" : "bg-slate-200"
+                  className={`h-0.5 flex-1 min-w-[14px] rounded-none ${
+                    isCompleted ? "bg-emerald-600" : "bg-slate-200"
                   }`}
                 />
               )}

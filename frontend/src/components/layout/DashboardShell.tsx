@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import { LanguageSwitcher } from "@/components/ui/LanguageSwitcher";
 import { PortalHelpDrawer } from "@/components/ui/PortalHelpDrawer";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { useAppLocale } from "@/i18n/LocaleProvider";
 
 import { cn } from "@/lib/utils";
@@ -369,7 +370,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     >
       <DashboardUserContext.Provider value={{ user, refreshUser: fetchUser }}>
         <div className="workspace h-dvh overflow-hidden flex flex-col bg-white text-[#190e09]">
-          <header className="shrink-0 z-30 min-h-15 bg-white border-b border-slate-200/80 text-[#190e09] px-3 sm:px-5 lg:px-8 py-2 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-3">
+          <header className="shrink-0 z-30 min-h-15 bg-white border-b border-slate-300 text-[#140b07] px-3 sm:px-5 lg:px-8 py-2 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-3">
             <div className="flex items-center gap-2 sm:gap-3 shrink-0">
               <button
                 type="button"
@@ -404,14 +405,15 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             </div>
 
             <div className="flex items-center justify-end gap-2 sm:gap-3 min-w-0 flex-1">
+              <ThemeToggle className="shrink-0" />
               <button
                 type="button"
                 onClick={() => setHelpOpen(true)}
                 aria-label={mr ? "मदत व मार्गदर्शन उघडा" : "Open help and step guide"}
                 title={mr ? "मदत व मार्गदर्शन" : "Help & Step Guide"}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-orange-200/90 bg-[#fff8f3] hover:bg-orange-100/80 px-2.5 py-1.5 text-xs font-semibold text-[#b94700] transition-colors cursor-pointer shrink-0"
+                className="inline-flex h-8 items-center gap-1.5 rounded-[2px] border border-orange-300 bg-[#fff8f3] hover:bg-orange-100/80 px-2.5 text-xs font-semibold text-[#b94700] transition-colors cursor-pointer shrink-0"
               >
-                <HelpCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <HelpCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span className="hidden sm:inline whitespace-nowrap">
                   {mr ? "मदत" : "Help"}
                 </span>
@@ -466,7 +468,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
               onMouseEnter={() => setHovered(true)}
               onMouseLeave={() => setHovered(false)}
-              className="hidden lg:flex flex-col justify-between shrink-0 h-full bg-[#faf9f7] border-r border-slate-200/80 py-4 px-3 overflow-y-auto select-none z-20"
+              className="hidden lg:flex flex-col justify-between shrink-0 h-full bg-[#faf9f7] border-r border-slate-300 py-4 px-3 overflow-y-auto select-none z-20"
             >
               <div className="space-y-4">
                 {/* Pin Toggle Row */}
@@ -524,20 +526,20 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                       <div key={item.href} className="space-y-1">
                         <div
                           className={cn(
-                            "relative flex items-center rounded-xl transition-colors",
+                            "relative flex items-center rounded-[2px] transition-colors",
                             active
                               ? "text-white"
-                              : "text-slate-600 hover:bg-[#f3f3f3]/90 hover:text-[#190e09]",
+                              : "text-slate-700 hover:bg-slate-200/70 hover:text-[#140b07]",
                           )}
                         >
                           {active && (
                             <motion.span
                               layoutId="sidebarActivePill"
                               transition={{
-                                duration: 0.25,
+                                duration: 0.2,
                                 ease: [0.22, 1, 0.36, 1],
                               }}
-                              className="absolute inset-0 rounded-xl bg-[#b64700] shadow-sm shadow-[#b94700]/25"
+                              className="absolute inset-0 rounded-[2px] bg-[#140b07] border-l-[3px] border-l-[#fe6b02]"
                             />
                           )}
                           <Link
@@ -720,10 +722,10 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                           <div key={item.href} className="space-y-1">
                             <div
                               className={cn(
-                                "flex items-center rounded-xl transition-colors",
+                                "flex items-center rounded-[2px] transition-colors",
                                 active
-                                  ? "bg-[#b64700] text-white shadow-sm"
-                                  : "text-slate-600 hover:bg-[#f3f3f3] hover:text-[#190e09]",
+                                  ? "bg-[#140b07] border-l-[3px] border-l-[#fe6b02] text-white"
+                                  : "text-slate-700 hover:bg-slate-200/70 hover:text-[#140b07]",
                               )}
                             >
                               <Link

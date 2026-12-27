@@ -48,7 +48,7 @@ export function StatusBadge({
   return (
     <span
       className={cn(
-        "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border whitespace-nowrap",
+        "inline-flex items-center px-2 py-0.5 rounded-[2px] text-[11px] font-semibold uppercase tracking-[0.03em] border whitespace-nowrap",
         STATUS_STYLES[status] ?? "bg-slate-100 text-slate-700 border-slate-200",
         className,
       )}
@@ -81,9 +81,9 @@ export function RoleBadge({
   return (
     <span
       className={cn(
-        "inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-semibold border whitespace-nowrap",
+        "inline-flex items-center px-2 py-0.5 rounded-[2px] text-[11px] font-semibold uppercase tracking-[0.03em] border whitespace-nowrap",
         light
-          ? "bg-slate-100 text-slate-800 border-slate-200"
+          ? "bg-slate-100 text-slate-800 border-slate-300"
           : ROLE_STYLES[role],
         className,
       )}

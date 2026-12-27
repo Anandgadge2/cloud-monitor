@@ -67,14 +67,14 @@ export function Modal({
         aria-labelledby={titleId}
         onClick={(e) => e.stopPropagation()}
         className={cn(
-          "w-full max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-slate-900/10",
+          "w-full max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col overflow-hidden rounded-[2px] border border-slate-300 border-t-[3px] border-t-[#b94700] bg-white shadow-2xl",
           SIZE_CLASSES[size],
         )}
       >
         <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4 shrink-0">
           <div className="flex items-start gap-3 min-w-0">
             {Icon && (
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0f295c]/10 text-[#0f295c]">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-none bg-[#140b07] text-[#fe6b02]">
                 <Icon className="w-4.5 h-4.5" />
               </div>
             )}

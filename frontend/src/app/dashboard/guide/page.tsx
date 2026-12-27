@@ -364,7 +364,7 @@ export default function GuidePage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="rounded-2xl bg-gradient-to-br from-[#fff7f2] via-white to-orange-50/70 border border-orange-200/80 p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="rounded-[2px] bg-white border border-slate-300 border-t-[3px] border-t-[#b94700] p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="space-y-1.5">
           <div className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-[#b94700]">
             <Compass className="w-4 h-4" />
@@ -435,16 +435,16 @@ export default function GuidePage() {
                       </h2>
                       <div className="flex flex-wrap items-center gap-1.5 mt-1">
                         {isMyTurn ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-orange-100 text-[#963900] text-[10px] font-bold">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] bg-[#b94700] text-white text-[10px] font-bold uppercase tracking-[0.04em]">
                             {mr ? "तुमची कृती पायरी" : "Your Action Step"}
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-200/80 text-slate-600 text-[10px] font-semibold">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] bg-slate-200 text-slate-700 text-[10px] font-semibold uppercase tracking-[0.04em]">
                             {mr ? "केवळ पहा / मागोवा" : "View / Track"}
                           </span>
                         )}
                         {badge && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-semibold">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] bg-emerald-50 border border-emerald-300 text-emerald-800 text-[10px] font-semibold">
                             <CheckCircle2 className="w-3 h-3" />
                             {badge}
                           </span>
@@ -471,10 +471,10 @@ export default function GuidePage() {
               <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
                 <Link
                   href={step.href}
-                  className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold transition-colors ${
+                  className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-[2px] text-xs font-semibold transition-colors ${
                     isMyTurn
                       ? "bg-[#b94700] hover:bg-[#8f3800] text-white"
-                      : "bg-[#190e09] hover:bg-[#b94700] text-white"
+                      : "bg-[#140b07] hover:bg-[#b94700] text-white"
                   }`}
                 >
                   {mr ? step.ctaMr : step.ctaEn}
@@ -483,7 +483,7 @@ export default function GuidePage() {
                 {step.secondaryHref && (
                   <Link
                     href={step.secondaryHref}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[2px] border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 text-xs font-semibold transition-colors"
                   >
                     {mr ? step.secondaryCtaMr : step.secondaryCtaEn}
                   </Link>
@@ -510,7 +510,7 @@ export default function GuidePage() {
                 : "Exact Decimal Calculation (GST 18%, IT TDS 2%, GST TDS 2%)"}
             </h2>
           </div>
-          <span className="inline-flex items-center rounded-full bg-amber-50 border border-amber-200 px-3 py-1 text-[11px] font-semibold text-amber-800">
+          <span className="inline-flex items-center rounded-[2px] bg-amber-50 border border-amber-300 px-3 py-1 text-[11px] font-semibold text-amber-900">
             {mr
               ? "दर MahaIT च्या अंतिम पुष्टीच्या अधीन"
               : "Rates subject to MahaIT confirmation"}

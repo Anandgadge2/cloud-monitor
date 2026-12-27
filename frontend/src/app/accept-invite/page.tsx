@@ -95,8 +95,8 @@ function AcceptInviteContent() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-slate-100 px-4 py-12">
-      <div className="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-lg overflow-hidden">
-        <div className="bg-[#0f295c] text-white px-6 py-5">
+      <div className="w-full max-w-md rounded-[2px] border-t-[3px] border-t-[#b94700] bg-white border border-slate-300 shadow-xl overflow-hidden">
+        <div className="bg-[#140b07] text-white px-6 py-5">
           <div className="flex items-center gap-2 text-xs uppercase tracking-wider text-blue-100">
             <ShieldCheck className="w-4 h-4" />
             Government of Maharashtra • MahaIT

@@ -429,7 +429,7 @@ export default function DashboardOverviewPage() {
               <div className="space-y-3">
                 {/* Segmented Allocation Bar */}
                 <div
-                  className="h-2.5 w-full rounded-full bg-slate-100 overflow-hidden flex"
+                  className="h-2.5 w-full rounded-none bg-slate-200/80 overflow-hidden flex"
                   role="img"
                   aria-label={`${overallUtilPct}% budget utilized`}
                 >
@@ -460,7 +460,7 @@ export default function DashboardOverviewPage() {
                 <div className="grid grid-cols-3 gap-4 pt-1">
                   <div className="space-y-0.5">
                     <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
-                      <span className="w-2 h-2 rounded-full bg-[#b94700]" />
+                      <span className="w-2 h-2 rounded-none bg-[#b94700]" />
                       {mr ? "वापरलेला निधी" : "Utilized"}
                     </div>
                     <div className="text-sm font-semibold text-[#190e09] tabular-nums">
@@ -469,7 +469,7 @@ export default function DashboardOverviewPage() {
                   </div>
                   <div className="space-y-0.5">
                     <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
-                      <span className="w-2 h-2 rounded-full bg-amber-400" />
+                      <span className="w-2 h-2 rounded-none bg-amber-400" />
                       {mr ? "प्रलंबित Leg 1" : "Pending Leg 1"}
                     </div>
                     <div className="text-sm font-semibold text-[#190e09] tabular-nums">
@@ -478,7 +478,7 @@ export default function DashboardOverviewPage() {
                   </div>
                   <div className="space-y-0.5">
                     <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
-                      <span className="w-2 h-2 rounded-full bg-slate-300" />
+                      <span className="w-2 h-2 rounded-none bg-slate-300" />
                       {mr ? "शिल्लक" : "Available"}
                     </div>
                     <div className="text-sm font-semibold text-emerald-700 tabular-nums">
@@ -535,9 +535,9 @@ export default function DashboardOverviewPage() {
                             </span>
                           </span>
                         </div>
-                        <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                        <div className="h-1.5 rounded-none bg-slate-200/80 overflow-hidden">
                           <div
-                            className={`h-full rounded-full ${barColor} transition-all duration-500`}
+                            className={`h-full rounded-none ${barColor} transition-all duration-500`}
                             style={{ width: `${pct}%` }}
                           />
                         </div>

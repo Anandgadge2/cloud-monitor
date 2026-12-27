@@ -105,7 +105,7 @@ export function GettingStartedCard({
   return (
     <section
       aria-label={mr ? "सुरुवात कशी करावी" : "Getting started guide"}
-      className="rounded-2xl border border-orange-200/90 bg-gradient-to-br from-[#fff8f3] via-white to-[#faf9f7] p-5 space-y-4 shadow-xs"
+      className="rounded-[2px] border border-slate-300 border-t-[3px] border-t-[#b94700] bg-white p-5 space-y-4"
     >
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
         <div className="space-y-1 max-w-3xl">
@@ -168,12 +168,12 @@ export function GettingStartedCard({
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span
-                    className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center shrink-0 tabular-nums ${
+                    className={`w-6 h-6 rounded-none text-xs font-bold flex items-center justify-center shrink-0 tabular-nums ${
                       done
-                        ? "bg-emerald-600 text-white"
+                        ? "bg-emerald-700 text-white"
                         : isNext
                           ? "bg-[#b94700] text-white"
-                          : "bg-slate-100 text-slate-700"
+                          : "bg-slate-200 text-slate-800"
                     }`}
                   >
                     {done ? <CheckCircle2 className="w-3.5 h-3.5" /> : idx + 1}

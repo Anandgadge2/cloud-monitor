@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ArrowRight, ChevronDown, Menu, X } from "lucide-react";
 import { useAppLocale } from "@/i18n/LocaleProvider";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
 export function useCopy() {
   const { locale } = useAppLocale();
   return (en: string, mr: string) => (locale === "mr" ? mr : en);
@@ -97,10 +98,13 @@ export function LandingNavbar() {
           {c("मराठी", "English")}
         </button>
       </nav>
-      <Link href={pathname === "/login" ? "/" : "/login"} className="pill">
-        {pathname === "/login" ? c("Home", "मुख्यपृष्ठ") : c("Sign in", "लॉगिन")}
-        <ArrowRight size={21} />
-      </Link>
+      <div className="flex items-center gap-2 shrink-0">
+        <ThemeToggle variant="dark" compact className="h-[46px] w-[46px]" />
+        <Link href={pathname === "/login" ? "/" : "/login"} className="pill">
+          {pathname === "/login" ? c("Home", "मुख्यपृष्ठ") : c("Sign in", "लॉगिन")}
+          <ArrowRight size={21} />
+        </Link>
+      </div>
       <button
         className="mobile-menu"
         aria-controls="main-nav"

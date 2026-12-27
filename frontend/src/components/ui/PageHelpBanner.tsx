@@ -47,7 +47,7 @@ export function PageHelpBanner({ pageKey }: { pageKey: HelpPageKey }) {
 
   if (collapsed) {
     return (
-      <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-[#faf9f7] px-3.5 py-2 text-xs">
+      <div className="flex items-center justify-between gap-2 rounded-[2px] border border-slate-300 bg-[#faf9f7] px-3.5 py-2 text-xs">
         <div className="flex items-center gap-2 text-slate-600 min-w-0">
           <Lightbulb className="w-3.5 h-3.5 text-[#b94700] shrink-0" aria-hidden="true" />
           <span className="truncate font-medium">
@@ -74,13 +74,13 @@ export function PageHelpBanner({ pageKey }: { pageKey: HelpPageKey }) {
   return (
     <section
       aria-label={mr ? config.titleMr : config.titleEn}
-      className="rounded-xl border border-orange-200/80 bg-[#fffaf6] p-4 space-y-3"
+      className="rounded-[2px] border border-slate-300 border-l-[3px] border-l-[#b94700] bg-[#fffaf6] p-4 space-y-3"
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="space-y-0.5 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             {config.stepNum && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#b94700] px-2 py-0.5 text-[10px] font-bold text-white tabular-nums">
+              <span className="inline-flex items-center gap-1 rounded-[2px] bg-[#b94700] px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.06em] text-white tabular-nums">
                 <Sparkles className="w-2.5 h-2.5" aria-hidden="true" />
                 {mr ? `टप्पा ${config.stepNum} पैकी ०६` : `Step ${config.stepNum} of 06`}
               </span>
@@ -110,7 +110,7 @@ export function PageHelpBanner({ pageKey }: { pageKey: HelpPageKey }) {
             key={step.titleEn}
             className="flex items-start gap-2.5 rounded-lg bg-white/90 border border-orange-100 px-3 py-2.5"
           >
-            <span className="w-5 h-5 rounded-full bg-orange-100 text-[#b94700] text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
+            <span className="w-5 h-5 rounded-none bg-[#140b07] text-white text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
               {idx + 1}
             </span>
             <div className="min-w-0 space-y-0.5">

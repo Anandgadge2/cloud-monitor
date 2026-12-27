@@ -83,3 +83,359 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
 }
+
+
+/* ==========================================================================
+   Dark Theme System (Sharp Institutional Charcoal)
+   Activated via html.dark / data-theme="dark" (ThemeToggle + anti-flash)
+   ========================================================================== */
+
+html.dark {
+  --dm-bg: #0e0f12;
+  --dm-surface: #16181d;
+  --dm-surface-alt: #111318;
+  --dm-surface-hover: #1f222a;
+  --dm-border: #2c313b;
+  --dm-border-strong: #3c4250;
+  --dm-text: #f3f4f6;
+  --dm-text-secondary: #cbd5e1;
+  --dm-muted: #94a3b8;
+  --dm-accent: #ff7a1a;
+  --bg-page: var(--dm-bg);
+  --bg-surface: var(--dm-surface);
+  --border-subtle: var(--dm-border);
+  --text-heading: var(--dm-text);
+  --text-muted: var(--dm-muted);
+  color-scheme: dark;
+}
+
+html.dark body {
+  background: var(--dm-bg);
+  color: var(--dm-text);
+}
+
+html.dark ::-webkit-scrollbar-track {
+  background: var(--dm-surface-alt);
+}
+
+html.dark ::-webkit-scrollbar-thumb {
+  background: #3a404d;
+}
+
+html.dark ::-webkit-scrollbar-thumb:hover {
+  background: #525a6b;
+}
+
+/* Workspace shell */
+html.dark .workspace {
+  background: var(--dm-bg);
+  color: var(--dm-text);
+}
+
+html.dark .workspace > header,
+html.dark .workspace header {
+  background: var(--dm-surface);
+  border-color: var(--dm-border);
+  color: var(--dm-text);
+}
+
+html.dark .workspace aside {
+  background: var(--dm-surface-alt);
+  border-color: var(--dm-border);
+  color: var(--dm-text);
+}
+
+html.dark .workspace main {
+  background: var(--dm-bg);
+  color: var(--dm-text);
+}
+
+/* Neutrals: surfaces */
+html.dark :is(.bg-white, .bg-white\/95, .bg-white\/90, .bg-white\/80, .bg-white\/70) {
+  background-color: var(--dm-surface);
+}
+
+html.dark :is(
+    .bg-slate-50,
+    .bg-slate-50\/90,
+    .bg-slate-50\/80,
+    .bg-slate-50\/70,
+    .bg-slate-50\/60,
+    .bg-\[\#faf9f7\],
+    .bg-\[\#f3f3f3\]
+  ) {
+  background-color: var(--dm-surface-alt);
+}
+
+html.dark :is(.bg-slate-100, .bg-slate-100\/90, .bg-slate-100\/80) {
+  background-color: var(--dm-surface-hover);
+}
+
+html.dark :is(.bg-slate-200, .bg-slate-200\/80, .bg-slate-200\/70) {
+  background-color: #272b35;
+}
+
+/* Keep dark primary surfaces distinct against charcoal cards */
+html.dark :is(.bg-\[\#140b07\], .bg-\[\#190e09\]) {
+  background-color: #242934;
+  color: #f8fafc;
+}
+
+html.dark .workspace aside .bg-\[\#140b07\] {
+  background-color: #222631;
+}
+
+/* Neutrals: borders */
+html.dark :is(
+    .border-slate-100,
+    .border-slate-200,
+    .border-slate-200\/90,
+    .border-slate-200\/80,
+    .border-slate-200\/70,
+    .border-slate-200\/60,
+    .border-slate-300,
+    .border-slate-300\/80,
+    .border-orange-100,
+    .border-orange-200,
+    .border-orange-200\/90,
+    .border-orange-200\/80,
+    .border-orange-300
+  ) {
+  border-color: var(--dm-border);
+}
+
+html.dark .divide-slate-100 > :not(:first-child),
+html.dark .divide-slate-200 > :not(:first-child),
+html.dark .divide-slate-200\/80 > :not(:first-child) {
+  border-color: var(--dm-border);
+}
+
+html.dark .border-l-\[\#b94700\],
+html.dark .border-t-\[\#b94700\],
+html.dark .border-l-\[\#fe6b02\] {
+  border-left-color: #fe6b02;
+}
+
+html.dark .border-t-\[\#b94700\] {
+  border-top-color: #fe6b02;
+}
+
+html.dark .border-l-2.border-\[\#140b07\] {
+  border-left-color: #3f4656;
+}
+
+/* Neutrals: text */
+html.dark :is(.text-\[\#140b07\], .text-\[\#190e09\], .text-slate-900, .text-slate-800) {
+  color: var(--dm-text);
+}
+
+html.dark :is(.text-slate-700, .text-slate-600) {
+  color: var(--dm-text-secondary);
+}
+
+html.dark :is(.text-slate-500, .text-slate-400) {
+  color: var(--dm-muted);
+}
+
+html.dark .text-\[\#b94700\],
+html.dark .text-\[\#8f3800\],
+html.dark .text-\[\#963900\],
+html.dark .text-\[\#7c2d12\] {
+  color: #ff944d;
+}
+
+html.dark .text-\[\#0f295c\] {
+  color: #93c5fd;
+}
+
+/* Tinted status & guidance surfaces */
+html.dark :is(.bg-\[\#fffaf6\], .bg-\[\#fff8f3\], .bg-\[\#fff7f2\], .bg-\[\#fdf7f2\]) {
+  background-color: #211813;
+}
+
+html.dark :is(.bg-orange-50, .bg-orange-50\/90, .bg-orange-50\/40, .bg-orange-100, .bg-orange-100\/80, .bg-orange-100\/70, .bg-orange-100\/60) {
+  background-color: rgba(185, 71, 0, 0.18);
+}
+
+html.dark :is(.bg-amber-50, .bg-amber-50\/80, .bg-amber-100, .bg-amber-100\/80) {
+  background-color: rgba(217, 119, 6, 0.16);
+}
+
+html.dark :is(.text-amber-800, .text-amber-900) {
+  color: #fcd34d;
+}
+
+html.dark :is(.border-amber-200, .border-amber-300) {
+  border-color: rgba(217, 119, 6, 0.45);
+}
+
+html.dark :is(.bg-emerald-50, .bg-emerald-50\/80, .bg-emerald-50\/40, .bg-emerald-100, .bg-emerald-100\/70) {
+  background-color: rgba(5, 150, 105, 0.16);
+}
+
+html.dark :is(.text-emerald-700, .text-emerald-800, .text-emerald-900) {
+  color: #6ee7b7;
+}
+
+html.dark :is(.border-emerald-200, .border-emerald-200\/80, .border-emerald-300) {
+  border-color: rgba(16, 185, 129, 0.42);
+}
+
+html.dark :is(.bg-rose-50, .bg-rose-50\/70, .bg-rose-100, .bg-rose-100\/80) {
+  background-color: rgba(225, 29, 72, 0.16);
+}
+
+html.dark :is(.text-rose-700, .text-rose-800, .text-rose-900) {
+  color: #fda4af;
+}
+
+html.dark :is(.border-rose-200, .border-rose-200\/70, .border-rose-300) {
+  border-color: rgba(244, 63, 94, 0.42);
+}
+
+html.dark :is(.bg-blue-50, .bg-blue-50\/80, .bg-sky-50, .bg-cyan-50, .bg-teal-50, .bg-indigo-50, .bg-violet-50) {
+  background-color: rgba(59, 130, 246, 0.15);
+}
+
+html.dark :is(.text-blue-700, .text-blue-800, .text-blue-900, .text-sky-800, .text-cyan-800, .text-teal-800, .text-indigo-700, .text-indigo-800, .text-violet-800) {
+  color: #93c5fd;
+}
+
+html.dark :is(.border-blue-200, .border-sky-200, .border-cyan-200, .border-teal-200, .border-indigo-200, .border-violet-200) {
+  border-color: rgba(96, 165, 250, 0.35);
+}
+
+/* Override gradient cards inside dashboard (e.g. guide & TDS calculator) */
+html.dark .workspace .bg-gradient-to-br {
+  background-image: none;
+  background-color: var(--dm-surface);
+}
+
+/* Interactive hover states */
+html.dark .hover\:bg-slate-50:hover,
+html.dark .hover\:bg-slate-100:hover,
+html.dark .hover\:bg-slate-100\/80:hover,
+html.dark .hover\:bg-slate-200\/70:hover,
+html.dark .hover\:bg-\[\#faf9f7\]:hover,
+html.dark .hover\:bg-\[\#faf8f5\]:hover {
+  background-color: var(--dm-surface-hover);
+}
+
+html.dark .hover\:bg-orange-50:hover,
+html.dark .hover\:bg-orange-50\/40:hover,
+html.dark .hover\:bg-orange-100\/70:hover,
+html.dark .hover\:bg-orange-100\/80:hover,
+html.dark .hover\:bg-\[\#fffaf6\]:hover {
+  background-color: rgba(185, 71, 0, 0.24);
+}
+
+/* Form controls inside workspace */
+html.dark .workspace :is(input, select, textarea) {
+  background-color: #101216;
+  border-color: #353b47;
+  color: #f3f4f6;
+}
+
+html.dark .workspace :is(input, textarea)::placeholder {
+  color: #7c8596;
+}
+
+html.dark .workspace .pilot :is(article, form) {
+  background-color: var(--dm-surface);
+  border-color: var(--dm-border);
+}
+
+html.dark .workspace .pilot :is(input:not([type=checkbox]), textarea, select) {
+  background-color: #101216;
+  border-color: #353b47;
+  color: #f3f4f6;
+}
+
+/* Public / Landing page dark mode surfaces */
+html.dark body > main,
+html.dark main#content {
+  background-color: var(--dm-bg);
+  color: var(--dm-text);
+}
+
+html.dark .block-section:not(.dark):not(.orange),
+html.dark .haze {
+  background-color: var(--dm-bg);
+  color: var(--dm-text);
+  border-color: var(--dm-border);
+}
+
+html.dark .haze {
+  background-color: var(--dm-surface-alt);
+}
+
+html.dark .stats {
+  border-color: var(--dm-border);
+}
+
+html.dark .stats > div {
+  color: var(--dm-muted);
+}
+
+html.dark .stats > div + div {
+  border-left-color: var(--dm-border);
+}
+
+html.dark .stats strong {
+  color: var(--dm-text);
+}
+
+html.dark .rail a {
+  border-color: var(--dm-border);
+}
+
+html.dark .caption {
+  background-color: var(--dm-surface);
+  color: var(--dm-text);
+  border-top-color: #fe6b02;
+}
+
+html.dark .caption svg:first-child {
+  background-color: var(--dm-surface-hover);
+  border-color: var(--dm-border-strong);
+  color: var(--dm-text);
+}
+
+html.dark .questions aside,
+html.dark .guide article {
+  background-color: var(--dm-surface);
+  color: var(--dm-text);
+  border-color: var(--dm-border);
+  border-top-color: #fe6b02;
+}
+
+html.dark .tag {
+  background-color: #1f232c;
+  border-color: #353b47;
+}
+
+html.dark .questions aside > svg {
+  background-color: #242934;
+  color: #fe6b02;
+}
+
+html.dark .questions p,
+html.dark .guide p {
+  color: var(--dm-text-secondary);
+}
+
+html.dark .questions details,
+html.dark .questions details:first-child {
+  border-color: var(--dm-border);
+}
+
+html.dark .dropdown {
+  background-color: var(--dm-surface);
+  color: var(--dm-text);
+  border-color: var(--dm-border-strong);
+}
+
+html.dark .mast .dropdown a:is(:hover, [aria-current]) {
+  background-color: var(--dm-surface-hover);
+  color: #ff944d;
+}
