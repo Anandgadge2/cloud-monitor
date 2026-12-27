@@ -295,31 +295,6 @@ export default function LoginPage() {
               {c("Use another account", "दुसरे खाते वापरा")}
             </button>
           )}
-          <div className="mt-2 mb-3 rounded-xl bg-black/25 border border-white/20 p-3.5 text-xs text-white/90 space-y-1.5">
-            <div className="font-semibold text-white">
-              {c("New here? 3 quick steps:", "नवीन आहात? ३ सोप्या पायऱ्या:")}
-            </div>
-            <ol className="list-decimal list-inside space-y-1 text-white/80 leading-relaxed">
-              <li>
-                {c(
-                  "Sign in with your official email (or pick a Demo role above).",
-                  "अधिकृत ईमेलने लॉगिन करा (किंवा वरील डेमो भूमिका निवडा).",
-                )}
-              </li>
-              <li>
-                {c(
-                  "Follow the numbered checklist on your Dashboard home.",
-                  "डॅशबोर्डवरील क्रमांकित चेकलिस्टनुसार पुढे जा.",
-                )}
-              </li>
-              <li>
-                {c(
-                  "Click Help (?) in the top bar anytime for steps & terms.",
-                  "पायऱ्या व शब्दांच्या अर्थासाठी कधीही वरच्या मदत (?) बटणावर क्लिक करा.",
-                )}
-              </li>
-            </ol>
-          </div>
           <p className="text-sm">
             {c(
               "For help with access, contact your portal administrator.",

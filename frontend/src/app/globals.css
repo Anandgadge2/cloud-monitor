@@ -1,22 +1,31 @@
 @import "tailwindcss";
 
 :root {
-  --brand-primary: #190e09;
-  --brand-primary-hover: #190e09;
+  --brand-primary: #140b07;
+  --brand-primary-hover: #1f120c;
   --brand-accent: #b94700;
-  --bg-page: #f3f3f3;
-  --bg-surface: #FFFFFF;
-  --border-subtle: #E2E8F0;
-  --text-heading: #190e09;
+  --bg-page: #f4f4f2;
+  --bg-surface: #ffffff;
+  --border-subtle: #d8d5d0;
+  --text-heading: #140b07;
   --text-muted: #475569;
-  --gov-saffron: #FF9933;
+  --gov-saffron: #ff9933;
   --gov-green: #138808;
+  --radius-sharp: 0px;
+  --radius-subtle: 2px;
 }
 
 @theme inline {
   --color-background: var(--bg-page);
   --color-foreground: var(--text-heading);
   --font-sans: "Inter Tight Variable", "Noto Sans Devanagari Variable", sans-serif;
+  --radius-xs: 0px;
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 2px;
+  --radius-xl: 2px;
+  --radius-2xl: 2px;
+  --radius-3xl: 2px;
 }
 
 html.lenis,
@@ -67,8 +76,8 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 3px;
+  background: #9ca3af;
+  border-radius: 0px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
