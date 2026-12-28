@@ -658,3 +658,184 @@ export async function generatePaymentAdvicePdf(
 
   return pdfDoc.save();
 }
+
+
+export interface InstitutionalReportPdfInput {
+  title: string;
+  subtitle: string;
+  generatedBy: string;
+  filtersSummary?: string;
+  columns: Array<{ label: string; width: number }>;
+  rows: string[][];
+}
+
+export async function generateInstitutionalReportPdf(
+  input: InstitutionalReportPdfInput
+): Promise<Uint8Array> {
+  const pdfDoc = await PDFDocument.create();
+  const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+  const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
+
+  // Landscape A4 for tabular institutional reports
+  const pageWidth = 841.89;
+  const pageHeight = 595.28;
+  const marginX = 36;
+  const contentWidth = pageWidth - marginX * 2;
+  const ink = rgb(0.08, 0.04, 0.03);
+  const accent = rgb(0.73, 0.28, 0.0);
+  const slate = rgb(0.32, 0.36, 0.42);
+  const border = rgb(0.82, 0.84, 0.87);
+  const headerFill = rgb(0.95, 0.94, 0.92);
+
+  const totalColWidth = input.columns.reduce((s, c) => s + c.width, 0) || 1;
+  const colWidths = input.columns.map((c) => (c.width / totalColWidth) * contentWidth);
+
+  const cleanText = (val: unknown, maxLen: number) =>
+    String(val ?? '')
+      .replace(/[^\x20-\x7E]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, maxLen);
+
+  let pageNum = 0;
+  let page = pdfDoc.addPage([pageWidth, pageHeight]);
+  let y = pageHeight - 36;
+
+  const drawHeader = () => {
+    pageNum += 1;
+    page.drawRectangle({
+      x: marginX,
+      y: pageHeight - 86,
+      width: contentWidth,
+      height: 50,
+      color: ink,
+    });
+    page.drawRectangle({
+      x: marginX,
+      y: pageHeight - 89,
+      width: contentWidth,
+      height: 3,
+      color: accent,
+    });
+    page.drawText('GOVERNMENT OF MAHARASHTRA  |  MAHAIT CLOUD PORTAL', {
+      x: marginX + 12,
+      y: pageHeight - 52,
+      size: 7.5,
+      font: fontBold,
+      color: rgb(1, 0.65, 0.4),
+    });
+    page.drawText(cleanText(input.title, 76), {
+      x: marginX + 12,
+      y: pageHeight - 70,
+      size: 13,
+      font: fontBold,
+      color: rgb(1, 1, 1),
+    });
+    page.drawText(`Page ${pageNum}  |  Generated: ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC`, {
+      x: pageWidth - marginX - 210,
+      y: pageHeight - 52,
+      size: 7.5,
+      font: fontRegular,
+      color: rgb(0.85, 0.87, 0.9),
+    });
+    page.drawText(`By: ${cleanText(input.generatedBy, 38)}`, {
+      x: pageWidth - marginX - 210,
+      y: pageHeight - 68,
+      size: 7.5,
+      font: fontRegular,
+      color: rgb(0.85, 0.87, 0.9),
+    });
+
+    y = pageHeight - 104;
+    page.drawText(cleanText(input.subtitle, 130), {
+      x: marginX,
+      y,
+      size: 8.5,
+      font: fontRegular,
+      color: slate,
+    });
+    if (input.filtersSummary) {
+      y -= 12;
+      page.drawText(`Filters: ${cleanText(input.filtersSummary, 130)}`, {
+        x: marginX,
+        y,
+        size: 7.5,
+        font: fontRegular,
+        color: slate,
+      });
+    }
+    y -= 16;
+
+    // Column Header Row
+    page.drawRectangle({
+      x: marginX,
+      y: y - 14,
+      width: contentWidth,
+      height: 18,
+      color: headerFill,
+      borderColor: border,
+      borderWidth: 0.5,
+    });
+    let cx = marginX + 6;
+    input.columns.forEach((col, i) => {
+      page.drawText(cleanText(col.label, 28), {
+        x: cx,
+        y: y - 8,
+        size: 7.5,
+        font: fontBold,
+        color: ink,
+      });
+      cx += colWidths[i];
+    });
+    y -= 20;
+  };
+
+  drawHeader();
+
+  if (input.rows.length === 0) {
+    page.drawText('No matching records for the selected filters.', {
+      x: marginX + 8,
+      y: y - 12,
+      size: 9,
+      font: fontRegular,
+      color: slate,
+    });
+  } else {
+    input.rows.forEach((row, rIdx) => {
+      if (y < 48) {
+        page = pdfDoc.addPage([pageWidth, pageHeight]);
+        drawHeader();
+      }
+      if (rIdx % 2 === 1) {
+        page.drawRectangle({
+          x: marginX,
+          y: y - 12,
+          width: contentWidth,
+          height: 16,
+          color: rgb(0.985, 0.985, 0.982),
+        });
+      }
+      let cx = marginX + 6;
+      input.columns.forEach((_col, cIdx) => {
+        const maxChars = Math.max(8, Math.floor((colWidths[cIdx] - 8) / 4.2));
+        page.drawText(cleanText(row[cIdx] ?? '', maxChars), {
+          x: cx,
+          y: y - 7,
+          size: 7.3,
+          font: fontRegular,
+          color: ink,
+        });
+        cx += colWidths[cIdx];
+      });
+      page.drawLine({
+        start: { x: marginX, y: y - 12 },
+        end: { x: pageWidth - marginX, y: y - 12 },
+        thickness: 0.35,
+        color: border,
+      });
+      y -= 16;
+    });
+  }
+
+  return pdfDoc.save();
+}

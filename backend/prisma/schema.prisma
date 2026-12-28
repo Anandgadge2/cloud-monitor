@@ -67,27 +67,47 @@ enum PaymentLedgerStatus {
 }
 
 model User {
-  id              String         @id @default(cuid())
-  email           String         @unique
-  sessionVersion  Int            @default(0)
-  passwordHash    String
-  name            String
-  designation     String?
-  phone           String?
-  role            Role
-  isActive        Boolean        @default(true)
-  departmentId    String?
-  department      Department?    @relation(fields: [departmentId], references: [id], onDelete: SetNull)
-  cloudProviderId String?
-  cloudProvider   CloudProvider? @relation(fields: [cloudProviderId], references: [id], onDelete: SetNull)
-  requisitions    Requisition[]  @relation("RequestedBy")
-  auditLogs       AuditLog[]
-  dynamicRoles    UserDynamicRole[]
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
+  id                  String              @id @default(cuid())
+  email               String              @unique
+  employeeCode        String?             @unique
+  sessionVersion      Int                 @default(0)
+  passwordHash        String
+  name                String
+  designation         String?
+  phone               String?
+  role                Role
+  isActive            Boolean             @default(true)
+  departmentId        String?
+  department          Department?         @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  officeId            String?
+  office              Office?             @relation("OfficeMembers", fields: [officeId], references: [id], onDelete: SetNull)
+  supervisorId        String?
+  supervisor          User?               @relation("UserHierarchy", fields: [supervisorId], references: [id], onDelete: SetNull)
+  directReports       User[]              @relation("UserHierarchy")
+  postingStartDate    DateTime?
+  postingEndDate      DateTime?
+  cloudProviderId     String?
+  cloudProvider       CloudProvider?      @relation(fields: [cloudProviderId], references: [id], onDelete: SetNull)
+  requisitions        Requisition[]       @relation("RequestedBy")
+  auditLogs           AuditLog[]
+  dynamicRoles        UserDynamicRole[]
+  postings            OfficerPosting[]    @relation("OfficerPostings")
+  supervisedPostings  OfficerPosting[]    @relation("PostingSupervisor")
+  projectAssignments  ProjectAssignment[]
+  assignedTasks       WorkTask[]          @relation("TaskAssignee")
+  previousTasks       WorkTask[]          @relation("TaskPrevOwner")
+  createdTasks        WorkTask[]          @relation("TaskCreator")
+  reassignmentsFrom   WorkReassignment[]  @relation("ReassignFrom")
+  reassignmentsTo     WorkReassignment[]  @relation("ReassignTo")
+  reassignmentsBy     WorkReassignment[]  @relation("ReassignActor")
+  handedOffSignOffs   HandoverItem[]      @relation("HandoverSignOff")
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
 
   @@index([role])
   @@index([departmentId])
+  @@index([officeId])
+  @@index([supervisorId])
   @@index([cloudProviderId])
 }
 
@@ -104,6 +124,8 @@ model Department {
   status            OnboardingStatus @default(PENDING)
   allocatedBudget   Decimal          @default(0) @db.Decimal(14, 2)
   users             User[]
+  offices           Office[]
+  postings          OfficerPosting[]
   projects          Project[]
   requisitions      Requisition[]
   dynamicRoles      DynamicRole[]
@@ -115,8 +137,8 @@ model Department {
 }
 
 model Project {
-  id               String           @id @default(cuid())
-  code             String           @unique
+  id               String              @id @default(cuid())
+  code             String              @unique
   name             String
   nameMr           String?
   description      String?
@@ -125,13 +147,15 @@ model Project {
   validUntil       DateTime?
   legacyAccount    String?
   departmentId     String
-  department       Department       @relation(fields: [departmentId], references: [id], onDelete: Cascade)
-  sanctionedBudget Decimal          @db.Decimal(14, 2)
-  utilizedBudget   Decimal          @default(0) @db.Decimal(14, 2)
-  status           OnboardingStatus @default(PENDING)
+  department       Department          @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  sanctionedBudget Decimal             @db.Decimal(14, 2)
+  utilizedBudget   Decimal             @default(0) @db.Decimal(14, 2)
+  status           OnboardingStatus    @default(PENDING)
   requisitions     Requisition[]
-  createdAt        DateTime         @default(now())
-  updatedAt        DateTime         @updatedAt
+  assignments      ProjectAssignment[]
+  tasks            WorkTask[]
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
 
   @@index([departmentId])
   @@index([status])
@@ -450,4 +474,196 @@ model UserInvite {
 
   @@index([email, expiresAt])
   @@index([departmentId])
+}
+
+// =========================================================================
+// Office Management & Delivery Workflow (Deliverables 07–12)
+// =========================================================================
+
+enum AssignmentStatus {
+  ACTIVE
+  ON_HOLD
+  COMPLETED
+  RELEASED
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum TaskStatus {
+  OPEN
+  IN_PROGRESS
+  BLOCKED
+  COMPLETED
+}
+
+enum ReassignEntityType {
+  TASK
+  ASSIGNMENT
+  REQUISITION
+  INVOICE
+}
+
+enum HandoverCategory {
+  TEST_CASE
+  UAT
+  ISSUE
+  GUIDE
+  TRAINING
+  DEPLOYMENT
+  SIGN_OFF
+}
+
+enum HandoverStatus {
+  PENDING
+  IN_PROGRESS
+  PASSED
+  FAILED
+  SIGNED_OFF
+  CLOSED
+}
+
+model Office {
+  id             String           @id @default(cuid())
+  code           String           @unique
+  name           String
+  teamName       String?
+  location       String?
+  departmentId   String?
+  department     Department?      @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  parentOfficeId String?
+  parentOffice   Office?          @relation("OfficeHierarchy", fields: [parentOfficeId], references: [id], onDelete: SetNull)
+  childOffices   Office[]         @relation("OfficeHierarchy")
+  headOfficerId  String?
+  isActive       Boolean          @default(true)
+  members        User[]           @relation("OfficeMembers")
+  postings       OfficerPosting[]
+  tasks          WorkTask[]
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  @@index([departmentId])
+  @@index([parentOfficeId])
+  @@index([isActive])
+}
+
+model OfficerPosting {
+  id           String      @id @default(cuid())
+  userId       String
+  user         User        @relation("OfficerPostings", fields: [userId], references: [id], onDelete: Cascade)
+  officeId     String?
+  office       Office?     @relation(fields: [officeId], references: [id], onDelete: SetNull)
+  departmentId String?
+  department   Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  designation  String
+  portalRole   Role
+  supervisorId String?
+  supervisor   User?       @relation("PostingSupervisor", fields: [supervisorId], references: [id], onDelete: SetNull)
+  startDate    DateTime
+  endDate      DateTime?
+  reason       String?
+  isCurrent    Boolean     @default(true)
+  recordedById String?
+  createdAt    DateTime    @default(now())
+
+  @@index([userId, isCurrent])
+  @@index([officeId])
+  @@index([departmentId])
+}
+
+model ProjectAssignment {
+  id                String           @id @default(cuid())
+  projectId         String
+  project           Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  userId            String
+  user              User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  isLead            Boolean          @default(false)
+  responsibilities  String
+  allocationPercent Decimal          @default(0) @db.Decimal(5, 2)
+  startDate         DateTime
+  endDate           DateTime?
+  milestones        Json?
+  status            AssignmentStatus @default(ACTIVE)
+  previousOwnerId   String?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@index([projectId, status])
+  @@index([userId, status])
+}
+
+model WorkTask {
+  id              String       @id @default(cuid())
+  taskNo          String       @unique
+  title           String
+  description     String?
+  projectId       String?
+  project         Project?     @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  officeId        String?
+  office          Office?      @relation(fields: [officeId], references: [id], onDelete: SetNull)
+  assignedToId    String
+  assignedTo      User         @relation("TaskAssignee", fields: [assignedToId], references: [id], onDelete: Restrict)
+  previousOwnerId String?
+  previousOwner   User?        @relation("TaskPrevOwner", fields: [previousOwnerId], references: [id], onDelete: SetNull)
+  createdById     String?
+  createdBy       User?        @relation("TaskCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  sourceType      String?
+  sourceId        String?
+  priority        TaskPriority @default(MEDIUM)
+  status          TaskStatus   @default(OPEN)
+  dueDate         DateTime?
+  progressNote    String?
+  completedAt     DateTime?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  @@index([assignedToId, status])
+  @@index([projectId])
+  @@index([officeId])
+  @@index([dueDate])
+}
+
+model WorkReassignment {
+  id             String             @id @default(cuid())
+  entityType     ReassignEntityType
+  entityId       String
+  title          String
+  fromOfficerId  String
+  fromOfficer    User               @relation("ReassignFrom", fields: [fromOfficerId], references: [id], onDelete: Restrict)
+  toOfficerId    String
+  toOfficer      User               @relation("ReassignTo", fields: [toOfficerId], references: [id], onDelete: Restrict)
+  reason         String
+  effectiveDate  DateTime
+  reassignedById String
+  reassignedBy   User               @relation("ReassignActor", fields: [reassignedById], references: [id], onDelete: Restrict)
+  createdAt      DateTime           @default(now())
+
+  @@index([entityType, entityId])
+  @@index([fromOfficerId])
+  @@index([toOfficerId])
+  @@index([createdAt])
+}
+
+model HandoverItem {
+  id            String           @id @default(cuid())
+  code          String           @unique
+  category      HandoverCategory
+  title         String
+  module        String?
+  owner         String?
+  severity      String?
+  status        HandoverStatus   @default(PENDING)
+  evidenceUrl   String?
+  notes         String?
+  signedOffById String?
+  signedOffBy   User?            @relation("HandoverSignOff", fields: [signedOffById], references: [id], onDelete: SetNull)
+  signedOffAt   DateTime?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  @@index([category, status])
 }
