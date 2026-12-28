@@ -25,7 +25,9 @@ function normalizeApiBase(rawInput: string | undefined): string {
 export const API_BASE = normalizeApiBase(process.env.NEXT_PUBLIC_API_URL);
 
 export function apiUrl(path: string): string {
-  const normalized = path.startsWith("/") ? path : `/${path}`;
+  const trimmed = path.trim();
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  const normalized = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
   return API_BASE ? `${API_BASE}${normalized}` : normalized;
 }
 

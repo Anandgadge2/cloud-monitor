@@ -181,7 +181,7 @@ app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
     'code' in err &&
     (err as { code?: string }).code === 'LIMIT_FILE_SIZE'
   ) {
-    apiError(res, 'File size exceeds maximum allowed limit of 4MB', 400);
+    apiError(res, 'File size exceeds maximum allowed limit of 5MB', 400);
     return;
   }
   const requestId =

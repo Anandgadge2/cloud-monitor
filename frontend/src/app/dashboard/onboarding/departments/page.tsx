@@ -93,18 +93,15 @@ export default function DepartmentsOnboardingPage() {
     setKycUploadError(null);
     try {
       const uploadedPath = await uploadEvidence(file);
-      const resolvedUrl = uploadedPath.startsWith("http")
-        ? uploadedPath
-        : apiUrl(uploadedPath).startsWith("http")
-          ? apiUrl(uploadedPath)
-          : `${window.location.origin}${uploadedPath}`;
-      setForm((prev) => ({ ...prev, kycDocUrl: resolvedUrl }));
+      setForm((prev) => ({ ...prev, kycDocUrl: uploadedPath }));
       setKycFileName(file.name);
     } catch (err) {
-      setKycUploadError(
+      const msg =
         err instanceof Error
-          ? `${err.message}. You can paste a document URL below instead.`
-          : "Upload failed. You can paste a document URL below instead.",
+          ? err.message.replace(/\.+$/, "")
+          : "Upload failed";
+      setKycUploadError(
+        `${msg}. You can paste a document URL below instead.`,
       );
     } finally {
       setKycUploading(false);
@@ -681,6 +678,11 @@ export default function DepartmentsOnboardingPage() {
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     KYC Document (optional)
                   </label>
+                  <p className="text-[11px] text-slate-500 mb-2">
+                    Upload Department Authorization Letter, Nodal Officer
+                    Appointment Order, or GST / TAN / PAN Certificate. Accepted
+                    formats: PDF, JPEG, or PNG (max 5 MB).
+                  </p>
                   <div className="flex flex-wrap items-center gap-2">
                     <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">
                       {kycUploading ? (

@@ -30,7 +30,7 @@ const uploadLimiter = rateLimit({
 });
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 4 * 1024 * 1024, files: 1 },
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
 });
 router.post(
   '/',
@@ -51,7 +51,7 @@ router.post(
           : null;
     check(
       mime && file.mimetype === mime,
-      'Use PDF, JPEG or PNG up to 4 MB.',
+      'Use PDF, JPEG or PNG up to 5 MB.',
       400
     );
     const scan = await scanDocument(file.buffer);

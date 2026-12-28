@@ -727,7 +727,7 @@ function PaymentsContent() {
                       {t("payments.invoiceDoc")}
                     </div>
                     <span className="text-[11px] text-slate-500">
-                      PDF, JPG, or PNG (max 4 MB)
+                      PDF, JPG, or PNG (max 5 MB)
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center gap-3">
