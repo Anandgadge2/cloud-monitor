@@ -1027,10 +1027,10 @@ function createSample(role: Role) {
         if (!(file instanceof File)) return unavailable();
         if (
           !["application/pdf", "image/jpeg", "image/png"].includes(file.type) ||
-          file.size > 4 * 1024 * 1024
+          file.size > 5 * 1024 * 1024
         ) {
           return Response.json(
-            { success: false, error: "Use PDF, JPEG or PNG up to 4 MB." },
+            { success: false, error: "Use PDF, JPEG or PNG up to 5 MB." },
             { status: 400 },
           );
         }

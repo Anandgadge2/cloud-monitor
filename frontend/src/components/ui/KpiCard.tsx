@@ -138,7 +138,7 @@ export function KpiCard({
         </span>
       </div>
 
-      <div className="text-[clamp(1rem,4vw,1.5rem)] sm:text-2xl xl:text-[26px] font-semibold tracking-tight text-[#190e09] tabular-nums leading-tight xl:leading-none">
+      <div className="text-[clamp(1rem,4vw,1.5rem)] sm:text-2xl xl:text-[26px] font-semibold tracking-tight text-[#190e09] tabular-nums leading-tight xl:leading-none break-words min-w-0">
         {loading ? (
           <span className="block w-3/5 h-6 sm:h-7 rounded bg-slate-100 motion-safe:animate-pulse" />
         ) : (
@@ -148,7 +148,7 @@ export function KpiCard({
 
       <div
         className={cn(
-          "flex items-center justify-between gap-2 text-[11px] sm:text-xs transition-colors duration-200 min-w-0 pt-0.5",
+          "flex items-start justify-between gap-2 text-[11px] sm:text-xs transition-colors duration-200 min-w-0 pt-0.5",
           active
             ? "text-slate-700"
             : interactive
@@ -156,7 +156,7 @@ export function KpiCard({
               : "text-slate-500",
         )}
       >
-        <span className="flex items-center gap-1.5 min-w-0">
+        <span className="flex items-start gap-1.5 min-w-0">
           {Icon && (
             <span
               className={cn(
@@ -172,7 +172,7 @@ export function KpiCard({
               <Icon className="w-3.5 h-3.5" />
             </span>
           )}
-          <span className="truncate tabular-nums">
+          <span className="leading-snug break-words min-w-0 tabular-nums">
             {loading ? "\u00a0" : (sub ?? "\u00a0")}
           </span>
         </span>

@@ -1,5 +1,5 @@
 "use client";
-import { serviceRows } from "@/lib/serviceSheet";
+import { downloadBoqTemplate, serviceRows } from "@/lib/serviceSheet";
 
 import { usePagedList } from "@/components/dashboard/PagedList";
 import React, { Suspense, useEffect, useMemo, useState } from "react";
@@ -1074,58 +1074,152 @@ function RequisitionsContent() {
                     </button>
                   </div>
 
-                  {/* Styled CSV / XLSX BoQ Upload Dropzone */}
-                  <label
-                    htmlFor="boq-file-upload"
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                      setIsDraggingBoq(true);
-                    }}
-                    onDragLeave={() => setIsDraggingBoq(false)}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      setIsDraggingBoq(false);
-                      void importBoq(e.dataTransfer.files?.[0]);
-                    }}
-                    className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-dashed px-4 py-3 transition-colors cursor-pointer ${
-                      isDraggingBoq
-                        ? "border-[#b94700] bg-orange-50/70"
-                        : "border-slate-300 bg-[#faf9f7] hover:border-[#b94700]/70 hover:bg-orange-50/30"
-                    }`}
-                  >
-                    <input
-                      id="boq-file-upload"
-                      type="file"
-                      className="sr-only"
-                      accept=".csv,.xlsx"
-                      onChange={(e) => {
-                        void importBoq(e.target.files?.[0]);
-                        e.target.value = "";
-                      }}
-                    />
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-white border border-slate-200 text-[#b94700] shrink-0">
-                        <UploadCloud className="w-4 h-4" aria-hidden="true" />
-                      </span>
-                      <div className="min-w-0">
-                        <div className="text-xs font-semibold text-[#190e09] truncate">
-                          {boqFileName
-                            ? boqFileName
-                            : locale === "mr"
-                              ? "मंजूर सेवा यादी आयात करा (CSV / XLSX)"
-                              : "Import BoQ spreadsheet (replaces current items)"}
-                        </div>
-                        <div className="text-[11px] text-slate-500">
+                  {/* BoQ Template Download, Instructions & CSV/XLSX Upload Dropzone */}
+                  <div className="rounded-xl border border-slate-200/90 bg-[#faf9f7] p-3.5 sm:p-4 space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="text-xs font-semibold text-[#190e09] leading-snug break-words">
                           {locale === "mr"
-                            ? "कॉलम फॉरमॅट: skuCode, quantity"
-                            : "Drag & drop or click to browse · Columns: skuCode, quantity"}
+                            ? "BoQ स्प्रेडशीट टेम्पलेट डाउनलोड व अपलोड करा"
+                            : "Import BoQ Spreadsheet (Template Format)"}
                         </div>
+                        <p className="text-[11px] text-slate-600 leading-relaxed">
+                          {locale === "mr"
+                            ? "प्रथम टेम्पलेट डाउनलोड करा, मंजूर SKU व संख्या भरा आणि तीच फाइल अपलोड करा."
+                            : "Download the official template first, fill approved SKU codes and quantities, then upload it below."}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void downloadBoqTemplate("csv", rateCards)
+                          }
+                          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-300 bg-white hover:border-[#b94700] hover:text-[#b94700] px-2.5 text-xs font-semibold text-[#190e09] transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          {locale === "mr" ? "CSV टेम्पलेट" : "CSV Template"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void downloadBoqTemplate("xlsx", rateCards)
+                          }
+                          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-orange-300 bg-orange-50/70 hover:bg-orange-100 hover:border-[#b94700] px-2.5 text-xs font-semibold text-[#b94700] transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          {locale === "mr" ? "XLSX टेम्पलेट" : "XLSX Template"}
+                        </button>
                       </div>
                     </div>
-                    <span className="inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-[#190e09] shrink-0 whitespace-nowrap">
-                      {locale === "mr" ? "फाइल निवडा" : "Choose File"}
-                    </span>
-                  </label>
+
+                    <label
+                      htmlFor="boq-file-upload"
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        setIsDraggingBoq(true);
+                      }}
+                      onDragLeave={() => setIsDraggingBoq(false)}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        setIsDraggingBoq(false);
+                        void importBoq(e.dataTransfer.files?.[0]);
+                      }}
+                      className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-dashed px-4 py-3 transition-colors cursor-pointer ${
+                        isDraggingBoq
+                          ? "border-[#b94700] bg-orange-50/70"
+                          : "border-slate-300 bg-white hover:border-[#b94700]/70 hover:bg-orange-50/30"
+                      }`}
+                    >
+                      <input
+                        id="boq-file-upload"
+                        type="file"
+                        className="sr-only"
+                        accept=".csv,.xlsx"
+                        onChange={(e) => {
+                          void importBoq(e.target.files?.[0]);
+                          e.target.value = "";
+                        }}
+                      />
+                      <div className="flex items-start sm:items-center gap-3 min-w-0">
+                        <span className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-[#faf9f7] border border-slate-200 text-[#b94700] shrink-0">
+                          <UploadCloud className="w-4 h-4" aria-hidden="true" />
+                        </span>
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="text-xs font-semibold text-[#190e09] leading-snug break-words">
+                            {boqFileName
+                              ? boqFileName
+                              : locale === "mr"
+                                ? "मंजूर सेवा यादी आयात करा (सध्याच्या आयटम्स बदलतील)"
+                                : "Upload filled BoQ spreadsheet (replaces current items)"}
+                          </div>
+                          <div className="text-[11px] text-slate-500 leading-snug break-words">
+                            {locale === "mr"
+                              ? "ड्रॅग व ड्रॉप करा किंवा फाइल निवडा · कॉलम: skuCode, quantity"
+                              : "Drag & drop or click to browse · .csv or .xlsx · Columns: skuCode, quantity"}
+                          </div>
+                        </div>
+                      </div>
+                      <span className="inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-[#faf9f7] border border-slate-200 text-xs font-semibold text-[#190e09] shrink-0 whitespace-nowrap">
+                        {locale === "mr" ? "फाइल निवडा" : "Choose File"}
+                      </span>
+                    </label>
+
+                    <div className="rounded-lg border border-slate-200/80 bg-white px-3.5 py-2.5 text-[11px] text-slate-600 space-y-1.5">
+                      <div className="font-semibold text-[#190e09]">
+                        {locale === "mr"
+                          ? "अपलोड सूचना (आवश्यक फॉरमॅट)"
+                          : "Template Instructions"}
+                      </div>
+                      <ul className="list-disc pl-4 space-y-1 leading-relaxed">
+                        {locale === "mr" ? (
+                          <>
+                            <li>
+                              वरील <strong className="text-[#190e09]">CSV</strong> किंवा{" "}
+                              <strong className="text-[#190e09]">XLSX</strong> टेम्पलेट डाउनलोड करा आणि पहिली ओळ अचूक{" "}
+                              <code className="px-1 py-0.5 rounded bg-slate-100 text-[#190e09]">
+                                skuCode,quantity
+                              </code>{" "}
+                              अशीच ठेवा.
+                            </li>
+                            <li>
+                              फक्त <strong className="text-[#190e09]">१ वर्कशीट</strong> व{" "}
+                              <strong className="text-[#190e09]">२ कॉलम</strong> वापरा — अतिरिक्त कॉलम किंवा फॉर्म्युला वापरू नका.
+                            </li>
+                            <li>
+                              निवडलेल्या CSP चे फक्त मंजूर SKU कोड (पुनरावृत्तीशिवाय) आणि{" "}
+                              <strong className="text-[#190e09]">quantity</strong> साठी धन पूर्णांक (1 ते 500 ओळी, कमाल 1 MB) भरा.
+                            </li>
+                            <li>
+                              फाइल अपलोड केल्यावर सध्याची BoQ यादी नवीन यादीने बदलली जाईल.
+                            </li>
+                          </>
+                        ) : (
+                          <>
+                            <li>
+                              Download the <strong className="text-[#190e09]">CSV</strong> or{" "}
+                              <strong className="text-[#190e09]">XLSX</strong> template above and keep row 1 headers exactly as{" "}
+                              <code className="px-1 py-0.5 rounded bg-slate-100 text-[#190e09]">
+                                skuCode,quantity
+                              </code>
+                              .
+                            </li>
+                            <li>
+                              Use only <strong className="text-[#190e09]">1 worksheet</strong> and{" "}
+                              <strong className="text-[#190e09]">2 columns</strong> — do not add extra columns or formulas.
+                            </li>
+                            <li>
+                              Enter approved SKU codes for the selected CSP (no duplicates) and positive whole numbers for{" "}
+                              <strong className="text-[#190e09]">quantity</strong> (1–500 rows, max 1 MB).
+                            </li>
+                            <li>
+                              Uploading a valid file replaces the current BoQ line items below.
+                            </li>
+                          </>
+                        )}
+                      </ul>
+                    </div>
+                  </div>
 
                   {/* Line Items Table or Helpful Empty State */}
                   {lineItems.length === 0 ? (
@@ -1180,7 +1274,7 @@ function RequisitionsContent() {
                               return (
                                 <tr
                                   key={item.skuCode}
-                                  className="hover:bg-slate-50/70 transition-colors"
+                                  className="hover:bg-slate-50/70 transition-colors max-md:px-4"
                                 >
                                   <td
                                     data-label="#"
@@ -1235,7 +1329,7 @@ function RequisitionsContent() {
                                         }
                                         disabled={item.quantity <= 1}
                                         aria-label={`Decrease quantity for ${item.skuCode}`}
-                                        className="w-7 h-8 inline-flex items-center justify-center text-slate-500 hover:bg-slate-100 hover:text-[#190e09] disabled:opacity-40 cursor-pointer transition-colors"
+                                        className="w-10 sm:w-7 h-8 inline-flex items-center justify-center text-slate-500 hover:bg-slate-100 hover:text-[#190e09] disabled:opacity-40 cursor-pointer transition-colors"
                                       >
                                         <Minus className="w-3 h-3" aria-hidden="true" />
                                       </button>
@@ -1282,7 +1376,7 @@ function RequisitionsContent() {
                                           )
                                         }
                                         aria-label={`Increase quantity for ${item.skuCode}`}
-                                        className="w-7 h-8 inline-flex items-center justify-center text-slate-500 hover:bg-slate-100 hover:text-[#190e09] cursor-pointer transition-colors"
+                                        className="w-10 sm:w-7 h-8 inline-flex items-center justify-center text-slate-500 hover:bg-slate-100 hover:text-[#190e09] cursor-pointer transition-colors"
                                       >
                                         <Plus className="w-3 h-3" aria-hidden="true" />
                                       </button>
@@ -1318,7 +1412,7 @@ function RequisitionsContent() {
                             })}
                           </tbody>
                           <tfoot className="bg-[#faf9f7] border-t border-slate-200">
-                            <tr>
+                            <tr className="max-md:px-4">
                               <td
                                 colSpan={4}
                                 className="py-2.5 px-4 text-right text-xs font-semibold text-slate-600"
