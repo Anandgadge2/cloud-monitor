@@ -2,811 +2,202 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { useTranslations } from "next-intl";
 import {
   AlertTriangle,
+  ArrowRightLeft,
   Briefcase,
-  Building2,
-  CheckCircle2,
-  Download,
+  ClipboardCheck,
+  FileBarChart2,
   FolderKanban,
-  LayoutGrid,
-  List,
-  Mail,
-  Phone,
-  Search,
+  Inbox,
+  Network,
   UserPlus,
   Users,
-  X,
 } from "lucide-react";
 import { useDashboardUser } from "@/components/layout/DashboardShell";
-import {
-  RowsPlaceholder,
-  Retry,
-  useResource,
-} from "@/components/dashboard/queries";
-import { useClientPagination } from "@/components/dashboard/PagedList";
+import { RowsPlaceholder, Retry, useResource } from "@/components/dashboard/queries";
 import { KpiCard, KpiGrid } from "@/components/ui/KpiCard";
-import {
-  formatRecordId,
-  RecordIdButton,
-  ViewEyeButton,
-} from "@/components/ui/RecordDetailsModal";
-import { RoleBadge, StatusBadge } from "@/components/ui/StatusBadge";
-import { SmoothTabs } from "@/components/ui/SmoothTabs";
+import { SmoothTabs, SmoothTabPanel } from "@/components/ui/SmoothTabs";
 import { useAppLocale } from "@/i18n/LocaleProvider";
-import { formatINR } from "@/lib/utils";
-import type { OnboardingStatus, Role } from "@/types/portal";
+import { OfficeMyQueueTab } from "@/components/office/OfficeMyQueueTab";
+import { OfficeHierarchyTab } from "@/components/office/OfficeHierarchyTab";
+import { OfficeAssignmentsTab } from "@/components/office/OfficeAssignmentsTab";
+import { OfficeWorkloadTab } from "@/components/office/OfficeWorkloadTab";
+import { OfficeReportsAuditTab } from "@/components/office/OfficeReportsAuditTab";
+import { OfficeHandoverTab } from "@/components/office/OfficeHandoverTab";
+import type { OfficeOverviewPayload } from "@/components/office/types";
 
-type WorkloadLevel = "LIGHT" | "BALANCED" | "HEAVY" | "OVERLOADED";
-
-interface OfficerProject {
-  id: string;
-  code: string;
-  name: string;
-  status: OnboardingStatus;
-  sanctionedBudget: string;
-  utilizedBudget: string;
-  validUntil?: string | null;
-}
-
-interface OfficerRecord {
-  id: string;
-  name: string;
-  email: string;
-  designation?: string | null;
-  phone?: string | null;
-  role: Role;
-  isActive: boolean;
-  departmentId?: string | null;
-  department?: {
-    id: string;
-    code: string;
-    name: string;
-    status?: OnboardingStatus;
-  } | null;
-  createdAt: string;
-  metrics: {
-    activeRequisitions: number;
-    pendingActions: number;
-    pendingRequisitionActions: number;
-    pendingInvoiceActions: number;
-    pendingInvoices: number;
-    activeProjects: number;
-    totalProjects: number;
-    issuedWorkOrders: number;
-  };
-  workload: {
-    score: number;
-    capacityPercent: number;
-    level: WorkloadLevel;
-  };
-  projects: OfficerProject[];
-}
-
-interface OfficeSummary {
-  totalOfficers: number;
-  activeOfficers: number;
-  totalDepartments: number;
-  totalProjects: number;
-  activeProjects: number;
-  totalPendingActions: number;
-  overloadedOfficers: number;
-  heavyOfficers: number;
-}
-
-interface DeptOption {
-  id: string;
-  code: string;
-  name: string;
-}
-
-const WORKLOAD_STYLES: Record<
-  WorkloadLevel,
-  { badge: string; bar: string; label: string; labelMr: string }
-> = {
-  LIGHT: {
-    badge: "bg-emerald-50 text-emerald-700 border-emerald-200",
-    bar: "bg-emerald-500",
-    label: "Light Load",
-    labelMr: "कमी कार्यभार",
-  },
-  BALANCED: {
-    badge: "bg-blue-50 text-blue-700 border-blue-200",
-    bar: "bg-blue-600",
-    label: "Balanced",
-    labelMr: "संतुलित",
-  },
-  HEAVY: {
-    badge: "bg-amber-50 text-amber-800 border-amber-200",
-    bar: "bg-amber-500",
-    label: "Heavy Load",
-    labelMr: "जास्त कार्यभार",
-  },
-  OVERLOADED: {
-    badge: "bg-rose-50 text-rose-700 border-rose-200",
-    bar: "bg-rose-600",
-    label: "Overloaded",
-    labelMr: "अतिभारित",
-  },
-};
-
-function initials(name: string) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase() || "")
-    .join("");
-}
+type OfficeTab =
+  | "queue"
+  | "hierarchy"
+  | "assignments"
+  | "workload"
+  | "reports"
+  | "handover";
 
 export default function OfficeManagementPage() {
-  const t = useTranslations();
   const { locale } = useAppLocale();
   const mr = locale === "mr";
   const { user } = useDashboardUser();
+  const isDemo = user.id.startsWith("demo-");
 
-  const overviewQuery = useResource<{
-    summary: OfficeSummary;
-    departments: DeptOption[];
-    officers: OfficerRecord[];
-  }>("/api/office/overview");
+  const overviewQuery = useResource<OfficeOverviewPayload>("/api/office/overview");
   const loading = overviewQuery.isPending;
-  const error = overviewQuery.isError
-    ? "Unable to load office overview"
-    : null;
   const summary = overviewQuery.data?.summary ?? null;
-  const departments = useMemo(
-    () => overviewQuery.data?.departments ?? [],
-    [overviewQuery.data],
-  );
-  const officers = useMemo(
-    () => overviewQuery.data?.officers ?? [],
-    [overviewQuery.data],
-  );
+  const departments = useMemo(() => overviewQuery.data?.departments ?? [], [overviewQuery.data]);
+  const offices = useMemo(() => overviewQuery.data?.offices ?? [], [overviewQuery.data]);
+  const officers = useMemo(() => overviewQuery.data?.officers ?? [], [overviewQuery.data]);
 
-  const [search, setSearch] = useState("");
-  const [deptFilter, setDeptFilter] = useState("ALL");
-  const [roleFilter, setRoleFilter] = useState("ALL");
-  const [loadFilter, setLoadFilter] = useState<"ALL" | WorkloadLevel>("ALL");
-  const [view, setView] = useState<"cards" | "table">("cards");
-  const [selected, setSelected] = useState<OfficerRecord | null>(null);
+  const [tab, setTab] = useState<OfficeTab>("queue");
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return officers.filter((o) => {
-      if (deptFilter !== "ALL") {
-        if (deptFilter === "MAHAIT" && o.departmentId) return false;
-        if (deptFilter !== "MAHAIT" && o.departmentId !== deptFilter)
-          return false;
-      }
-      if (roleFilter !== "ALL" && o.role !== roleFilter) return false;
-      if (loadFilter !== "ALL" && o.workload.level !== loadFilter) return false;
-      if (!q) return true;
-      return (
-        o.name.toLowerCase().includes(q) ||
-        o.email.toLowerCase().includes(q) ||
-        (o.designation || "").toLowerCase().includes(q) ||
-        (o.department?.name || "").toLowerCase().includes(q) ||
-        o.projects.some(
-          (p) =>
-            p.name.toLowerCase().includes(q) ||
-            p.code.toLowerCase().includes(q),
-        )
-      );
-    });
-  }, [officers, search, deptFilter, roleFilter, loadFilter]);
-
-  const pager = useClientPagination(
-    filtered,
-    `${search}|${deptFilter}|${roleFilter}|${loadFilter}|${view}`,
-    view === "cards" ? 12 : 20,
-  );
-
-  function exportCsv() {
-    const headers = [
-      "Name",
-      "Email",
-      "Designation",
-      "Role",
-      "Department",
-      "Status",
-      "Active Projects",
-      "Active Requisitions",
-      "Pending Actions",
-      "Issued Work Orders",
-      "Workload Level",
-      "Capacity %",
-    ];
-    const rows = filtered.map((o) => [
-      o.name,
-      o.email,
-      o.designation || "",
-      o.role,
-      o.department?.name || "MahaIT Core",
-      o.isActive ? "Active" : "Inactive",
-      o.metrics.activeProjects,
-      o.metrics.activeRequisitions,
-      o.metrics.pendingActions,
-      o.metrics.issuedWorkOrders,
-      o.workload.level,
-      o.workload.capacityPercent,
-    ]);
-    const csv = [headers, ...rows]
-      .map((r) =>
-        r.map((v) => `"${String(v).replaceAll('"', '""')}"`).join(","),
-      )
-      .join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "office-workload-report.csv";
-    a.click();
-    URL.revokeObjectURL(url);
-  }
+  const refresh = () => {
+    void overviewQuery.refetch();
+  };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-[#190e09] flex items-center gap-2.5">
-            <Briefcase className="w-6 h-6 text-[#b94700]" />
-            {mr ? "कार्यालय व कार्यभार व्यवस्थापन" : "Office & Workload Management"}
-          </h1>
-          <p className="text-sm text-slate-600 mt-1">
+      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-4 border-b border-slate-300">
+        <div className="space-y-1">
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-[#b94700]">
+            <Briefcase className="w-3.5 h-3.5" aria-hidden="true" />
             {mr
-              ? "अधिकारी, त्यांचे प्रकल्प, प्रलंबित कामे आणि कार्यभाराचा HRMS दृष्टिकोन."
-              : "HRMS-style directory of officers, assigned projects, pending approvals, and real-time workload capacity."}
+              ? "वितरण ०७ ते १२ · कार्यालय व वितरण कार्यप्रणाली"
+              : "Deliverables 07–12 · Office Management & Delivery Workflow"}
+          </div>
+          <h1 className="text-2xl sm:text-[26px] font-semibold tracking-tight text-[#140b07] leading-tight">
+            {mr ? "कार्यालय, कार्यभार व वितरण केंद्र" : "Office, Workload & Delivery Hub"}
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-600 max-w-3xl">
+            {mr
+              ? "विभाग-कार्यालय रचना, अधिकारी पदस्थापना इतिहास, प्रकल्प नियुक्त्या, वैयक्तिक कार्य रांग, कार्यभार पुनर्वाटप, अहवाल व हस्तांतरण."
+              : "Manage office hierarchy, officer posting history, project assignments, personal work queues, >100% workload alerts, reassignment, audit reports, and handover readiness."}
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={exportCsv}
-            disabled={!filtered.length}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 disabled:opacity-50 cursor-pointer"
+        {user.role === "MAHAIT_ADMIN" && (
+          <Link
+            href="/dashboard/users"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-[2px] bg-[#140b07] hover:bg-[#b94700] text-white text-xs font-semibold transition-colors shrink-0 self-start sm:self-end"
           >
-            <Download className="w-3.5 h-3.5" />
-            {t("common.exportCsv")}
-          </button>
-          {user.role === "MAHAIT_ADMIN" && (
-            <Link
-              href="/dashboard/users"
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#b94700] hover:bg-[#8f3800] text-white text-xs font-semibold"
-            >
-              <UserPlus className="w-3.5 h-3.5" />
-              {mr ? "अधिकारी व्यवस्थापित करा" : "Add / Manage Officers"}
-            </Link>
-          )}
-        </div>
-      </div>
+            <UserPlus className="w-3.5 h-3.5" />
+            {mr ? "अधिकारी व्यवस्थापित करा" : "Manage Users"}
+          </Link>
+        )}
+      </header>
 
-      {/* KPI Strip — 4 cards (2x2 on mobile) */}
+      {/* Executive KPI Strip */}
       {summary && (
-        <KpiGrid label={mr ? "कार्यालय निर्देशांक" : "Office metrics"}>
+        <KpiGrid label={mr ? "कार्यालय निर्देशांक" : "Office workflow metrics"}>
           <KpiCard
-            label={mr ? "एकूण अधिकारी" : "Officers"}
+            label={mr ? "अधिकारी व कार्यालये" : "Officers & Offices"}
             value={summary.totalOfficers}
-            sub={`${summary.activeOfficers} ${mr ? "सक्रिय" : "active"} · ${summary.totalDepartments} ${mr ? "विभाग" : "depts"}`}
-            dot="bg-[#190e09]"
+            sub={`${summary.activeOfficers} active · ${summary.totalOffices ?? offices.length} offices`}
+            dot="bg-[#140b07]"
             icon={Users}
+            onClick={() => setTab("hierarchy")}
+            active={tab === "hierarchy"}
           />
           <KpiCard
             label={mr ? "सक्रिय प्रकल्प" : "Active Projects"}
             value={summary.activeProjects}
-            sub={mr ? `एकूण ${summary.totalProjects}` : `of ${summary.totalProjects} total`}
+            sub={`of ${summary.totalProjects} total`}
             dot="bg-indigo-600"
             icon={FolderKanban}
+            onClick={() => setTab("assignments")}
+            active={tab === "assignments"}
           />
           <KpiCard
-            label={mr ? "प्रलंबित कामे" : "Pending Actions"}
-            value={summary.totalPendingActions}
-            sub={mr ? "मंजुरी व तपासणी" : "Approvals & reviews"}
+            label={mr ? "प्रलंबित / मुदत उलटलेली कामे" : "Open & Overdue Tasks"}
+            value={summary.openTasks ?? summary.totalPendingActions}
+            sub={`${summary.overdueTasks ?? 0} overdue`}
             dot="bg-amber-500"
-            icon={CheckCircle2}
+            icon={Inbox}
+            onClick={() => setTab("queue")}
+            active={tab === "queue"}
           />
           <KpiCard
-            label={mr ? "अतिभारित अधिकारी" : "High / Overloaded"}
-            value={summary.overloadedOfficers + summary.heavyOfficers}
-            sub={`${summary.overloadedOfficers} ${mr ? "अतिभारित" : "overloaded"} · ${summary.heavyOfficers} ${mr ? "जास्त" : "heavy"}`}
+            label={mr ? "१००% पेक्षा जास्त कार्यभार" : "Allocation > 100%"}
+            value={summary.overAllocatedOfficers ?? summary.overloadedOfficers}
+            sub={`${summary.overloadedOfficers} overloaded · ${summary.heavyOfficers} heavy`}
             dot="bg-rose-600"
             icon={AlertTriangle}
+            onClick={() => setTab("workload")}
+            active={tab === "workload"}
           />
         </KpiGrid>
       )}
 
-      {/* Filters & View Switch */}
-      <div className="rounded-2xl bg-white border border-slate-200 p-4 flex flex-wrap items-center gap-3 shadow-xs">
-        <div className="relative flex-1 min-w-[220px]">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={
-              mr
-                ? "अधिकारी, पदनाम, विभाग किंवा प्रकल्प शोधा..."
-                : "Search officer, designation, department, or project..."
-            }
-            className="w-full h-9 pl-9 pr-3 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-[#b94700]"
-          />
-        </div>
+      {/* Navigation Tabs */}
+      <SmoothTabs<OfficeTab>
+        layoutId="officeModuleTabs"
+        variant="tray"
+        activeKey={tab}
+        onChange={setTab}
+        tabs={[
+          { key: "queue", label: mr ? "माझी कार्य रांग" : "My Queue (D09)", icon: Inbox },
+          { key: "hierarchy", label: mr ? "कार्यालय रचना" : "Hierarchy & Directory (D07)", icon: Network },
+          { key: "assignments", label: mr ? "प्रकल्प नियुक्त्या" : "Assignments (D08)", icon: FolderKanban },
+          { key: "workload", label: mr ? "कार्यभार व पुनर्वाटप" : "Workload & Reassign (D10)", icon: ArrowRightLeft },
+          { key: "reports", label: mr ? "अहवाल व लेखापरीक्षण" : "Reports & Audit (D11)", icon: FileBarChart2 },
+          { key: "handover", label: mr ? "हस्तांतरण (D12)" : "Handover (D12)", icon: ClipboardCheck },
+        ]}
+      />
 
-        <select
-          value={deptFilter}
-          onChange={(e) => setDeptFilter(e.target.value)}
-          className="h-9 px-3 rounded-xl border border-slate-200 text-xs bg-white"
-        >
-          <option value="ALL">{mr ? "सर्व विभाग" : "All Departments"}</option>
-          <option value="MAHAIT">MahaIT Core</option>
-          {departments.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.code} — {d.name}
-            </option>
-          ))}
-        </select>
-
-        <select
-          value={roleFilter}
-          onChange={(e) => setRoleFilter(e.target.value)}
-          className="h-9 px-3 rounded-xl border border-slate-200 text-xs bg-white"
-        >
-          <option value="ALL">{mr ? "सर्व भूमिका" : "All Roles"}</option>
-          {(
-            [
-              "DEPT_NODAL_OFFICER",
-              "DEPT_APPROVING_AUTH",
-              "MAHAIT_REVIEWER",
-              "MAHAIT_FINANCE",
-              "MAHAIT_ADMIN",
-              "AUDITOR",
-            ] as Role[]
-          ).map((r) => (
-            <option key={r} value={r}>
-              {t(`roles.${r}`)}
-            </option>
-          ))}
-        </select>
-
-        <select
-          value={loadFilter}
-          onChange={(e) => setLoadFilter(e.target.value as "ALL" | WorkloadLevel)}
-          className="h-9 px-3 rounded-xl border border-slate-200 text-xs bg-white"
-        >
-          <option value="ALL">{mr ? "सर्व कार्यभार" : "All Workloads"}</option>
-          {(["OVERLOADED", "HEAVY", "BALANCED", "LIGHT"] as WorkloadLevel[]).map(
-            (lvl) => (
-              <option key={lvl} value={lvl}>
-                {mr ? WORKLOAD_STYLES[lvl].labelMr : WORKLOAD_STYLES[lvl].label}
-              </option>
-            ),
-          )}
-        </select>
-
-        <SmoothTabs
-          layoutId="officeViewToggle"
-          variant="segmented"
-          activeKey={view}
-          onChange={setView}
-          tabs={[
-            { key: "cards", label: "", icon: LayoutGrid, title: "Card View" },
-            { key: "table", label: "", icon: List, title: "Table View" },
-          ]}
-        />
-      </div>
-
-      {/* Loading / Error */}
-      {loading && (
-        <div className="rounded-2xl bg-white border border-slate-200 p-4">
+      {loading ? (
+        <div className="rounded-[2px] bg-white border border-slate-300 p-4">
           <RowsPlaceholder rows={5} />
         </div>
-      )}
-
-      {error && (
-        <div className="rounded-2xl bg-rose-50 border border-rose-200 p-4 text-sm text-rose-700 flex items-center justify-between gap-3">
-          <span>{error}</span>
-          <Retry retry={() => void overviewQuery.refetch()} />
-        </div>
-      )}
-
-      {/* Officer Cards View */}
-      {!loading && !error && view === "cards" && (
-        <>
-        <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {filtered.length === 0 ? (
-            <div className="md:col-span-2 xl:col-span-3 rounded-2xl bg-white border border-slate-200 p-10 text-center text-sm text-slate-500">
-              {t("common.noRecords")}
-            </div>
-          ) : (
-            pager.items.map((o) => {
-              const style = WORKLOAD_STYLES[o.workload.level];
-              return (
-                <button
-                  key={o.id}
-                  type="button"
-                  onClick={() => setSelected(o)}
-                  className="text-left rounded-2xl bg-white border border-slate-200 hover:border-[#b94700] p-5 shadow-xs hover:shadow-md transition-all space-y-4 cursor-pointer"
-                >
-                  <div className="flex items-start gap-3">
-                    <div className="w-11 h-11 rounded-xl bg-[#190e09] text-white font-bold text-sm flex items-center justify-center shrink-0">
-                      {initials(o.name)}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-sm text-[#190e09] truncate">
-                          {o.name}
-                        </span>
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                            o.isActive
-                              ? "bg-emerald-50 text-emerald-700"
-                              : "bg-slate-100 text-slate-500"
-                          }`}
-                        >
-                          {o.isActive ? "Active" : "Inactive"}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-500 truncate mt-0.5">
-                        {o.designation || t(`roles.${o.role}`)}
-                      </p>
-                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                        <RoleBadge role={o.role} light />
-                        <span className="text-[11px] text-slate-500">
-                          {o.department ? o.department.code : "MahaIT"}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Workload Capacity Bar */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-semibold text-slate-600">
-                        {mr ? "कार्यभार क्षमता" : "Workload Capacity"}
-                      </span>
-                      <span
-                        className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${style.badge}`}
-                      >
-                        {mr ? style.labelMr : style.label} · {o.workload.capacityPercent}%
-                      </span>
-                    </div>
-                    <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
-                      <div
-                        className={`h-full rounded-full transition-all ${style.bar}`}
-                        style={{ width: `${o.workload.capacityPercent}%` }}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Mini Metrics */}
-                  <div className="grid grid-cols-4 gap-2 text-center">
-                    <div className="rounded-lg bg-slate-50 py-2">
-                      <div className="text-sm font-bold text-[#190e09]">
-                        {o.metrics.totalProjects}
-                      </div>
-                      <div className="text-[10px] text-slate-500">
-                        {mr ? "प्रकल्प" : "Projects"}
-                      </div>
-                    </div>
-                    <div className="rounded-lg bg-slate-50 py-2">
-                      <div className="text-sm font-bold text-indigo-700">
-                        {o.metrics.activeRequisitions}
-                      </div>
-                      <div className="text-[10px] text-slate-500">
-                        {mr ? "सक्रिय" : "Requests"}
-                      </div>
-                    </div>
-                    <div className="rounded-lg bg-orange-50 py-2">
-                      <div className="text-sm font-bold text-[#b94700]">
-                        {o.metrics.pendingActions}
-                      </div>
-                      <div className="text-[10px] text-orange-800">
-                        {mr ? "प्रलंबित" : "Pending"}
-                      </div>
-                    </div>
-                    <div className="rounded-lg bg-emerald-50 py-2">
-                      <div className="text-sm font-bold text-emerald-700">
-                        {o.metrics.issuedWorkOrders}
-                      </div>
-                      <div className="text-[10px] text-emerald-800">
-                        {mr ? "कार्यादेश" : "Orders"}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Assigned Projects preview */}
-                  <div className="flex flex-wrap gap-1.5 pt-1 border-t border-slate-100">
-                    {o.projects.length === 0 ? (
-                      <span className="text-[11px] text-slate-400">
-                        {mr ? "प्रकल्प नियुक्त नाही" : "No projects assigned"}
-                      </span>
-                    ) : (
-                      <>
-                        {o.projects.slice(0, 2).map((p) => (
-                          <span
-                            key={p.id}
-                            className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-mono font-semibold"
-                          >
-                            {p.code}
-                          </span>
-                        ))}
-                        {o.projects.length > 2 && (
-                          <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10px]">
-                            +{o.projects.length - 2} more
-                          </span>
-                        )}
-                      </>
-                    )}
-                  </div>
-                </button>
-              );
-            })
+      ) : overviewQuery.isError ? (
+        <Retry retry={() => void overviewQuery.refetch()} />
+      ) : (
+        <SmoothTabPanel panelKey={tab}>
+          {tab === "queue" && (
+            <OfficeMyQueueTab
+              userRole={user.role}
+              officers={officers}
+              mr={mr}
+              onMutated={refresh}
+            />
           )}
-        </div>
-        {pager.controls}
-        </>
-      )}
-
-      {/* Table View */}
-      {!loading && !error && view === "table" && (
-        <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-xs overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="text-slate-500 border-b border-slate-200 whitespace-nowrap">
-              <tr>
-                <th className="py-2 pr-3 w-14 text-center">{mr ? "अ.क्र." : "Sr. No."}</th>
-                <th className="py-2 pr-3">{mr ? "अधिकारी आयडी" : "Officer ID"}</th>
-                <th className="py-2 pr-3">{mr ? "अधिकारी" : "Officer"}</th>
-                <th className="py-2 pr-3">{mr ? "विभाग" : "Department"}</th>
-                <th className="py-2 pr-3">{mr ? "प्रकल्प" : "Projects"}</th>
-                <th className="py-2 pr-3">{mr ? "प्रलंबित कामे" : "Pending"}</th>
-                <th className="py-2 pr-3">{mr ? "कार्यभार" : "Workload"}</th>
-                <th className="py-2 text-center w-14">{mr ? "पहा" : "View"}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {pager.items.map((o, idx) => {
-                const style = WORKLOAD_STYLES[o.workload.level];
-                const serialNo = (pager.page - 1) * 20 + idx + 1;
-                const officerCode = formatRecordId("OFF", o.id, serialNo - 1);
-                return (
-                  <tr key={o.id} className="hover:bg-slate-50/70">
-                    <td className="py-3 pr-3 text-center font-mono font-semibold text-slate-500 tabular-nums">
-                      {serialNo}
-                    </td>
-                    <td className="py-3 pr-3">
-                      <RecordIdButton
-                        idLabel={officerCode}
-                        onClick={() => setSelected(o)}
-                      />
-                    </td>
-                    <td className="py-3 pr-3">
-                      <div className="font-bold text-[#190e09]">{o.name}</div>
-                      <div className="text-[11px] text-slate-500">
-                        {o.designation || t(`roles.${o.role}`)}
-                      </div>
-                    </td>
-                    <td className="py-3 pr-3">
-                      {o.department ? `${o.department.code} — ${o.department.name}` : "MahaIT Core"}
-                    </td>
-                    <td className="py-3 pr-3 font-mono font-semibold">
-                      {o.metrics.totalProjects}
-                    </td>
-                    <td className="py-3 pr-3 font-mono font-bold text-[#b94700]">
-                      {o.metrics.pendingActions}
-                    </td>
-                    <td className="py-3 pr-3">
-                      <span
-                        className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${style.badge}`}
-                      >
-                        {mr ? style.labelMr : style.label} ({o.workload.capacityPercent}%)
-                      </span>
-                    </td>
-                    <td className="py-3 text-center">
-                      <ViewEyeButton
-                        onClick={() => setSelected(o)}
-                        label={`View details for ${o.name}`}
-                      />
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          {pager.controls}
-        </div>
-      )}
-
-      {/* Officer Detail Modal / Drawer */}
-      {selected && (
-        <div
-          className="fixed inset-0 z-50 bg-black/40 flex justify-end"
-          onClick={() => setSelected(null)}
-        >
-          <div
-            className="w-full max-w-xl bg-white h-full overflow-y-auto p-6 shadow-2xl space-y-6"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-3 border-b border-slate-200 pb-4">
-              <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-2xl bg-[#190e09] text-white font-bold flex items-center justify-center">
-                  {initials(selected.name)}
-                </div>
-                <div>
-                  <h2 className="text-lg font-bold text-[#190e09]">
-                    {selected.name}
-                  </h2>
-                  <p className="text-xs text-slate-600">
-                    {selected.designation || t(`roles.${selected.role}`)}
-                  </p>
-                  <div className="mt-1">
-                    <RoleBadge role={selected.role} light />
-                  </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelected(null)}
-                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Contact Info */}
-            <div className="grid sm:grid-cols-2 gap-3 text-xs">
-              <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 flex items-center gap-2">
-                <Mail className="w-4 h-4 text-slate-400 shrink-0" />
-                <span className="truncate">{selected.email}</span>
-              </div>
-              <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 flex items-center gap-2">
-                <Phone className="w-4 h-4 text-slate-400 shrink-0" />
-                <span>{selected.phone || "Not provided"}</span>
-              </div>
-              <div className="sm:col-span-2 rounded-xl bg-slate-50 border border-slate-200 p-3 flex items-center gap-2">
-                <Building2 className="w-4 h-4 text-slate-400 shrink-0" />
-                <span>
-                  {selected.department
-                    ? `${selected.department.code} — ${selected.department.name}`
-                    : t("common.mahaitFull")}
-                </span>
-              </div>
-            </div>
-
-            {/* Workload Breakdown */}
-            <div className="space-y-3">
-              <h3 className="text-sm font-bold text-[#190e09]">
-                {mr ? "कार्यभार तपशील" : "Workload Breakdown"}
-              </h3>
-              <div className="rounded-xl border border-slate-200 p-4 space-y-3">
-                <div className="flex items-center justify-between text-xs">
-                  <span>{mr ? "एकूण क्षमता" : "Capacity Utilization"}</span>
-                  <span
-                    className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${
-                      WORKLOAD_STYLES[selected.workload.level].badge
-                    }`}
-                  >
-                    {mr
-                      ? WORKLOAD_STYLES[selected.workload.level].labelMr
-                      : WORKLOAD_STYLES[selected.workload.level].label}{" "}
-                    · {selected.workload.capacityPercent}%
-                  </span>
-                </div>
-                <div className="h-2.5 rounded-full bg-slate-100 overflow-hidden">
-                  <div
-                    className={`h-full rounded-full ${WORKLOAD_STYLES[selected.workload.level].bar}`}
-                    style={{ width: `${selected.workload.capacityPercent}%` }}
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-3 pt-1 text-xs">
-                  <div className="rounded-lg bg-orange-50/70 p-3">
-                    <div className="text-slate-600">
-                      {mr ? "प्रलंबित मागणी निर्णय" : "Pending Requisitions"}
-                    </div>
-                    <div className="text-lg font-bold text-[#b94700]">
-                      {selected.metrics.pendingRequisitionActions}
-                    </div>
-                  </div>
-                  <div className="rounded-lg bg-amber-50/70 p-3">
-                    <div className="text-slate-600">
-                      {mr ? "प्रलंबित देयके" : "Pending Invoices"}
-                    </div>
-                    <div className="text-lg font-bold text-amber-800">
-                      {selected.metrics.pendingInvoiceActions}
-                    </div>
-                  </div>
-                  <div className="rounded-lg bg-indigo-50/70 p-3">
-                    <div className="text-slate-600">
-                      {mr ? "सक्रिय मागण्या" : "Active Requests"}
-                    </div>
-                    <div className="text-lg font-bold text-indigo-800">
-                      {selected.metrics.activeRequisitions}
-                    </div>
-                  </div>
-                  <div className="rounded-lg bg-emerald-50/70 p-3">
-                    <div className="text-slate-600">
-                      {mr ? "जारी कार्यादेश" : "Issued Work Orders"}
-                    </div>
-                    <div className="text-lg font-bold text-emerald-800">
-                      {selected.metrics.issuedWorkOrders}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Assigned Projects */}
-            <div className="space-y-3">
-              <h3 className="text-sm font-bold text-[#190e09]">
-                {mr
-                  ? `नियुक्त प्रकल्प (${selected.projects.length})`
-                  : `Assigned Projects (${selected.projects.length})`}
-              </h3>
-              {selected.projects.length === 0 ? (
-                <p className="text-xs text-slate-500">
-                  {mr
-                    ? "सध्या कोणताही प्रकल्प नियुक्त नाही."
-                    : "No projects currently assigned to this officer."}
-                </p>
-              ) : (
-                <div className="space-y-2.5">
-                  {selected.projects.map((p) => {
-                    const sanc = Number(p.sanctionedBudget) || 0;
-                    const util = Number(p.utilizedBudget) || 0;
-                    const pct = sanc > 0 ? Math.min(100, Math.round((util / sanc) * 100)) : 0;
-                    return (
-                      <div
-                        key={p.id}
-                        className="rounded-xl border border-slate-200 p-3.5 space-y-2 text-xs"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <div className="font-mono font-bold text-slate-500 text-[11px]">
-                              {p.code}
-                            </div>
-                            <div className="font-bold text-[#190e09]">
-                              {p.name}
-                            </div>
-                          </div>
-                          <StatusBadge status={p.status} />
-                        </div>
-                        <div className="flex justify-between text-[11px] text-slate-600">
-                          <span>
-                            Utilized: <strong className="font-mono">{formatINR(util)}</strong>
-                          </span>
-                          <span>
-                            Sanctioned: <strong className="font-mono">{formatINR(sanc)}</strong>
-                          </span>
-                        </div>
-                        <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
-                          <div
-                            className={`h-full rounded-full ${
-                              pct >= 80 ? "bg-rose-500" : "bg-blue-600"
-                            }`}
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            {user.role === "MAHAIT_ADMIN" && (
-              <div className="pt-3 border-t border-slate-200">
-                <Link
-                  href="/dashboard/users"
-                  className="inline-flex items-center justify-center w-full py-2.5 rounded-full bg-[#190e09] hover:bg-[#492718] text-white text-xs font-semibold"
-                >
-                  {mr ? "अधिकारी प्रवेश व विभाग बदला" : "Edit Officer Access & Department"}
-                </Link>
-              </div>
-            )}
-          </div>
-        </div>
+          {tab === "hierarchy" && (
+            <OfficeHierarchyTab
+              userRole={user.role}
+              departments={departments}
+              offices={offices}
+              officers={officers}
+              mr={mr}
+              onMutated={refresh}
+            />
+          )}
+          {tab === "assignments" && (
+            <OfficeAssignmentsTab
+              userRole={user.role}
+              officers={officers}
+              mr={mr}
+              onMutated={refresh}
+            />
+          )}
+          {tab === "workload" && (
+            <OfficeWorkloadTab
+              userRole={user.role}
+              offices={offices}
+              officers={officers}
+              mr={mr}
+              onMutated={refresh}
+            />
+          )}
+          {tab === "reports" && (
+            <OfficeReportsAuditTab
+              officers={officers}
+              mr={mr}
+              isDemo={isDemo}
+            />
+          )}
+          {tab === "handover" && (
+            <OfficeHandoverTab userRole={user.role} />
+          )}
+        </SmoothTabPanel>
       )}
     </div>
   );

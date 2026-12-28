@@ -333,3 +333,175 @@ export interface AuditLogRecord {
   userAgent?: string | null;
   createdAt: string;
 }
+
+
+// =========================================================================
+// Office Management & Delivery Workflow Types (Deliverables 07–12)
+// =========================================================================
+
+export type AssignmentStatus = "ACTIVE" | "ON_HOLD" | "COMPLETED" | "RELEASED";
+export type TaskPriority = "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+export type TaskStatus = "OPEN" | "IN_PROGRESS" | "BLOCKED" | "COMPLETED";
+export type ReassignEntityType = "TASK" | "ASSIGNMENT" | "REQUISITION" | "INVOICE";
+export type HandoverCategory =
+  | "TEST_CASE"
+  | "UAT"
+  | "ISSUE"
+  | "GUIDE"
+  | "TRAINING"
+  | "DEPLOYMENT"
+  | "SIGN_OFF";
+export type HandoverStatus =
+  | "PENDING"
+  | "IN_PROGRESS"
+  | "PASSED"
+  | "FAILED"
+  | "SIGNED_OFF"
+  | "CLOSED";
+
+export interface OfficeRecord {
+  id: string;
+  code: string;
+  name: string;
+  teamName?: string | null;
+  location?: string | null;
+  departmentId?: string | null;
+  department?: { id: string; code: string; name: string } | null;
+  parentOfficeId?: string | null;
+  headOfficerId?: string | null;
+  isActive: boolean;
+  memberCount?: number;
+  createdAt?: string;
+}
+
+export interface OfficerPostingRecord {
+  id: string;
+  userId: string;
+  officeId?: string | null;
+  office?: { id: string; code: string; name: string; teamName?: string | null } | null;
+  departmentId?: string | null;
+  department?: { id: string; code: string; name: string } | null;
+  designation: string;
+  portalRole: Role;
+  supervisorId?: string | null;
+  supervisor?: { id: string; name: string; designation?: string | null } | null;
+  startDate: string;
+  endDate?: string | null;
+  reason?: string | null;
+  isCurrent: boolean;
+  createdAt: string;
+}
+
+export interface ProjectMilestone {
+  title: string;
+  dueDate?: string;
+  done: boolean;
+}
+
+export interface ProjectAssignmentRecord {
+  id: string;
+  projectId: string;
+  project?: {
+    id: string;
+    code: string;
+    name: string;
+    status: OnboardingStatus;
+    departmentId?: string;
+    department?: { id: string; code: string; name: string } | null;
+  };
+  userId: string;
+  user?: {
+    id: string;
+    name: string;
+    email: string;
+    employeeCode?: string | null;
+    designation?: string | null;
+    role: Role;
+    officeId?: string | null;
+    office?: { id: string; code: string; name: string } | null;
+  };
+  isLead: boolean;
+  responsibilities: string;
+  allocationPercent: string;
+  startDate: string;
+  endDate?: string | null;
+  milestones?: ProjectMilestone[] | null;
+  status: AssignmentStatus;
+  previousOwnerId?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface WorkTaskRecord {
+  id: string;
+  taskNo: string;
+  title: string;
+  description?: string | null;
+  projectId?: string | null;
+  project?: { id: string; code: string; name: string } | null;
+  officeId?: string | null;
+  office?: { id: string; code: string; name: string } | null;
+  assignedToId: string;
+  assignedTo?: { id: string; name: string; designation?: string | null; role: Role } | null;
+  previousOwnerId?: string | null;
+  previousOwner?: { id: string; name: string } | null;
+  sourceType?: string | null;
+  sourceId?: string | null;
+  priority: TaskPriority;
+  status: TaskStatus;
+  dueDate?: string | null;
+  progressNote?: string | null;
+  completedAt?: string | null;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface WorkQueueItem {
+  id: string;
+  kind: "TASK" | "APPROVAL" | "CLARIFICATION" | "INVOICE_CHECK" | "DISPUTE";
+  code: string;
+  title: string;
+  projectName: string;
+  priority: TaskPriority;
+  status: string;
+  dueDate?: string | null;
+  daysPending: number;
+  isOverdue: boolean;
+  nextAction: string;
+  href: string;
+  taskId?: string;
+  progressNote?: string | null;
+}
+
+export interface WorkReassignmentRecord {
+  id: string;
+  entityType: ReassignEntityType;
+  entityId: string;
+  title: string;
+  fromOfficerId: string;
+  fromOfficer?: { id: string; name: string; email?: string; designation?: string | null };
+  toOfficerId: string;
+  toOfficer?: { id: string; name: string; email?: string; designation?: string | null };
+  reason: string;
+  effectiveDate: string;
+  reassignedById: string;
+  reassignedBy?: { id: string; name: string; role?: Role };
+  createdAt: string;
+}
+
+export interface HandoverItemRecord {
+  id: string;
+  code: string;
+  category: HandoverCategory;
+  title: string;
+  module?: string | null;
+  owner?: string | null;
+  severity?: string | null;
+  status: HandoverStatus;
+  evidenceUrl?: string | null;
+  notes?: string | null;
+  signedOffById?: string | null;
+  signedOffBy?: { id: string; name: string; email?: string } | null;
+  signedOffAt?: string | null;
+  updatedAt?: string;
+}

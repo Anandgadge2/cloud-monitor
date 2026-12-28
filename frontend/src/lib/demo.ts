@@ -12,6 +12,7 @@ import {
   createDemoRbacStore,
   getDemoPermissionsForRole,
 } from "./demoRbac";
+import { createDemoOfficeStore } from "./demoOffice";
 
 // Public sample credentials only. No tokens or live data are used by this adapter.
 export const demoPassword = "111111";
@@ -874,6 +875,12 @@ function createSample(role: Role) {
     role,
     isActive: true,
   }));
+  const officeStore = createDemoOfficeStore({
+    department,
+    deptHealth,
+    projects: [project, projHealth, projDms],
+    auditLogs,
+  });
   function respond(input: string, init: RequestInit) {
     const { pathname, searchParams: params } = new URL(
       input,
@@ -886,6 +893,19 @@ function createSample(role: Role) {
       return ok({ loggedOut: true });
     }
     if (pathname === "/api/auth/me") return ok({ user });
+    if (pathname.startsWith("/api/office/")) {
+      const method = (init.method ?? "GET").toUpperCase();
+      let body: Record<string, unknown> = {};
+      if (typeof init.body === "string" && init.body) {
+        try {
+          body = JSON.parse(init.body) as Record<string, unknown>;
+        } catch {
+          body = {};
+        }
+      }
+      const handled = officeStore.handle(pathname, method, body, user.role, user.email);
+      if (handled) return handled;
+    }
     if (resource === "rbac") {
       const method = (init.method ?? "GET").toUpperCase();
       if (method === "GET" && id === "permissions") {
@@ -1398,173 +1418,6 @@ function createSample(role: Role) {
       );
       return ok({
         rateCards: matches,
-      });
-    }
-    if (pathname === "/api/office/overview") {
-      const sampleOfficers = [
-        {
-          id: "demo-off-1",
-          name: "Rajesh Kulkarni",
-          email: "nodal@mahait.gov.in",
-          designation: "Department Nodal Officer (IT)",
-          phone: "+91 98201 11223",
-          role: "DEPT_NODAL_OFFICER",
-          isActive: true,
-          departmentId: department.id,
-          department,
-          createdAt,
-          metrics: {
-            activeRequisitions: 4,
-            pendingActions: 2,
-            pendingRequisitionActions: 1,
-            pendingInvoiceActions: 1,
-            pendingInvoices: 1,
-            activeProjects: 2,
-            totalProjects: 2,
-            issuedWorkOrders: 3,
-          },
-          workload: { score: 18, capacityPercent: 72, level: "HEAVY" },
-          projects: [
-            project,
-            {
-              id: "demo-proj-2",
-              code: "DMS-02",
-              name: "Document Management System",
-              status: "APPROVED",
-              sanctionedBudget: "800000",
-              utilizedBudget: "240000",
-              validUntil: new Date(Date.now() + 240 * 86400000).toISOString(),
-            },
-          ],
-        },
-        {
-          id: "demo-off-2",
-          name: "Sunita Deshmukh",
-          email: "approving@mahait.gov.in",
-          designation: "Joint Secretary (Approving Authority)",
-          phone: "+91 98204 55678",
-          role: "DEPT_APPROVING_AUTH",
-          isActive: true,
-          departmentId: department.id,
-          department,
-          createdAt,
-          metrics: {
-            activeRequisitions: 3,
-            pendingActions: 4,
-            pendingRequisitionActions: 2,
-            pendingInvoiceActions: 2,
-            pendingInvoices: 2,
-            activeProjects: 2,
-            totalProjects: 2,
-            issuedWorkOrders: 5,
-          },
-          workload: { score: 24, capacityPercent: 96, level: "OVERLOADED" },
-          projects: [
-            project,
-            {
-              id: "demo-proj-2",
-              code: "DMS-02",
-              name: "Document Management System",
-              status: "APPROVED",
-              sanctionedBudget: "800000",
-              utilizedBudget: "240000",
-              validUntil: new Date(Date.now() + 240 * 86400000).toISOString(),
-            },
-          ],
-        },
-        {
-          id: "demo-off-3",
-          name: "Amit Joshi",
-          email: "reviewer@mahait.gov.in",
-          designation: "Senior Cloud Technical Reviewer",
-          phone: "+91 98192 33445",
-          role: "MAHAIT_REVIEWER",
-          isActive: true,
-          departmentId: null,
-          department: null,
-          createdAt,
-          metrics: {
-            activeRequisitions: 2,
-            pendingActions: 2,
-            pendingRequisitionActions: 1,
-            pendingInvoiceActions: 1,
-            pendingInvoices: 1,
-            activeProjects: 2,
-            totalProjects: 2,
-            issuedWorkOrders: 4,
-          },
-          workload: { score: 14, capacityPercent: 56, level: "HEAVY" },
-          projects: [project],
-        },
-        {
-          id: "demo-off-4",
-          name: "Priya Patil",
-          email: "finance@mahait.gov.in",
-          designation: "Accounts & Treasury Officer",
-          phone: "+91 98210 77889",
-          role: "MAHAIT_FINANCE",
-          isActive: true,
-          departmentId: null,
-          department: null,
-          createdAt,
-          metrics: {
-            activeRequisitions: 0,
-            pendingActions: 1,
-            pendingRequisitionActions: 0,
-            pendingInvoiceActions: 1,
-            pendingInvoices: 1,
-            activeProjects: 1,
-            totalProjects: 1,
-            issuedWorkOrders: 3,
-          },
-          workload: { score: 6, capacityPercent: 24, level: "BALANCED" },
-          projects: [project],
-        },
-        {
-          id: "demo-off-5",
-          name: "Vikram Shinde",
-          email: "admin@mahait.gov.in",
-          designation: "System Administrator (MahaIT)",
-          phone: "+91 98222 99001",
-          role: "MAHAIT_ADMIN",
-          isActive: true,
-          departmentId: null,
-          department: null,
-          createdAt,
-          metrics: {
-            activeRequisitions: 0,
-            pendingActions: 0,
-            pendingRequisitionActions: 0,
-            pendingInvoiceActions: 0,
-            pendingInvoices: 0,
-            activeProjects: 2,
-            totalProjects: 2,
-            issuedWorkOrders: 0,
-          },
-          workload: { score: 2, capacityPercent: 8, level: "LIGHT" },
-          projects: [project],
-        },
-      ];
-      return ok({
-        summary: {
-          totalOfficers: sampleOfficers.length,
-          activeOfficers: sampleOfficers.filter((o) => o.isActive).length,
-          totalDepartments: 1,
-          totalProjects: 2,
-          activeProjects: 2,
-          totalPendingActions: sampleOfficers.reduce(
-            (sum, o) => sum + o.metrics.pendingActions,
-            0,
-          ),
-          overloadedOfficers: sampleOfficers.filter(
-            (o) => o.workload.level === "OVERLOADED",
-          ).length,
-          heavyOfficers: sampleOfficers.filter(
-            (o) => o.workload.level === "HEAVY",
-          ).length,
-        },
-        departments: [department],
-        officers: sampleOfficers,
       });
     }
     if (pathname === "/api/analytics")
