@@ -8,6 +8,7 @@ import {
   Cloud,
   FileCheck2,
   Loader2,
+  Pencil,
   Plus,
   Search,
   Upload,
@@ -119,6 +120,7 @@ export default function CspsOnboardingPage() {
   } | null>(null);
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingCsp, setEditingCsp] = useState<CloudProviderRecord | null>(null);
   const [selectedCsp, setSelectedCsp] = useState<CloudProviderRecord | null>(
     null,
   );
@@ -129,6 +131,50 @@ export default function CspsOnboardingPage() {
     {},
   );
   const [modalError, setModalError] = useState<string | null>(null);
+
+  const resetForm = () => {
+    setDocNames({});
+    setForm({
+      code: "",
+      name: "",
+      platform: "",
+      meityEmpanelmentNo: "",
+      gstin: "",
+      pan: "",
+      contactEmail: user.role === "CSP_PROVIDER" ? user.email : "",
+      contactPhone: "",
+      agreementExpiry: "",
+      ...INITIAL_DOCS,
+    });
+  };
+
+  const openEdit = (p: CloudProviderRecord) => {
+    setSelectedCsp(null);
+    setEditingCsp(p);
+    setModalError(null);
+    setDocNames({});
+    setStep(1);
+    setForm({
+      code: p.code || "",
+      name: p.name || "",
+      platform: p.platform || "",
+      meityEmpanelmentNo: p.meityEmpanelmentNo || "",
+      gstin: p.gstin || "",
+      pan: p.pan || "",
+      contactEmail: p.contactEmail || "",
+      contactPhone: p.contactPhone || "",
+      agreementExpiry: p.agreementExpiry
+        ? new Date(p.agreementExpiry).toISOString().slice(0, 10)
+        : "",
+      meityCertUrl: p.meityCertUrl || "",
+      kycDocUrl: p.kycDocUrl || "",
+      agreement: p.agreement || "",
+      bankEvidence: p.bankEvidence || "",
+      securityCertificate: p.securityCertificate || "",
+      residencyDeclaration: p.residencyDeclaration || "",
+    });
+    setModalOpen(true);
+  };
 
   const [form, setForm] = useState({
     code: "",
@@ -210,7 +256,7 @@ export default function CspsOnboardingPage() {
       setStep(2);
       return;
     }
-    if (missingDocs.length > 0) {
+    if (!editingCsp && missingDocs.length > 0) {
       setModalError(
         `Upload all 6 required documents before submitting. Missing: ${missingDocs
           .map((d) => d.label)
@@ -222,49 +268,54 @@ export default function CspsOnboardingPage() {
     setSubmitting(true);
     setFeedback(null);
     try {
-      await apiJson("/api/providers/onboard", {
-        method: "POST",
-        body: JSON.stringify({
-          code: form.code.trim() ? form.code.trim().toUpperCase() : undefined,
-          name: form.name.trim(),
-          platform: form.platform.trim(),
-          meityEmpanelmentNo: form.meityEmpanelmentNo.trim(),
-          gstin: form.gstin.trim().toUpperCase(),
-          pan: form.pan.trim().toUpperCase(),
-          contactEmail: form.contactEmail.trim(),
-          contactPhone: form.contactPhone.trim() || undefined,
-          agreementExpiry: form.agreementExpiry,
-          meityCertUrl: form.meityCertUrl,
-          kycDocUrl: form.kycDocUrl,
-          agreement: form.agreement,
-          bankEvidence: form.bankEvidence,
-          securityCertificate: form.securityCertificate,
-          residencyDeclaration: form.residencyDeclaration,
-        }),
-      });
-      setFeedback({
-        type: "success",
-        text: `Submitted CSP "${form.name}" with all 6 compliance documents for MahaIT verification.`,
-      });
+      const payload = {
+        code: form.code.trim() ? form.code.trim().toUpperCase() : undefined,
+        name: form.name.trim(),
+        platform: form.platform.trim(),
+        meityEmpanelmentNo: form.meityEmpanelmentNo.trim(),
+        gstin: form.gstin.trim().toUpperCase(),
+        pan: form.pan.trim().toUpperCase(),
+        contactEmail: form.contactEmail.trim(),
+        contactPhone: form.contactPhone.trim() || undefined,
+        agreementExpiry: form.agreementExpiry,
+        meityCertUrl: form.meityCertUrl || undefined,
+        kycDocUrl: form.kycDocUrl || undefined,
+        agreement: form.agreement || undefined,
+        bankEvidence: form.bankEvidence || undefined,
+        securityCertificate: form.securityCertificate || undefined,
+        residencyDeclaration: form.residencyDeclaration || undefined,
+      };
+      if (editingCsp) {
+        await apiJson(`/api/providers/${editingCsp.id}`, {
+          method: "PATCH",
+          body: JSON.stringify(payload),
+        });
+        setFeedback({
+          type: "success",
+          text: `Updated CSP details for "${form.name}".`,
+        });
+      } else {
+        await apiJson("/api/providers/onboard", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        setFeedback({
+          type: "success",
+          text: `Submitted CSP "${form.name}" with all 6 compliance documents for MahaIT verification.`,
+        });
+      }
       setModalOpen(false);
+      setEditingCsp(null);
       setStep(1);
-      setDocNames({});
-      setForm({
-        code: "",
-        name: "",
-        platform: "",
-        meityEmpanelmentNo: "",
-        gstin: "",
-        pan: "",
-        contactEmail: user.role === "CSP_PROVIDER" ? user.email : "",
-        contactPhone: "",
-        agreementExpiry: "",
-        ...INITIAL_DOCS,
-      });
+      resetForm();
       await loadProviders();
     } catch (err) {
       setModalError(
-        err instanceof Error ? err.message : "Failed to submit CSP onboarding",
+        err instanceof Error
+          ? err.message
+          : editingCsp
+            ? "Failed to update CSP details"
+            : "Failed to submit CSP onboarding",
       );
     } finally {
       setSubmitting(false);
@@ -293,11 +344,13 @@ export default function CspsOnboardingPage() {
             <button
               type="button"
               onClick={() => {
+                setEditingCsp(null);
+                resetForm();
                 setModalError(null);
                 setStep(1);
                 setModalOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 h-9 rounded-lg bg-[#0f295c] px-3.5 text-xs font-semibold text-white hover:bg-[#17397d] cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-9 rounded-[2px] bg-[#140b07] px-3.5 text-xs font-semibold text-white hover:bg-[#b94700] cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               Onboard CSP
@@ -450,7 +503,7 @@ export default function CspsOnboardingPage() {
                 )}
                 <th className="px-4 py-3 text-left">Agreement Expiry</th>
                 <th className="px-4 py-3 text-left">Status</th>
-                <th className="px-4 py-3 text-center w-16">View</th>
+                <th className="px-4 py-3 text-center w-28">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -466,7 +519,7 @@ export default function CspsOnboardingPage() {
                     </td>
                     <td className="px-4 py-3 text-xs">
                       <RecordIdButton
-                        idLabel={p.code}
+                        idLabel={p.code || "—"}
                         onClick={() => setSelectedCsp(p)}
                       />
                     </td>
@@ -527,10 +580,23 @@ export default function CspsOnboardingPage() {
                       <StatusBadge status={p.status} />
                     </td>
                     <td className="px-4 py-3 text-center">
-                      <ViewEyeButton
-                        onClick={() => setSelectedCsp(p)}
-                        label={`View details for ${p.name}`}
-                      />
+                      <div className="inline-flex items-center gap-1.5">
+                        {canCreate && (
+                          <button
+                            type="button"
+                            onClick={() => openEdit(p)}
+                            aria-label={`Edit details for ${p.name}`}
+                            title={`Edit ${p.name}`}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-[2px] border border-slate-300 bg-white text-slate-600 hover:border-[#b94700] hover:text-[#b94700] transition-colors cursor-pointer"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        <ViewEyeButton
+                          onClick={() => setSelectedCsp(p)}
+                          label={`View details for ${p.name}`}
+                        />
+                      </div>
                     </td>
                   </tr>
                 );
@@ -588,16 +654,39 @@ export default function CspsOnboardingPage() {
               ]
             : []
         }
+        footer={
+          selectedCsp && canCreate ? (
+            <button
+              type="button"
+              onClick={() => openEdit(selectedCsp)}
+              className="inline-flex items-center gap-1.5 rounded-[2px] bg-[#b94700] px-4 py-2 text-xs font-semibold text-white hover:bg-[#8f3800] cursor-pointer"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+              Edit Information
+            </button>
+          ) : undefined
+        }
       />
 
       <Modal
         open={modalOpen}
-        onClose={() => setModalOpen(false)}
+        onClose={() => {
+          setModalOpen(false);
+          setEditingCsp(null);
+        }}
         busy={submitting || uploadingKey !== null}
         size="2xl"
         icon={Cloud}
-        title={`Onboard Cloud Provider (Step ${step} of 3)`}
-        subtitle="Provide identity details, tax/validity dates, and all 6 mandatory compliance documents."
+        title={
+          editingCsp
+            ? `Edit Cloud Provider — ${editingCsp.name} (Step ${step} of 3)`
+            : `Onboard Cloud Provider (Step ${step} of 3)`
+        }
+        subtitle={
+          editingCsp
+            ? "Update identity, tax/contact details, or replace compliance documents. Click Save Changes on any step."
+            : "Provide identity details, tax/validity dates, and all 6 mandatory compliance documents."
+        }
       >
 
             <div className="flex items-center gap-2 mb-5">
@@ -859,38 +948,53 @@ export default function CspsOnboardingPage() {
                 </div>
               )}
 
-              <div className="flex justify-between pt-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() =>
                     step === 1
-                      ? setModalOpen(false)
+                      ? (setModalOpen(false), setEditingCsp(null))
                       : setStep((step - 1) as 1 | 2)
                   }
-                  className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 cursor-pointer"
+                  className="rounded-[2px] border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 cursor-pointer"
                 >
                   {step === 1 ? "Cancel" : "Back"}
                 </button>
-                {step < 3 ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setModalError(null);
-                      setStep((step + 1) as 2 | 3);
-                    }}
-                    className="rounded-lg bg-[#0f295c] px-4 py-2 text-xs font-semibold text-white hover:bg-[#17397d] cursor-pointer"
-                  >
-                    Next Step
-                  </button>
-                ) : (
-                  <button
-                    type="submit"
-                    disabled={submitting || uploadingKey !== null}
-                    className="rounded-lg bg-[#0f295c] px-4 py-2 text-xs font-semibold text-white hover:bg-[#17397d] disabled:opacity-50 cursor-pointer"
-                  >
-                    {submitting ? "Submitting..." : "Submit CSP Onboarding"}
-                  </button>
-                )}
+                <div className="flex items-center gap-2">
+                  {editingCsp && step < 3 && (
+                    <button
+                      type="submit"
+                      disabled={submitting || uploadingKey !== null}
+                      className="rounded-[2px] bg-[#b94700] px-4 py-2 text-xs font-semibold text-white hover:bg-[#8f3800] disabled:opacity-50 cursor-pointer"
+                    >
+                      {submitting ? "Saving..." : "Save Changes"}
+                    </button>
+                  )}
+                  {step < 3 ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setModalError(null);
+                        setStep((step + 1) as 2 | 3);
+                      }}
+                      className="rounded-[2px] bg-[#140b07] px-4 py-2 text-xs font-semibold text-white hover:bg-[#b94700] cursor-pointer"
+                    >
+                      Next Step
+                    </button>
+                  ) : (
+                    <button
+                      type="submit"
+                      disabled={submitting || uploadingKey !== null}
+                      className="rounded-[2px] bg-[#b94700] px-4 py-2 text-xs font-semibold text-white hover:bg-[#8f3800] disabled:opacity-50 cursor-pointer"
+                    >
+                      {submitting
+                        ? "Saving..."
+                        : editingCsp
+                          ? "Save Changes"
+                          : "Submit CSP Onboarding"}
+                    </button>
+                  )}
+                </div>
               </div>
             </form>
       </Modal>

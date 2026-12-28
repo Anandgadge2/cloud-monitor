@@ -73,7 +73,8 @@ router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
           platform: true,
           agreementExpiry: true,
           ...((user.role === Role.MAHAIT_REVIEWER ||
-            user.role === Role.MAHAIT_ADMIN) &&
+            user.role === Role.MAHAIT_ADMIN ||
+            (user.role === Role.CSP_PROVIDER && !!user.cloudProviderId)) &&
           req.query.view !== 'options'
             ? {
                 bankEvidence: true,
@@ -84,8 +85,9 @@ router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
                 kycDocUrl: true,
                 pan: true,
                 gstin: true,
+                contactPhone: true,
               }
-            : {}),
+            : { contactPhone: true }),
           meityEmpanelmentNo: true,
           contactEmail: true,
         },
@@ -361,6 +363,158 @@ router.post(
         return;
       }
       apiError(res, 'Failed to onboard cloud provider', 500);
+    }
+  }
+);
+
+router.patch(
+  '/:id',
+  requireAuth,
+  requireRole([Role.CSP_PROVIDER, Role.MAHAIT_ADMIN]),
+  async (req, res) => {
+    try {
+      const user = req.user!;
+      const id = String(req.params.id);
+      const existing = await prisma.cloudProvider.findUnique({ where: { id } });
+      if (!existing) {
+        apiError(res, 'Cloud provider not found', 404);
+        return;
+      }
+      if (user.role === Role.CSP_PROVIDER && user.cloudProviderId !== existing.id) {
+        apiError(res, 'Forbidden: you can only edit your own provider profile', 403);
+        return;
+      }
+
+      const body = req.body ?? {};
+      const nextCode =
+        typeof body.code === 'string' && body.code.trim()
+          ? body.code.trim().toUpperCase().slice(0, 32)
+          : existing.code;
+      const nextName =
+        typeof body.name === 'string' && body.name.trim()
+          ? body.name.trim().slice(0, 160)
+          : existing.name;
+      const nextPlatform =
+        typeof body.platform === 'string'
+          ? body.platform.trim().slice(0, 120) || null
+          : existing.platform;
+      const nextMeity =
+        typeof body.meityEmpanelmentNo === 'string' && body.meityEmpanelmentNo.trim()
+          ? body.meityEmpanelmentNo.trim().slice(0, 120)
+          : existing.meityEmpanelmentNo;
+      const nextGstin =
+        typeof body.gstin === 'string'
+          ? body.gstin.trim().toUpperCase().slice(0, 15) || null
+          : existing.gstin;
+      const nextPan =
+        typeof body.pan === 'string'
+          ? body.pan.trim().toUpperCase().slice(0, 10) || null
+          : existing.pan;
+      const nextEmail =
+        typeof body.contactEmail === 'string' && body.contactEmail.trim()
+          ? body.contactEmail.trim().slice(0, 160)
+          : existing.contactEmail;
+      const nextPhone =
+        typeof body.contactPhone === 'string'
+          ? body.contactPhone.trim().slice(0, 30) || null
+          : existing.contactPhone;
+      const nextExpiry =
+        typeof body.agreementExpiry === 'string' && body.agreementExpiry
+          ? new Date(body.agreementExpiry)
+          : existing.agreementExpiry;
+
+      if (nextExpiry && Number.isNaN(nextExpiry.getTime())) {
+        apiError(res, 'Invalid agreement expiry date', 400);
+        return;
+      }
+
+      const docKeys = [
+        'meityCertUrl',
+        'kycDocUrl',
+        'agreement',
+        'bankEvidence',
+        'securityCertificate',
+        'residencyDeclaration',
+      ] as const;
+
+      const changedDocs: string[] = [];
+      const docUpdates: Partial<Record<(typeof docKeys)[number], string | null>> = {};
+      for (const k of docKeys) {
+        if (typeof body[k] === 'string' && body[k].trim() && body[k].trim() !== existing[k]) {
+          changedDocs.push(body[k].trim());
+          docUpdates[k] = body[k].trim();
+        }
+      }
+      if (changedDocs.length > 0 && !(await ownsFiles(user, changedDocs))) {
+        apiError(res, 'One or more uploaded documents could not be verified', 400);
+        return;
+      }
+
+      const updated = await prisma.$transaction(async (tx) => {
+        const saved = await tx.cloudProvider.update({
+          where: { id: existing.id },
+          data: {
+            code: nextCode,
+            name: nextName,
+            platform: nextPlatform,
+            meityEmpanelmentNo: nextMeity,
+            gstin: nextGstin,
+            pan: nextPan,
+            contactEmail: nextEmail,
+            contactPhone: nextPhone,
+            agreementExpiry: nextExpiry,
+            ...docUpdates,
+          },
+        });
+
+        await recordAuditLog(tx, {
+          actorId: user.sub,
+          actorEmail: user.email,
+          actorRole: user.role,
+          action: 'CSP_UPDATED',
+          entityType: 'CloudProvider',
+          entityId: saved.id,
+          previousState: {
+            code: existing.code,
+            name: existing.name,
+            platform: existing.platform,
+            contactEmail: existing.contactEmail,
+            contactPhone: existing.contactPhone,
+            gstin: existing.gstin,
+            pan: existing.pan,
+          },
+          newState: {
+            code: saved.code,
+            name: saved.name,
+            platform: saved.platform,
+            contactEmail: saved.contactEmail,
+            contactPhone: saved.contactPhone,
+            gstin: saved.gstin,
+            pan: saved.pan,
+            updatedDocs: Object.keys(docUpdates),
+          },
+          ...getRequestMetadata(req),
+        });
+
+        return saved;
+      });
+
+      apiSuccess(res, { provider: updated });
+    } catch (err: unknown) {
+      if (
+        typeof err === 'object' &&
+        err !== null &&
+        'code' in err &&
+        (err as { code?: string }).code === 'P2002'
+      ) {
+        apiError(
+          res,
+          'Provider code or MeitY empanelment number already exists',
+          409
+        );
+        return;
+      }
+      apiError(res, 'Failed to update cloud provider details', 500);
     }
   }
 );

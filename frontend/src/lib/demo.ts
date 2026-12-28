@@ -1289,13 +1289,61 @@ function createSample(role: Role) {
         });
       } else if (pathname === "/api/providers/onboard") {
         const nowIso = new Date().toISOString();
+        const rawCode = typeof body.code === "string" ? body.code.trim().toUpperCase() : "";
+        const fallbackCode = `CSP-${String(body.name || "NEW")
+          .replace(/[^a-zA-Z0-9]/g, "")
+          .toUpperCase()
+          .slice(0, 5)}-${String(providers.length + 1).padStart(2, "0")}`;
         providers.unshift({
           ...body,
+          code: rawCode || fallbackCode,
           id: newId,
           createdAt: nowIso,
           updatedAt: nowIso,
           status: "PENDING",
         });
+      } else if (
+        resource === "providers" &&
+        id &&
+        !step &&
+        (init.method ?? "GET").toUpperCase() === "PATCH"
+      ) {
+        const existing = providers.find((p) => p.id === id);
+        if (!existing) return unavailable();
+        Object.assign(existing, {
+          ...existing,
+          code:
+            typeof body.code === "string" && body.code.trim()
+              ? body.code.trim().toUpperCase()
+              : existing.code,
+          name:
+            typeof body.name === "string" && body.name.trim()
+              ? body.name.trim()
+              : existing.name,
+          platform: body.platform !== undefined ? body.platform : existing.platform,
+          meityEmpanelmentNo:
+            typeof body.meityEmpanelmentNo === "string" && body.meityEmpanelmentNo.trim()
+              ? body.meityEmpanelmentNo.trim()
+              : existing.meityEmpanelmentNo,
+          gstin: body.gstin !== undefined ? body.gstin : existing.gstin,
+          pan: body.pan !== undefined ? body.pan : existing.pan,
+          contactEmail:
+            typeof body.contactEmail === "string" && body.contactEmail.trim()
+              ? body.contactEmail.trim()
+              : existing.contactEmail,
+          contactPhone:
+            body.contactPhone !== undefined ? body.contactPhone : existing.contactPhone,
+          agreementExpiry:
+            body.agreementExpiry !== undefined ? body.agreementExpiry : existing.agreementExpiry,
+          ...(body.meityCertUrl ? { meityCertUrl: body.meityCertUrl } : {}),
+          ...(body.kycDocUrl ? { kycDocUrl: body.kycDocUrl } : {}),
+          ...(body.agreement ? { agreement: body.agreement } : {}),
+          ...(body.bankEvidence ? { bankEvidence: body.bankEvidence } : {}),
+          ...(body.securityCertificate ? { securityCertificate: body.securityCertificate } : {}),
+          ...(body.residencyDeclaration ? { residencyDeclaration: body.residencyDeclaration } : {}),
+          updatedAt: new Date().toISOString(),
+        });
+        result = { provider: existing };
       } else return unavailable();
       auditLogs.unshift({
         id: newId,
