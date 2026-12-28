@@ -1126,7 +1126,7 @@ summary svg,
   }
 
   /* Keep the original table headers available to assistive technology. */
-  .mobile-records, .mobile-records tbody, .mobile-records tr {
+  .mobile-records, .mobile-records tbody, .mobile-records tfoot, .mobile-records tr {
     display: block;
   }
   .mobile-records thead {
@@ -1170,6 +1170,29 @@ summary svg,
     width: 100%;
     flex-wrap: wrap;
     gap: 4px;
+  }
+  .mobile-records td[data-label] > div.inline-flex {
+    width: auto;
+    flex-wrap: nowrap;
+    gap: 0;
+  }
+  .mobile-records tfoot tr {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-block: 12px;
+  }
+  .mobile-records tfoot td {
+    padding: 0;
+    text-align: left;
+  }
+  .mobile-records tfoot td:nth-child(2) {
+    text-align: right;
+    white-space: nowrap;
+  }
+  .mobile-records tfoot td:empty {
+    display: none;
   }
 }
 

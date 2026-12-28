@@ -572,25 +572,25 @@ export default function DashboardOverviewPage() {
                 </Link>
               </div>
 
-              <div className="grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center gap-2 sm:gap-3 py-1">
+              <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr_auto_1fr] items-start sm:items-center gap-3 py-1">
                 <div className="space-y-1 min-w-0">
                   <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
                     <Building2
                       className="w-3.5 h-3.5 text-slate-400 shrink-0"
                       aria-hidden="true"
                     />
-                    <span className="truncate">Dept</span>
+                    <span className="leading-snug break-words">Dept</span>
                   </div>
-                  <div className="text-xs sm:text-sm font-semibold text-[#190e09] tabular-nums truncate">
+                  <div className="text-xs sm:text-sm font-semibold text-[#190e09] tabular-nums leading-snug break-words">
                     {formatINR(pendingLeg1Num)}
                   </div>
-                  <div className="text-[11px] text-slate-400 truncate">
+                  <div className="text-[11px] text-slate-400 leading-snug break-words">
                     {mr ? "Leg 1 प्रलंबित" : "Leg 1 due"}
                   </div>
                 </div>
 
                 <ArrowRight
-                  className="w-4 h-4 text-slate-300 shrink-0"
+                  className="hidden sm:block w-4 h-4 text-slate-300 shrink-0"
                   aria-hidden="true"
                 />
 
@@ -600,18 +600,18 @@ export default function DashboardOverviewPage() {
                       className="w-3.5 h-3.5 text-[#b94700] shrink-0"
                       aria-hidden="true"
                     />
-                    <span className="truncate">MahaIT</span>
+                    <span className="leading-snug break-words">MahaIT</span>
                   </div>
-                  <div className="text-xs sm:text-sm font-semibold text-[#190e09] tabular-nums truncate">
+                  <div className="text-xs sm:text-sm font-semibold text-[#190e09] tabular-nums leading-snug break-words">
                     {formatINR(pendingLeg2Num)}
                   </div>
-                  <div className="text-[11px] text-slate-400 truncate">
+                  <div className="text-[11px] text-slate-400 leading-snug break-words">
                     {mr ? "Leg 2 प्रलंबित" : "Leg 2 due"}
                   </div>
                 </div>
 
                 <ArrowRight
-                  className="w-4 h-4 text-slate-300 shrink-0"
+                  className="hidden sm:block w-4 h-4 text-slate-300 shrink-0"
                   aria-hidden="true"
                 />
 
@@ -621,12 +621,12 @@ export default function DashboardOverviewPage() {
                       className="w-3.5 h-3.5 text-emerald-600 shrink-0"
                       aria-hidden="true"
                     />
-                    <span className="truncate">CSP</span>
+                    <span className="leading-snug break-words">CSP</span>
                   </div>
-                  <div className="text-xs sm:text-sm font-semibold text-emerald-700 tabular-nums truncate">
+                  <div className="text-xs sm:text-sm font-semibold text-emerald-700 tabular-nums leading-snug break-words">
                     {formatINR(totalDisbursedNum)}
                   </div>
-                  <div className="text-[11px] text-slate-400 truncate">
+                  <div className="text-[11px] text-slate-400 leading-snug break-words">
                     {mr ? "वितरित" : "Disbursed"}
                   </div>
                 </div>
