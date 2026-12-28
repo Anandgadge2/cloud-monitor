@@ -39,6 +39,7 @@ import {
   useResource,
   useOptions,
 } from "@/components/dashboard/queries";
+import { TablePageSkeleton } from "@/components/ui/Skeleton";
 import { Modal } from "@/components/ui/Modal";
 import { PageHelpBanner } from "@/components/ui/PageHelpBanner";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -2585,7 +2586,7 @@ function RequisitionsContent() {
 
 export default function RequisitionsPage() {
   return (
-    <Suspense fallback={<RowsPlaceholder />}>
+    <Suspense fallback={<TablePageSkeleton rows={6} cols={6} showKpis={true} showTabs={true} />}>
       <RequisitionsContent />
     </Suspense>
   );

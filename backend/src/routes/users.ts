@@ -6,7 +6,7 @@ import { Role } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { apiError, apiSuccess } from '../lib/rbac';
-import { formatZodError } from '../lib/validations';
+import { formatZodError, phoneSchema } from '../lib/validations';
 import { getRequestMetadata, recordAuditLog } from '../lib/audit';
 import { requireAuth, requireRole } from '../middleware/auth';
 
@@ -21,22 +21,10 @@ const updateMeSchema = z
       .max(120)
       .optional(),
     phone: z
-      .string()
-      .trim()
-      .refine(
-        (v) => {
-          if (!v) return true;
-          const digits = v.replace(/\D/g, '');
-          return (
-            digits.length >= 10 &&
-            digits.length <= 13 &&
-            /^(?:\+91[\-\s]?)?[6-9]\d{9}$|^(?:\+91[\-\s]?|0)?\d{2,4}[\-\s]?\d{6,8}$/.test(
-              v
-            )
-          );
-        },
-        { message: 'Enter a valid 10-digit mobile or Indian landline number' }
-      )
+      .union([
+        z.literal('').transform(() => null),
+        phoneSchema,
+      ])
       .nullable()
       .optional(),
     designation: z.string().trim().max(150).nullable().optional(),

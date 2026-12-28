@@ -1,4 +1,5 @@
-import { RowsPlaceholder } from "@/components/dashboard/queries";
+import { DashboardOverviewSkeleton } from "@/components/ui/Skeleton";
+
 export default function Loading() {
-  return <RowsPlaceholder rows={4} />;
+  return <DashboardOverviewSkeleton />;
 }

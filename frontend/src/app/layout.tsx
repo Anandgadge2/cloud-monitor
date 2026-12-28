@@ -7,6 +7,7 @@ import "./portal.css";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { SmoothScrollProvider } from "@/components/providers/SmoothScrollProvider";
 import { ThemeProvider } from "@/components/providers/ThemeProvider";
+import { PortalRefreshLoader } from "@/components/ui/PortalLoader";
 
 const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('mahait_theme');if(t==='dark'){document.documentElement.classList.add('dark');document.documentElement.dataset.theme='dark';document.documentElement.style.colorScheme='dark';}}catch(e){}})();`;
 
@@ -29,6 +30,7 @@ export default function RootLayout({
       <body className="antialiased">
         <ThemeProvider>
           <LocaleProvider>
+            <PortalRefreshLoader />
             <SmoothScrollProvider>{children}</SmoothScrollProvider>
           </LocaleProvider>
         </ThemeProvider>

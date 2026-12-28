@@ -70,13 +70,26 @@ router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         select: {
           id: true,
-          cloudProvider: { select: { name: true } },
+          cloudProvider: {
+            select: {
+              id: true,
+              code: true,
+              name: true,
+              meityEmpanelmentNo: true,
+              gstin: true,
+              pan: true,
+              contactEmail: true,
+              contactPhone: true,
+            },
+          },
           invoiceNo: true,
+          createdAt: true,
           updatedAt: true,
           adviceNo: true,
           invoiceDocUrl: true,
           disputeReason: true,
           baseAmount: true,
+          gstAmount: true,
           usage: { select: { amount: true, items: true } },
           status: true,
           billingPeriodStart: true,
@@ -91,7 +104,42 @@ router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
           mahaitDisbursedAt: true,
           mahaitDisbursementRef: true,
           netPayableToCsp: true,
-          workOrder: { select: { workOrderNo: true } },
+          workOrder: {
+            select: {
+              id: true,
+              workOrderNo: true,
+              sanctionedAmount: true,
+              totalContractValue: true,
+              validFrom: true,
+              validTo: true,
+              requisition: {
+                select: {
+                  id: true,
+                  requisitionNo: true,
+                  title: true,
+                  department: {
+                    select: {
+                      id: true,
+                      code: true,
+                      name: true,
+                      gstin: true,
+                      tan: true,
+                      address: true,
+                    },
+                  },
+                  project: {
+                    select: {
+                      id: true,
+                      code: true,
+                      name: true,
+                      ddoCode: true,
+                      budgetHead: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
         },
       });
       apiSuccess(res, result('invoices', rows));
@@ -454,6 +502,259 @@ actionRoute(
       mahaitDisbursedAmount: row.netPayableToCsp,
       mahaitDisbursedAt: new Date(),
     };
+  }
+);
+
+const editInvoiceSchema = z.object({
+  invoiceNo: z.string().trim().min(2).max(100).optional(),
+  billingPeriodStart: z.string().date().optional(),
+  billingPeriodEnd: z.string().date().optional(),
+  baseAmount: z.union([z.string(), z.number()]).optional(),
+  invoiceDocUrl: file.optional(),
+  reviewedAt: z.string().optional(),
+});
+
+const invoiceDetailInclude = {
+  usage: { select: { amount: true, items: true } },
+  cloudProvider: {
+    select: {
+      id: true,
+      code: true,
+      name: true,
+      meityEmpanelmentNo: true,
+      gstin: true,
+      pan: true,
+      contactEmail: true,
+      contactPhone: true,
+    },
+  },
+  workOrder: {
+    select: {
+      id: true,
+      workOrderNo: true,
+      sanctionedAmount: true,
+      gstAmount: true,
+      totalContractValue: true,
+      validFrom: true,
+      validTo: true,
+      requisition: {
+        select: {
+          id: true,
+          requisitionNo: true,
+          title: true,
+          department: {
+            select: {
+              id: true,
+              code: true,
+              name: true,
+              gstin: true,
+              tan: true,
+              address: true,
+            },
+          },
+          project: {
+            select: {
+              id: true,
+              code: true,
+              name: true,
+              ddoCode: true,
+              budgetHead: true,
+            },
+          },
+        },
+      },
+    },
+  },
+} as const;
+
+router.patch(
+  '/:id',
+  requireAuth,
+  requireRole([Role.CSP_PROVIDER, Role.MAHAIT_ADMIN]),
+  endpoint(async (req, res) => {
+    const data = editInvoiceSchema.parse(req.body);
+    const id = String(req.params.id);
+    if (data.invoiceDocUrl) {
+      check(
+        await ownsFiles(req.user!, [data.invoiceDocUrl]),
+        'Upload the invoice document first.',
+        400
+      );
+    }
+
+    const invoice = await serial(async (tx) => {
+      const existing = await tx.invoice.findFirst({
+        where: {
+          id,
+          ...(req.user!.role === Role.CSP_PROVIDER && req.user!.cloudProviderId
+            ? { cloudProviderId: req.user!.cloudProviderId }
+            : {}),
+        },
+        include: { workOrder: true },
+      });
+      check(existing, 'Invoice not found', 404);
+      if (data.reviewedAt) {
+        check(
+          existing.updatedAt.toISOString() === data.reviewedAt,
+          'Invoice changed. Refresh and try again.'
+        );
+      }
+      check(
+        existing.status === PaymentLedgerStatus.INVOICE_SUBMITTED ||
+          existing.status === PaymentLedgerStatus.DISPUTED,
+        'Only submitted or disputed invoices can be edited.',
+        409
+      );
+
+      const nextNo = data.invoiceNo ?? existing.invoiceNo;
+      const nextStart = data.billingPeriodStart
+        ? new Date(data.billingPeriodStart)
+        : existing.billingPeriodStart;
+      const nextEnd = data.billingPeriodEnd
+        ? new Date(data.billingPeriodEnd)
+        : existing.billingPeriodEnd;
+      check(
+        nextEnd.getTime() >= nextStart.getTime(),
+        'Billing period end date must be on or after the start date.',
+        400
+      );
+
+      const nextBaseStr =
+        data.baseAmount !== undefined
+          ? String(data.baseAmount)
+          : existing.baseAmount.toString();
+      const baseNum = Number(nextBaseStr);
+      check(
+        Number.isFinite(baseNum) && baseNum > 0,
+        'Base amount must be greater than zero.',
+        400
+      );
+
+      const datesOrAmountChanged =
+        +nextStart !== +existing.billingPeriodStart ||
+        +nextEnd !== +existing.billingPeriodEnd ||
+        !existing.baseAmount.eq(nextBaseStr);
+
+      let nextUsageId = existing.usageId;
+      if (datesOrAmountChanged) {
+        const other = await tx.invoice.findFirst({
+          where: {
+            id: { not: existing.id },
+            workOrderId: existing.workOrderId,
+            billingPeriodStart: { lte: nextEnd },
+            billingPeriodEnd: { gte: nextStart },
+          },
+        });
+        check(!other, 'Another invoice already covers this period.');
+
+        const usage = await tx.usage.findUnique({
+          where: {
+            workOrderId_start: {
+              workOrderId: existing.workOrderId,
+              start: nextStart,
+            },
+          },
+        });
+        if (usage || existing.usageId) {
+          check(
+            usage && +usage.end === +nextEnd,
+            'Submit usage for these exact dates before updating the invoice.'
+          );
+          check(
+            usage.amount.eq(nextBaseStr),
+            'Invoice amount differs from recorded usage of INR ' +
+              usage.amount.toFixed(2)
+          );
+          nextUsageId = usage.id;
+        }
+      }
+
+      if (nextNo !== existing.invoiceNo) {
+        const dup = await tx.invoice.findFirst({
+          where: { id: { not: existing.id }, invoiceNo: nextNo },
+        });
+        check(!dup, 'Invoice number is already in use.', 409);
+      }
+
+      const amounts = calcInvoiceFinancials(nextBaseStr);
+      const otherBilled = await tx.invoice.aggregate({
+        where: { id: { not: existing.id }, workOrderId: existing.workOrderId },
+        _sum: { grossAmount: true },
+      });
+      check(
+        round2(otherBilled._sum.grossAmount?.toString() ?? 0)
+          .plus(amounts.grossAmount)
+          .lte(existing.workOrder.totalContractValue.toString()),
+        'Contract value exceeded.'
+      );
+
+      const { totalTdsDeducted, ...cost } = amounts;
+      const updated = await tx.invoice.update({
+        where: { id: existing.id },
+        data: {
+          invoiceNo: nextNo,
+          billingPeriodStart: nextStart,
+          billingPeriodEnd: nextEnd,
+          usageId: nextUsageId,
+          ...cost,
+          ...(data.invoiceDocUrl ? { invoiceDocUrl: data.invoiceDocUrl } : {}),
+        },
+        include: invoiceDetailInclude,
+      });
+
+      await audit(tx, req, 'INVOICE_UPDATED', 'Invoice', updated.id, {
+        number: updated.invoiceNo,
+        gross: updated.grossAmount.toString(),
+      });
+      return updated;
+    });
+
+    apiSuccess(res, { invoice });
+  })
+);
+
+router.get(
+  '/:id',
+  requireAuth,
+  requireRole(ALL_ROLES),
+  async (req, res) => {
+    try {
+      const user = req.user!;
+      const id = String(req.params.id);
+
+      const invoice = await prisma.invoice.findUnique({
+        where: { id },
+        include: invoiceDetailInclude,
+      });
+
+      if (!invoice) {
+        apiError(res, 'Invoice not found', 404);
+        return;
+      }
+
+      if (
+        user.role === Role.CSP_PROVIDER &&
+        user.cloudProviderId &&
+        invoice.cloudProviderId !== user.cloudProviderId
+      ) {
+        apiError(res, 'Forbidden', 403);
+        return;
+      }
+
+      if (
+        (user.role === Role.DEPT_NODAL_OFFICER ||
+          user.role === Role.DEPT_APPROVING_AUTH) &&
+        user.departmentId &&
+        invoice.workOrder.requisition.department.id !== user.departmentId
+      ) {
+        apiError(res, 'Forbidden', 403);
+        return;
+      }
+
+      apiSuccess(res, { invoice });
+    } catch {
+      apiError(res, 'Failed to fetch invoice', 500);
+    }
   }
 );
 

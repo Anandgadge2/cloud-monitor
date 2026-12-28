@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 export interface KpiCardProps {
   label: string;
@@ -140,7 +141,7 @@ export function KpiCard({
 
       <div className="text-[clamp(1rem,4vw,1.5rem)] sm:text-2xl xl:text-[26px] font-semibold tracking-tight text-[#190e09] tabular-nums leading-tight xl:leading-none break-words min-w-0">
         {loading ? (
-          <span className="block w-3/5 h-6 sm:h-7 rounded bg-slate-100 motion-safe:animate-pulse" />
+          <Skeleton className="w-3/5 h-6 sm:h-7" />
         ) : (
           value
         )}

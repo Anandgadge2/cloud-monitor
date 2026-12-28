@@ -11,9 +11,12 @@ import {
   ArrowRight,
   Calculator,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   CreditCard,
   FileDown,
   FilePlus2,
+  FileText,
   Info,
   Landmark,
   Loader2,
@@ -22,16 +25,18 @@ import {
 } from "lucide-react";
 import { useDashboardUser } from "@/components/layout/DashboardShell";
 import {
+  pageSize,
   RowsPlaceholder,
   Retry,
   useOptions,
 } from "@/components/dashboard/queries";
+import { TablePageSkeleton } from "@/components/ui/Skeleton";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { PageHelpBanner } from "@/components/ui/PageHelpBanner";
 import { SmoothTabs, SmoothTabPanel } from "@/components/ui/SmoothTabs";
 import { InvoiceStepper } from "@/components/ui/WorkflowStepper";
 import { computeInvoicePreview, formatDate, formatINR } from "@/lib/utils";
-import { apiFetch, apiUrl, uploadEvidence } from "@/lib/api";
+import { apiFetch, apiUrl, openApiDocument, uploadEvidence } from "@/lib/api";
 import {
   sanitizeDecimal,
   sanitizeRef,
@@ -130,6 +135,9 @@ function PaymentsContent() {
   const [uploadingDoc, setUploadingDoc] = useState(false);
 
   const [legRefMap, setLegRefMap] = useState<Record<string, string>>({});
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+  const toggleExpanded = (id: string) =>
+    setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
 
   useEffect(() => {
     const sp = searchParams.get("status");
@@ -856,465 +864,606 @@ function PaymentsContent() {
                   {t("common.noRecords")}
                 </div>
               ) : (
-                filteredInvoices.map((inv) => {
-                  const pct = getProgressPercent(inv.status);
-                  const base = new Decimal(inv.baseAmount || 0);
-                  const gst = new Decimal(inv.gstAmount || 0);
-                  const gross = new Decimal(inv.grossAmount || 0);
-                  const itTds = new Decimal(inv.itTdsAmount || 0);
-                  const gstTds = new Decimal(inv.gstTdsAmount || 0);
-                  const net = new Decimal(inv.netPayableToCsp || 0);
-                  return (
-                    <div
-                      key={inv.id}
-                      className="rounded-2xl bg-white border border-slate-200 p-5 shadow-xs space-y-4"
-                    >
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div>
-                          <div className="flex items-center gap-2.5">
-                            <span className="font-mono text-sm font-bold text-slate-900">
-                              {inv.invoiceNo}
-                            </span>
-                            <StatusBadge status={inv.status} />
-                          </div>
-                          <div className="text-xs text-slate-500 mt-1">
-                            {inv.workOrder?.workOrderNo} ·{" "}
-                            {inv.cloudProvider?.name} ·{" "}
-                            {formatDate(inv.billingPeriodStart, locale)} →{" "}
-                            {formatDate(inv.billingPeriodEnd, locale)}
-                          </div>
-                        </div>
-                        <div className="min-w-[260px] rounded-xl bg-slate-50 border border-slate-200/80 p-3 text-xs space-y-1">
-                          <div className="flex justify-between gap-4">
-                            <span className="text-slate-600">
-                              {mr ? "मूळ वापर रक्कम" : "Base Usage Amount"}
-                            </span>
-                            <span className="font-mono font-semibold text-slate-900">
-                              {formatINR(base)}
-                            </span>
-                          </div>
-                          <div className="flex justify-between gap-4">
-                            <span className="text-slate-600">
-                              {mr ? "GST (१८%)" : "GST (18%)"}
-                            </span>
-                            <span className="font-mono font-semibold text-slate-900">
-                              {formatINR(gst)}
-                            </span>
-                          </div>
-                          <div className="flex justify-between gap-4 border-t border-slate-200 pt-1 font-bold text-amber-800">
-                            <span>
-                              {mr
-                                ? "एकूण (टप्पा १: विभाग → MahaIT)"
-                                : "Gross Amount (Leg 1: Dept → MahaIT)"}
-                            </span>
-                            <span className="font-mono">{formatINR(gross)}</span>
-                          </div>
-                          <div className="flex justify-between gap-4 text-rose-700">
-                            <span>
-                              {mr
-                                ? "वजा: आयकर TDS (मूळ रकमेवर २%)"
-                                : "Less: IT TDS (2% of base)"}
-                            </span>
-                            <span className="font-mono">- {formatINR(itTds)}</span>
-                          </div>
-                          <div className="flex justify-between gap-4 text-rose-700">
-                            <span>
-                              {mr
-                                ? "वजा: GST TDS (मूळ रकमेवर २%)"
-                                : "Less: GST TDS (2% of base)"}
-                            </span>
-                            <span className="font-mono">- {formatINR(gstTds)}</span>
-                          </div>
-                          <div className="flex justify-between gap-4 border-t border-slate-200 pt-1 font-bold text-emerald-700">
-                            <span>
-                              {mr
-                                ? "निव्वळ देय (टप्पा २: MahaIT → CSP)"
-                                : "Net Payable to CSP (Leg 2: MahaIT → CSP)"}
-                            </span>
-                            <span className="font-mono">{formatINR(net)}</span>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Leg 1 -> Leg 2 Stepper */}
-                      <InvoiceStepper status={inv.status} locale={locale} />
-                      <div className="space-y-1">
-                        <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
-                          <div
-                            className={`h-full rounded-full transition-all duration-500 ${
-                              inv.status === "DISPUTED"
-                                ? "bg-rose-500"
-                                : "bg-gradient-to-r from-amber-500 via-blue-600 to-emerald-600"
-                            }`}
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                      </div>
-
-                      {/* Two-Leg Visual Traceability */}
-                      <div className="grid md:grid-cols-2 gap-3">
-                        <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3.5 text-xs space-y-1">
-                          <div className="font-bold text-amber-900 flex items-center gap-1.5">
-                            <Landmark className="w-3.5 h-3.5" />
-                            {t("payments.leg1Badge")}
-                          </div>
-                          {inv.deptPaymentRef ? (
-                            <div className="text-amber-800 space-y-0.5">
-                              <div>
-                                Ref:{" "}
-                                <span className="font-mono font-semibold">
-                                  {inv.deptPaymentRef}
-                                </span>
-                              </div>
-                              <div>
-                                {formatINR(inv.deptPaidAmount)} ·{" "}
-                                {formatDate(inv.deptPaidAt, locale)}
-                              </div>
-                            </div>
-                          ) : (
-                            <div className="text-amber-700/80">
-                              {t("payments.pendingLeg1")}
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3.5 text-xs space-y-1">
-                          <div className="font-bold text-emerald-900 flex items-center gap-1.5">
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            {t("payments.leg2Badge")}
-                          </div>
-                          {inv.mahaitDisbursementRef ? (
-                            <div className="text-emerald-800 space-y-0.5">
-                              <div>
-                                UTR:{" "}
-                                <span className="font-mono font-semibold">
-                                  {inv.mahaitDisbursementRef}
-                                </span>
-                              </div>
-                              <div>
-                                {formatINR(inv.mahaitDisbursedAmount)} ·{" "}
-                                {formatDate(inv.mahaitDisbursedAt, locale)}
-                              </div>
-                            </div>
-                          ) : (
-                            <div className="text-emerald-700/80">
-                              {t("payments.pendingLeg2")}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="text-sm flex flex-wrap gap-3 items-center">
-                        {inv.invoiceDocUrl?.startsWith("/api/upload/") && (
-                          <a
-                            className="underline"
-                            target="_blank"
-                            rel="noreferrer"
-                            href={apiUrl(inv.invoiceDocUrl)}
-                          >
-                            {mr ? "चलन पहा" : "View invoice"}
-                          </a>
-                        )}
-                        {inv.usage && (
-                          <details>
-                            <summary>
-                              {mr ? "वापर" : "Usage"} ·{" "}
-                              {formatINR(inv.usage.amount)}
-                            </summary>
-                            {inv.usage.items.map((i) => (
-                              <p key={i.skuCode}>
-                                {i.skuCode} · {i.quantity} ·{" "}
-                                {formatINR(i.amount)}
-                              </p>
-                            ))}
-                          </details>
-                        )}
-                        {!demo &&
-                          !inv.usage &&
-                          inv.status !== "MAHAIT_DISBURSED_TO_CSP" && (
-                            <p className="text-amber-900">
-                              Legacy invoice · Provider must attach matching
-                              usage in Usage & support, then resubmit the
-                              original document for review.
-                            </p>
-                          )}
-                        {inv.deptPaymentRef && !inv.adviceNo && !demo && (
-                          <p className="text-amber-900">
-                            Remittance already recorded. Do not transfer again.
-                          </p>
-                        )}
-                        {inv.disputeReason && <p>{inv.disputeReason}</p>}
-                        {inv.adviceNo && inv.status !== "DISPUTED" && (
-                          <>
-                            {!demo && (
-                              <a
-                                href={apiUrl(`/api/invoices/${inv.id}/advice-pdf`)}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs font-semibold hover:bg-indigo-100 transition-colors"
+                <div className="rounded-2xl bg-white border border-slate-200 shadow-xs overflow-hidden">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50/80 text-slate-500 border-b border-slate-200 whitespace-nowrap">
+                        <tr>
+                          <th className="py-3 pl-4 pr-3 w-14 text-center font-semibold">
+                            {mr ? "अ.क्र." : "Sr. No."}
+                          </th>
+                          <th className="py-3 pr-4 font-semibold">
+                            {t("payments.invoiceNo")}
+                          </th>
+                          <th className="py-3 pr-4 font-semibold">
+                            {t("requisitions.workOrderNo")}
+                          </th>
+                          <th className="py-3 pr-4 font-semibold">
+                            {t("onboarding.cspName")}
+                          </th>
+                          <th className="py-3 pr-4 text-right font-semibold">
+                            {t("payments.netPayable")}
+                          </th>
+                          <th className="py-3 pr-4 font-semibold">
+                            {t("common.status")}
+                          </th>
+                          <th className="py-3 pr-4 text-right font-semibold w-28">
+                            {mr ? "कृती" : "Action"}
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {filteredInvoices.map((inv, idx) => {
+                          const serialNo = (ledger.page - 1) * pageSize + idx + 1;
+                          const isExpanded = Boolean(expandedIds[inv.id]);
+                          const pct = getProgressPercent(inv.status);
+                          const base = new Decimal(inv.baseAmount || 0);
+                          const gross = new Decimal(inv.grossAmount || 0);
+                          const gst =
+                            inv.gstAmount !== undefined &&
+                            inv.gstAmount !== null &&
+                            inv.gstAmount !== ""
+                              ? new Decimal(inv.gstAmount)
+                              : gross.gt(base)
+                                ? gross.minus(base)
+                                : new Decimal(0);
+                          const itTds = new Decimal(inv.itTdsAmount || 0);
+                          const gstTds = new Decimal(inv.gstTdsAmount || 0);
+                          const net = new Decimal(inv.netPayableToCsp || 0);
+                          return (
+                            <React.Fragment key={inv.id}>
+                              <tr
+                                onClick={() => toggleExpanded(inv.id)}
+                                className={`cursor-pointer transition-colors hover:bg-slate-50/80 ${
+                                  isExpanded ? "bg-slate-50/60" : ""
+                                }`}
                               >
-                                <FileDown className="w-3.5 h-3.5" />
-                                {mr
-                                  ? "देयक सूचना PDF डाउनलोड करा"
-                                  : "Download Payment Advice PDF"}
-                              </a>
-                            )}
-                            <button
-                              className="underline text-xs font-medium cursor-pointer"
-                              onClick={() => printVoucher(inv)}
-                            >
-                              {inv.adviceNo} ·{" "}
-                              {inv.status === "MAHAIT_DISBURSED_TO_CSP"
-                                ? mr
-                                  ? "पावती प्रिंट करा"
-                                  : "Print Receipt"
-                                : mr
-                                  ? "देयक सूचना प्रिंट करा"
-                                  : "Print Advice"}
-                            </button>
-                          </>
-                        )}
-                      </div>
-                      {((inv.status === "DISPUTED" && canSubmitInvoice) ||
-                        ((canApproveDelivery || canConfirm || canVerifyMatch) &&
-                          [
-                            "INVOICE_SUBMITTED",
-                            "DELIVERY_CONFIRMED",
-                            "MATCHED",
-                            "APPROVED_FOR_PAYMENT",
-                          ].includes(inv.status))) && (
-                        <details className="text-sm">
-                          <summary className="cursor-pointer">
-                            {inv.status === "DISPUTED"
-                              ? mr
-                                ? "दुरुस्त चलन"
-                                : "Resubmit corrected invoice"
-                              : mr
-                                ? "आक्षेप नोंदवा"
-                                : "Raise a dispute"}
-                          </summary>
-                          <div className="flex flex-wrap gap-2 py-2">
-                            {inv.status === "DISPUTED" ? (
-                              !demo ? (
-                                <input
-                                  type="file"
-                                  accept=".pdf,.jpg,.jpeg,.png"
-                                  onChange={async (e) => {
-                                    const f = e.target.files?.[0];
-                                    if (!f) return;
-                                    setResubmitDocUrls((prev) => ({
-                                      ...prev,
-                                      [inv.id]: "",
-                                    }));
-                                    try {
-                                      const url = await uploadEvidence(f);
-                                      setResubmitDocUrls((prev) => ({
-                                        ...prev,
-                                        [inv.id]: url,
-                                      }));
-                                    } catch (error) {
-                                      setFeedback({
-                                        type: "error",
-                                        text: String(error),
-                                      });
-                                    }
-                                  }}
-                                />
-                              ) : (
-                                <input
-                                  className="border rounded-lg px-3 flex-1"
-                                  placeholder={
-                                    mr
-                                      ? "दुरुस्त चलन URL"
-                                      : "Corrected invoice document URL"
-                                  }
-                                  value={resubmitDocUrls[inv.id] ?? ""}
-                                  onChange={(e) =>
-                                    setResubmitDocUrls((prev) => ({
-                                      ...prev,
-                                      [inv.id]: e.target.value,
-                                    }))
-                                  }
-                                />
-                              )
-                            ) : (
-                              <input
-                                className="border rounded-lg px-3 flex-1"
-                                placeholder={mr ? "आक्षेपाचे कारण" : "Dispute reason"}
-                                value={disputeReasons[inv.id] ?? ""}
-                                onChange={(e) =>
-                                  setDisputeReasons((prev) => ({
-                                    ...prev,
-                                    [inv.id]: e.target.value,
-                                  }))
-                                }
-                              />
-                            )}
-                            <button
-                              className="pill orange"
-                              disabled={
-                                !!busyKey ||
-                                (inv.status === "DISPUTED"
-                                  ? !resubmitDocUrls[inv.id]?.trim()
-                                  : !disputeReasons[inv.id]?.trim())
-                              }
-                              onClick={() =>
-                                handleVerifyInvoice(
-                                  inv.id,
-                                  inv.status === "DISPUTED"
-                                    ? "RESUBMIT"
-                                    : "DISPUTE",
-                                )
-                              }
-                            >
-                              {t("common.submit")}
-                            </button>
-                          </div>
-                        </details>
-                      )}
-                      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
-                        {canConfirm && inv.status === "INVOICE_SUBMITTED" && (
-                          <button
-                            disabled={!!busyKey}
-                            className="pill orange"
-                            onClick={() =>
-                              handleVerifyInvoice(inv.id, "CONFIRM_RECEIPT")
-                            }
-                          >
-                            {mr
-                              ? "सेवा प्राप्त झाल्याची पुष्टी"
-                              : "Confirm service receipt"}
-                          </button>
-                        )}
-                        {canVerifyMatch &&
-                          inv.status === "DELIVERY_CONFIRMED" && (
-                            <button
-                              type="button"
-                              disabled={busyKey === `${inv.id}-MATCH_RATES`}
-                              onClick={() =>
-                                handleVerifyInvoice(inv.id, "MATCH_RATES")
-                              }
-                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#190e09] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
-                            >
-                              {busyKey === `${inv.id}-MATCH_RATES` && (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                <td className="py-3 pl-4 pr-3 text-center font-mono font-semibold text-slate-500 tabular-nums whitespace-nowrap">
+                                  {serialNo}
+                                </td>
+                                <td
+                                  className="py-3 pr-4 whitespace-nowrap"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <Link
+                                    href={`/dashboard/payments/${inv.id}`}
+                                    className="font-mono font-bold text-slate-900 hover:text-[#b94700] hover:underline transition-colors"
+                                  >
+                                    {inv.invoiceNo}
+                                  </Link>
+                                </td>
+                                <td className="py-3 pr-4 font-mono text-slate-600 whitespace-nowrap">
+                                  {inv.workOrder?.workOrderNo || "—"}
+                                </td>
+                                <td
+                                  className="py-3 pr-4 text-slate-700 max-w-[200px] truncate whitespace-nowrap"
+                                  title={inv.cloudProvider?.name || undefined}
+                                >
+                                  {inv.cloudProvider?.name || "—"}
+                                </td>
+                                <td className="py-3 pr-4 text-right font-mono font-bold text-emerald-700 tabular-nums whitespace-nowrap">
+                                  {formatINR(net)}
+                                </td>
+                                <td className="py-3 pr-4 whitespace-nowrap">
+                                  <StatusBadge status={inv.status} />
+                                </td>
+                                <td
+                                  className="py-3 pr-4 text-right whitespace-nowrap"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <div className="inline-flex items-center justify-end gap-1.5">
+                                    <Link
+                                      href={`/dashboard/payments/${inv.id}`}
+                                      title={
+                                        mr
+                                          ? "देयक तपशील पहा"
+                                          : "View Invoice Details"
+                                      }
+                                      className="inline-flex items-center gap-1 rounded-[2px] bg-[#140b07] hover:bg-[#b94700] px-2.5 py-1 text-[11px] font-semibold text-white transition-colors"
+                                    >
+                                      <FileText className="w-3 h-3" />
+                                      {mr ? "पहा" : "View"}
+                                    </Link>
+                                    <button
+                                      type="button"
+                                      aria-expanded={isExpanded}
+                                      aria-label={
+                                        isExpanded
+                                          ? mr
+                                            ? "तपशील लपवा"
+                                            : "Collapse details"
+                                          : mr
+                                            ? "तपशील दाखवा"
+                                            : "Expand details"
+                                      }
+                                      onClick={() => toggleExpanded(inv.id)}
+                                      className="inline-flex items-center justify-center w-6 h-6 rounded-md border border-slate-200 bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
+                                    >
+                                      {isExpanded ? (
+                                        <ChevronUp className="w-3.5 h-3.5" />
+                                      ) : (
+                                        <ChevronDown className="w-3.5 h-3.5" />
+                                      )}
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                              {isExpanded && (
+                                <tr className="bg-slate-50/40">
+                                  <td colSpan={7} className="p-4 sm:p-5">
+                                    <div className="rounded-xl bg-white border border-slate-200 p-4 sm:p-5 space-y-4">
+                                      <div className="flex flex-wrap items-start justify-between gap-4">
+                                        <div className="space-y-1.5 min-w-0">
+                                          <div className="flex flex-wrap items-center gap-2">
+                                            <span className="font-mono text-sm font-bold text-slate-900">
+                                              {inv.invoiceNo}
+                                            </span>
+                                            <StatusBadge status={inv.status} />
+                                            {inv.adviceNo && (
+                                              <span className="rounded-[2px] border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-medium text-slate-600">
+                                                {inv.adviceNo}
+                                              </span>
+                                            )}
+                                          </div>
+                                          <div className="text-xs text-slate-500">
+                                            {inv.workOrder?.workOrderNo} ·{" "}
+                                            {inv.cloudProvider?.name} ·{" "}
+                                            {formatDate(inv.billingPeriodStart, locale)} →{" "}
+                                            {formatDate(inv.billingPeriodEnd, locale)}
+                                          </div>
+                                          <div className="pt-1 flex flex-wrap items-center gap-2">
+                                            <Link
+                                              href={`/dashboard/payments/${inv.id}`}
+                                              className="inline-flex items-center gap-1.5 rounded-[2px] bg-[#140b07] hover:bg-[#b94700] px-3.5 py-2 text-xs font-semibold text-white transition-colors"
+                                            >
+                                              <FileText className="w-3.5 h-3.5" />
+                                              {mr ? "देयक तपशील पहा" : "View Invoice Details"}
+                                            </Link>
+                                          </div>
+                                        </div>
+                                        <div className="min-w-[260px] rounded-xl bg-slate-50 border border-slate-200/80 p-3 text-xs space-y-1">
+                                          <div className="flex justify-between gap-4">
+                                            <span className="text-slate-600">
+                                              {mr ? "मूळ वापर रक्कम" : "Base Usage Amount"}
+                                            </span>
+                                            <span className="font-mono font-semibold text-slate-900">
+                                              {formatINR(base)}
+                                            </span>
+                                          </div>
+                                          <div className="flex justify-between gap-4">
+                                            <span className="text-slate-600">
+                                              {mr ? "GST (१८%)" : "GST (18%)"}
+                                            </span>
+                                            <span className="font-mono font-semibold text-slate-900">
+                                              {formatINR(gst)}
+                                            </span>
+                                          </div>
+                                          <div className="flex justify-between gap-4 border-t border-slate-200 pt-1 font-bold text-amber-800">
+                                            <span>
+                                              {mr
+                                                ? "एकूण (टप्पा १: विभाग → MahaIT)"
+                                                : "Gross Amount (Leg 1: Dept → MahaIT)"}
+                                            </span>
+                                            <span className="font-mono">{formatINR(gross)}</span>
+                                          </div>
+                                          <div className="flex justify-between gap-4 text-rose-700">
+                                            <span>
+                                              {mr
+                                                ? "वजा: आयकर TDS (मूळ रकमेवर २%)"
+                                                : "Less: IT TDS (2% of base)"}
+                                            </span>
+                                            <span className="font-mono">- {formatINR(itTds)}</span>
+                                          </div>
+                                          <div className="flex justify-between gap-4 text-rose-700">
+                                            <span>
+                                              {mr
+                                                ? "वजा: GST TDS (मूळ रकमेवर २%)"
+                                                : "Less: GST TDS (2% of base)"}
+                                            </span>
+                                            <span className="font-mono">- {formatINR(gstTds)}</span>
+                                          </div>
+                                          <div className="flex justify-between gap-4 border-t border-slate-200 pt-1 font-bold text-emerald-700">
+                                            <span>
+                                              {mr
+                                                ? "निव्वळ देय (टप्पा २: MahaIT → CSP)"
+                                                : "Net Payable to CSP (Leg 2: MahaIT → CSP)"}
+                                            </span>
+                                            <span className="font-mono">{formatINR(net)}</span>
+                                          </div>
+                                        </div>
+                                      </div>
+
+                                      {/* Leg 1 -> Leg 2 Stepper */}
+                                      <InvoiceStepper status={inv.status} locale={locale} />
+                                      <div className="space-y-1">
+                                        <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                                          <div
+                                            className={`h-full rounded-full transition-all duration-500 ${
+                                              inv.status === "DISPUTED"
+                                                ? "bg-rose-500"
+                                                : "bg-gradient-to-r from-amber-500 via-blue-600 to-emerald-600"
+                                            }`}
+                                            style={{ width: `${pct}%` }}
+                                          />
+                                        </div>
+                                      </div>
+
+                                      {/* Two-Leg Visual Traceability */}
+                                      <div className="grid md:grid-cols-2 gap-3">
+                                        <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3.5 text-xs space-y-1">
+                                          <div className="font-bold text-amber-900 flex items-center gap-1.5">
+                                            <Landmark className="w-3.5 h-3.5" />
+                                            {t("payments.leg1Badge")}
+                                          </div>
+                                          {inv.deptPaymentRef ? (
+                                            <div className="text-amber-800 space-y-0.5">
+                                              <div>
+                                                Ref:{" "}
+                                                <span className="font-mono font-semibold">
+                                                  {inv.deptPaymentRef}
+                                                </span>
+                                              </div>
+                                              <div>
+                                                {formatINR(inv.deptPaidAmount)} ·{" "}
+                                                {formatDate(inv.deptPaidAt, locale)}
+                                              </div>
+                                            </div>
+                                          ) : (
+                                            <div className="text-amber-700/80">
+                                              {t("payments.pendingLeg1")}
+                                            </div>
+                                          )}
+                                        </div>
+
+                                        <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3.5 text-xs space-y-1">
+                                          <div className="font-bold text-emerald-900 flex items-center gap-1.5">
+                                            <CheckCircle2 className="w-3.5 h-3.5" />
+                                            {t("payments.leg2Badge")}
+                                          </div>
+                                          {inv.mahaitDisbursementRef ? (
+                                            <div className="text-emerald-800 space-y-0.5">
+                                              <div>
+                                                UTR:{" "}
+                                                <span className="font-mono font-semibold">
+                                                  {inv.mahaitDisbursementRef}
+                                                </span>
+                                              </div>
+                                              <div>
+                                                {formatINR(inv.mahaitDisbursedAmount)} ·{" "}
+                                                {formatDate(inv.mahaitDisbursedAt, locale)}
+                                              </div>
+                                            </div>
+                                          ) : (
+                                            <div className="text-emerald-700/80">
+                                              {t("payments.pendingLeg2")}
+                                            </div>
+                                          )}
+                                        </div>
+                                      </div>
+
+                                      <div className="text-sm flex flex-wrap gap-3 items-center">
+                                        {inv.invoiceDocUrl?.startsWith("/api/upload/") && (
+                                          <a
+                                            className="underline cursor-pointer"
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            href={apiUrl(inv.invoiceDocUrl)}
+                                            onClick={(e) => {
+                                              e.preventDefault();
+                                              void openApiDocument(inv.invoiceDocUrl!).catch(
+                                                (err) => {
+                                                  setFeedback({
+                                                    type: "error",
+                                                    text:
+                                                      err instanceof Error
+                                                        ? err.message
+                                                        : "Unable to open invoice document.",
+                                                  });
+                                                },
+                                              );
+                                            }}
+                                          >
+                                            {mr ? "चलन पहा" : "View invoice"}
+                                          </a>
+                                        )}
+                                        {!demo &&
+                                          !inv.usage &&
+                                          inv.status !== "MAHAIT_DISBURSED_TO_CSP" && (
+                                            <p className="text-amber-900">
+                                              Legacy invoice · Provider must attach matching
+                                              usage in Usage & support, then resubmit the
+                                              original document for review.
+                                            </p>
+                                          )}
+                                        {inv.deptPaymentRef && !inv.adviceNo && !demo && (
+                                          <p className="text-amber-900">
+                                            Remittance already recorded. Do not transfer again.
+                                          </p>
+                                        )}
+                                        {inv.disputeReason && (
+                                          <p className="text-xs font-medium text-rose-700">
+                                            {inv.disputeReason}
+                                          </p>
+                                        )}
+                                        {inv.adviceNo && inv.status !== "DISPUTED" && (
+                                          <>
+                                            {!demo && (
+                                              <a
+                                                href={apiUrl(`/api/invoices/${inv.id}/advice-pdf`)}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs font-semibold hover:bg-indigo-100 transition-colors"
+                                              >
+                                                <FileDown className="w-3.5 h-3.5" />
+                                                {mr
+                                                  ? "देयक सूचना PDF डाउनलोड करा"
+                                                  : "Download Payment Advice PDF"}
+                                              </a>
+                                            )}
+                                            <button
+                                              className="underline text-xs font-medium cursor-pointer"
+                                              onClick={() => printVoucher(inv)}
+                                            >
+                                              {inv.adviceNo} ·{" "}
+                                              {inv.status === "MAHAIT_DISBURSED_TO_CSP"
+                                                ? mr
+                                                  ? "पावती प्रिंट करा"
+                                                  : "Print Receipt"
+                                                : mr
+                                                  ? "देयक सूचना प्रिंट करा"
+                                                  : "Print Advice"}
+                                            </button>
+                                          </>
+                                        )}
+                                      </div>
+                                      {((inv.status === "DISPUTED" && canSubmitInvoice) ||
+                                        ((canApproveDelivery || canConfirm || canVerifyMatch) &&
+                                          [
+                                            "INVOICE_SUBMITTED",
+                                            "DELIVERY_CONFIRMED",
+                                            "MATCHED",
+                                            "APPROVED_FOR_PAYMENT",
+                                          ].includes(inv.status))) && (
+                                        <details className="text-sm">
+                                          <summary className="cursor-pointer">
+                                            {inv.status === "DISPUTED"
+                                              ? mr
+                                                ? "दुरुस्त चलन"
+                                                : "Resubmit corrected invoice"
+                                              : mr
+                                                ? "आक्षेप नोंदवा"
+                                                : "Raise a dispute"}
+                                          </summary>
+                                          <div className="flex flex-wrap gap-2 py-2">
+                                            {inv.status === "DISPUTED" ? (
+                                              !demo ? (
+                                                <input
+                                                  type="file"
+                                                  accept=".pdf,.jpg,.jpeg,.png"
+                                                  onChange={async (e) => {
+                                                    const f = e.target.files?.[0];
+                                                    if (!f) return;
+                                                    setResubmitDocUrls((prev) => ({
+                                                      ...prev,
+                                                      [inv.id]: "",
+                                                    }));
+                                                    try {
+                                                      const url = await uploadEvidence(f);
+                                                      setResubmitDocUrls((prev) => ({
+                                                        ...prev,
+                                                        [inv.id]: url,
+                                                      }));
+                                                    } catch (error) {
+                                                      setFeedback({
+                                                        type: "error",
+                                                        text: String(error),
+                                                      });
+                                                    }
+                                                  }}
+                                                />
+                                              ) : (
+                                                <input
+                                                  className="border rounded-lg px-3 flex-1"
+                                                  placeholder={
+                                                    mr
+                                                      ? "दुरुस्त चलन URL"
+                                                      : "Corrected invoice document URL"
+                                                  }
+                                                  value={resubmitDocUrls[inv.id] ?? ""}
+                                                  onChange={(e) =>
+                                                    setResubmitDocUrls((prev) => ({
+                                                      ...prev,
+                                                      [inv.id]: e.target.value,
+                                                    }))
+                                                  }
+                                                />
+                                              )
+                                            ) : (
+                                              <input
+                                                className="border rounded-lg px-3 flex-1"
+                                                placeholder={mr ? "आक्षेपाचे कारण" : "Dispute reason"}
+                                                value={disputeReasons[inv.id] ?? ""}
+                                                onChange={(e) =>
+                                                  setDisputeReasons((prev) => ({
+                                                    ...prev,
+                                                    [inv.id]: e.target.value,
+                                                  }))
+                                                }
+                                              />
+                                            )}
+                                            <button
+                                              className="pill orange"
+                                              disabled={
+                                                !!busyKey ||
+                                                (inv.status === "DISPUTED"
+                                                  ? !resubmitDocUrls[inv.id]?.trim()
+                                                  : !disputeReasons[inv.id]?.trim())
+                                              }
+                                              onClick={() =>
+                                                handleVerifyInvoice(
+                                                  inv.id,
+                                                  inv.status === "DISPUTED"
+                                                    ? "RESUBMIT"
+                                                    : "DISPUTE",
+                                                )
+                                              }
+                                            >
+                                              {t("common.submit")}
+                                            </button>
+                                          </div>
+                                        </details>
+                                      )}
+                                      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+                                        {canConfirm && inv.status === "INVOICE_SUBMITTED" && (
+                                          <button
+                                            disabled={!!busyKey}
+                                            className="pill orange"
+                                            onClick={() =>
+                                              handleVerifyInvoice(inv.id, "CONFIRM_RECEIPT")
+                                            }
+                                          >
+                                            {mr
+                                              ? "सेवा प्राप्त झाल्याची पुष्टी"
+                                              : "Confirm service receipt"}
+                                          </button>
+                                        )}
+                                        {canVerifyMatch &&
+                                          inv.status === "DELIVERY_CONFIRMED" && (
+                                            <button
+                                              type="button"
+                                              disabled={busyKey === `${inv.id}-MATCH_RATES`}
+                                              onClick={() =>
+                                                handleVerifyInvoice(inv.id, "MATCH_RATES")
+                                              }
+                                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#190e09] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                                            >
+                                              {busyKey === `${inv.id}-MATCH_RATES` && (
+                                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                              )}
+                                              {t("payments.markMatched")}
+                                            </button>
+                                          )}
+
+                                        {canApproveDelivery && inv.status === "MATCHED" && (
+                                          <button
+                                            type="button"
+                                            disabled={busyKey === `${inv.id}-APPROVE_DELIVERY`}
+                                            onClick={() =>
+                                              handleVerifyInvoice(inv.id, "APPROVE_DELIVERY")
+                                            }
+                                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-indigo-600 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                                          >
+                                            {busyKey === `${inv.id}-APPROVE_DELIVERY` && (
+                                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                            )}
+                                            {t("payments.approvePayment")}
+                                          </button>
+                                        )}
+
+                                        {(demo || !!inv.adviceNo) &&
+                                          ((canRecordLeg1 &&
+                                            inv.status === "APPROVED_FOR_PAYMENT") ||
+                                            (canDisburseLeg2 &&
+                                              inv.status === "DEPT_PAID_TO_MAHAIT")) && (
+                                            <>
+                                              <input
+                                                maxLength={100}
+                                                placeholder={
+                                                  inv.status === "APPROVED_FOR_PAYMENT"
+                                                    ? t("payments.leg1Ref")
+                                                    : t("payments.leg2Ref")
+                                                }
+                                                value={legRefMap[inv.id] || ""}
+                                                onChange={(e) =>
+                                                  setLegRefMap((prev) => ({
+                                                    ...prev,
+                                                    [inv.id]: sanitizeRef(e.target.value, 100),
+                                                  }))
+                                                }
+                                                className="flex-1 min-w-[210px] px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-mono uppercase"
+                                              />
+                                              {inv.status === "APPROVED_FOR_PAYMENT" &&
+                                                canRecordLeg1 && (
+                                                  <>
+                                                    {sandboxGatewayEnabled && (
+                                                      <button
+                                                        type="button"
+                                                        disabled={!!busyKey}
+                                                        onClick={() => handleGatewayLeg1(inv)}
+                                                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#b94700] hover:bg-[#8f3800] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                                                      >
+                                                        {busyKey === `${inv.id}-GW-LEG1` ? (
+                                                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                                        ) : (
+                                                          <Zap className="w-3.5 h-3.5" />
+                                                        )}
+                                                        {mr
+                                                          ? "सँडबॉक्स गेटवेद्वारे टप्पा १ भरा"
+                                                          : "Pay Leg 1 (Sandbox Gateway)"}
+                                                      </button>
+                                                    )}
+                                                    <button
+                                                      type="button"
+                                                      disabled={busyKey === `${inv.id}-LEG1`}
+                                                      onClick={() => handleLeg1(inv)}
+                                                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-600 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                                                    >
+                                                      {busyKey === `${inv.id}-LEG1` && (
+                                                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                                      )}
+                                                      {t("payments.recordLeg1")}
+                                                      <ArrowRight className="w-3.5 h-3.5" />
+                                                    </button>
+                                                  </>
+                                                )}
+                                              {inv.status === "DEPT_PAID_TO_MAHAIT" &&
+                                                canDisburseLeg2 && (
+                                                  <>
+                                                    {sandboxGatewayEnabled && (
+                                                      <button
+                                                        type="button"
+                                                        disabled={!!busyKey}
+                                                        onClick={() => handleGatewayLeg2(inv)}
+                                                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#190e09] hover:bg-[#b94700] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer transition-colors"
+                                                      >
+                                                        {busyKey === `${inv.id}-GW-LEG2` ? (
+                                                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                                        ) : (
+                                                          <Zap className="w-3.5 h-3.5" />
+                                                        )}
+                                                        {mr
+                                                          ? "सँडबॉक्स गेटवेद्वारे टप्पा २ वितरित करा"
+                                                          : "Disburse Leg 2 (Sandbox Gateway)"}
+                                                      </button>
+                                                    )}
+                                                    <button
+                                                      type="button"
+                                                      disabled={busyKey === `${inv.id}-LEG2`}
+                                                      onClick={() => handleLeg2(inv)}
+                                                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                                                    >
+                                                      {busyKey === `${inv.id}-LEG2` && (
+                                                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                                      )}
+                                                      {t("payments.recordLeg2")}
+                                                      <ArrowRight className="w-3.5 h-3.5" />
+                                                    </button>
+                                                  </>
+                                                )}
+                                            </>
+                                          )}
+                                      </div>
+                                    </div>
+                                  </td>
+                                </tr>
                               )}
-                              {t("payments.markMatched")}
-                            </button>
-                          )}
-
-                        {canApproveDelivery && inv.status === "MATCHED" && (
-                          <button
-                            type="button"
-                            disabled={busyKey === `${inv.id}-APPROVE_DELIVERY`}
-                            onClick={() =>
-                              handleVerifyInvoice(inv.id, "APPROVE_DELIVERY")
-                            }
-                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-indigo-600 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
-                          >
-                            {busyKey === `${inv.id}-APPROVE_DELIVERY` && (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            )}
-                            {t("payments.approvePayment")}
-                          </button>
-                        )}
-
-                        {(demo || !!inv.adviceNo) &&
-                          ((canRecordLeg1 &&
-                            inv.status === "APPROVED_FOR_PAYMENT") ||
-                            (canDisburseLeg2 &&
-                              inv.status === "DEPT_PAID_TO_MAHAIT")) && (
-                            <>
-                              <input
-                                maxLength={100}
-                                placeholder={
-                                  inv.status === "APPROVED_FOR_PAYMENT"
-                                    ? t("payments.leg1Ref")
-                                    : t("payments.leg2Ref")
-                                }
-                                value={legRefMap[inv.id] || ""}
-                                onChange={(e) =>
-                                  setLegRefMap((prev) => ({
-                                    ...prev,
-                                    [inv.id]: sanitizeRef(e.target.value, 100),
-                                  }))
-                                }
-                                className="flex-1 min-w-[210px] px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-mono uppercase"
-                              />
-                              {inv.status === "APPROVED_FOR_PAYMENT" &&
-                                canRecordLeg1 && (
-                                  <>
-                                    {sandboxGatewayEnabled && (
-                                      <button
-                                        type="button"
-                                        disabled={!!busyKey}
-                                        onClick={() => handleGatewayLeg1(inv)}
-                                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#b94700] hover:bg-[#8f3800] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
-                                      >
-                                        {busyKey === `${inv.id}-GW-LEG1` ? (
-                                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                        ) : (
-                                          <Zap className="w-3.5 h-3.5" />
-                                        )}
-                                        {mr
-                                          ? "सँडबॉक्स गेटवेद्वारे टप्पा १ भरा"
-                                          : "Pay Leg 1 (Sandbox Gateway)"}
-                                      </button>
-                                    )}
-                                    <button
-                                      type="button"
-                                      disabled={busyKey === `${inv.id}-LEG1`}
-                                      onClick={() => handleLeg1(inv)}
-                                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-600 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
-                                    >
-                                      {busyKey === `${inv.id}-LEG1` && (
-                                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                      )}
-                                      {t("payments.recordLeg1")}
-                                      <ArrowRight className="w-3.5 h-3.5" />
-                                    </button>
-                                  </>
-                                )}
-                              {inv.status === "DEPT_PAID_TO_MAHAIT" &&
-                                canDisburseLeg2 && (
-                                  <>
-                                    {sandboxGatewayEnabled && (
-                                      <button
-                                        type="button"
-                                        disabled={!!busyKey}
-                                        onClick={() => handleGatewayLeg2(inv)}
-                                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#190e09] hover:bg-[#b94700] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer transition-colors"
-                                      >
-                                        {busyKey === `${inv.id}-GW-LEG2` ? (
-                                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                        ) : (
-                                          <Zap className="w-3.5 h-3.5" />
-                                        )}
-                                        {mr
-                                          ? "सँडबॉक्स गेटवेद्वारे टप्पा २ वितरित करा"
-                                          : "Disburse Leg 2 (Sandbox Gateway)"}
-                                      </button>
-                                    )}
-                                    <button
-                                      type="button"
-                                      disabled={busyKey === `${inv.id}-LEG2`}
-                                      onClick={() => handleLeg2(inv)}
-                                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
-                                    >
-                                      {busyKey === `${inv.id}-LEG2` && (
-                                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                      )}
-                                      {t("payments.recordLeg2")}
-                                      <ArrowRight className="w-3.5 h-3.5" />
-                                    </button>
-                                  </>
-                                )}
-                            </>
-                          )}
-                      </div>
-                    </div>
-                  );
-                })
+                            </React.Fragment>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
               )}
             </div>
           )}
@@ -1327,7 +1476,7 @@ function PaymentsContent() {
 
 export default function PaymentsPage() {
   return (
-    <Suspense fallback={<RowsPlaceholder />}>
+    <Suspense fallback={<TablePageSkeleton rows={6} cols={6} showKpis={true} showTabs={true} />}>
       <PaymentsContent />
     </Suspense>
   );

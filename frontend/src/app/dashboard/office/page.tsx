@@ -15,7 +15,8 @@ import {
   Users,
 } from "lucide-react";
 import { useDashboardUser } from "@/components/layout/DashboardShell";
-import { RowsPlaceholder, Retry, useResource } from "@/components/dashboard/queries";
+import { Retry, useResource } from "@/components/dashboard/queries";
+import { KpiGridSkeleton, TableSkeleton } from "@/components/ui/Skeleton";
 import { KpiCard, KpiGrid } from "@/components/ui/KpiCard";
 import { SmoothTabs, SmoothTabPanel } from "@/components/ui/SmoothTabs";
 import { useAppLocale } from "@/i18n/LocaleProvider";
@@ -145,8 +146,9 @@ export default function OfficeManagementPage() {
       />
 
       {loading ? (
-        <div className="rounded-[2px] bg-white border border-slate-300 p-4">
-          <RowsPlaceholder rows={5} />
+        <div className="space-y-4">
+          <KpiGridSkeleton count={4} contained={true} />
+          <TableSkeleton rows={5} cols={6} showToolbar={true} />
         </div>
       ) : overviewQuery.isError ? (
         <Retry retry={() => void overviewQuery.refetch()} />

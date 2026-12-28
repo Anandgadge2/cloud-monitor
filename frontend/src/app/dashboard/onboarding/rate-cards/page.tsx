@@ -7,9 +7,13 @@ import {
   AlertTriangle,
   CheckCircle2,
   Clock,
+  Download,
   FileSpreadsheet,
+  FileText,
   Info,
   Layers,
+  Loader2,
+  Pencil,
   Search,
   Upload,
   X,
@@ -17,10 +21,10 @@ import {
 import { useDashboardUser } from "@/components/layout/DashboardShell";
 import {
   portalQuery,
-  RowsPlaceholder,
   Retry,
   useResource,
 } from "@/components/dashboard/queries";
+import { TableSkeleton } from "@/components/ui/Skeleton";
 import { useClientPagination } from "@/components/dashboard/PagedList";
 import {
   OnboardingHeader,
@@ -35,7 +39,19 @@ import {
   ViewEyeButton,
 } from "@/components/ui/RecordDetailsModal";
 import { apiFetch } from "@/lib/api";
+import { normalizeHeaderKey, parseCsv } from "@/lib/csv";
+import { createSimplePdfBlob, triggerBlobDownload } from "@/lib/pdfTemplate";
 import { formatDate, formatINR } from "@/lib/utils";
+import {
+  inputErrorClass,
+  sanitizeCurrency,
+  sanitizeDecimal,
+  validateCurrency,
+  validateDate,
+  validateMoney,
+  validatePercent,
+  validateText,
+} from "@/lib/validation";
 import type { CloudProviderRecord, RateCardItemRecord } from "@/types/portal";
 
 const SAMPLE_RATE_CSV = `skuCode,serviceCategory,serviceName,unit,unitRate,gstPercent
@@ -80,10 +96,152 @@ export default function RateCardsOnboardingPage() {
   const [selectedSku, setSelectedSku] = useState<RateCardItemRecord | null>(
     null,
   );
+  const [editingSku, setEditingSku] = useState<RateCardItemRecord | null>(null);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [editSubmittedOnce, setEditSubmittedOnce] = useState(false);
+  const [editSubmitting, setEditSubmitting] = useState(false);
+  const [editForm, setEditForm] = useState({
+    skuCode: "",
+    serviceCategory: "",
+    serviceName: "",
+    unit: "",
+    unitRate: "",
+    currency: "INR",
+    gstPercent: "18.00",
+    effectiveFrom: "",
+    effectiveTo: "",
+  });
   const [modalError, setModalError] = useState<string | null>(null);
-  const [csvText, setCsvText] = useState(SAMPLE_RATE_CSV);
+  const [csvText, setCsvText] = useState("");
   const [csvFileName, setCsvFileName] = useState("");
+  const [csvRowCount, setCsvRowCount] = useState(0);
+  const [isDraggingCsv, setIsDraggingCsv] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+
+  const openEditSku = (item: RateCardItemRecord) => {
+    setSelectedSku(null);
+    setEditError(null);
+    setEditSubmittedOnce(false);
+    setEditingSku(item);
+    setEditForm({
+      skuCode: item.skuCode || "",
+      serviceCategory: item.serviceCategory || "",
+      serviceName: item.serviceName || "",
+      unit: item.unit || "",
+      unitRate: item.unitRate ? String(item.unitRate) : "",
+      currency: item.currency || "INR",
+      gstPercent: item.gstPercent ? String(item.gstPercent) : "18.00",
+      effectiveFrom: item.effectiveFrom
+        ? new Date(item.effectiveFrom).toISOString().slice(0, 10)
+        : "",
+      effectiveTo: item.effectiveTo
+        ? new Date(item.effectiveTo).toISOString().slice(0, 10)
+        : "",
+    });
+  };
+
+  const editFieldErrors = useMemo(
+    () => ({
+      skuCode: validateText(editForm.skuCode, {
+        required: true,
+        label: "SKU code",
+        minLen: 1,
+        maxLen: 100,
+      }),
+      serviceCategory: validateText(editForm.serviceCategory, {
+        required: true,
+        label: "Service category",
+        minLen: 1,
+        maxLen: 100,
+      }),
+      serviceName: validateText(editForm.serviceName, {
+        required: true,
+        label: "Service name",
+        minLen: 1,
+        maxLen: 300,
+      }),
+      unit: validateText(editForm.unit, {
+        required: true,
+        label: "Billing unit",
+        minLen: 1,
+        maxLen: 50,
+      }),
+      currency: validateCurrency(editForm.currency, true),
+      unitRate: validateMoney(editForm.unitRate, {
+        required: true,
+        allowZero: false,
+        label: "Unit rate",
+      }),
+      gstPercent: validatePercent(editForm.gstPercent, {
+        required: true,
+        label: "GST %",
+        max: 100,
+      }),
+      effectiveFrom: validateDate(editForm.effectiveFrom, "Effective From", true),
+      effectiveTo:
+        editForm.effectiveTo
+          ? validateDate(editForm.effectiveTo, "Effective To", false) ||
+            (editForm.effectiveFrom && editForm.effectiveTo < editForm.effectiveFrom
+              ? "Effective To must be on or after Effective From."
+              : null)
+          : null,
+    }),
+    [editForm],
+  );
+
+  const showEditError = (key: keyof typeof editFieldErrors) => {
+    if (!editFieldErrors[key]) return null;
+    if (editSubmittedOnce) return editFieldErrors[key];
+    return editForm[key].trim() ? editFieldErrors[key] : null;
+  };
+
+  const handleSaveEditSku = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeId || !editingSku) return;
+    setEditSubmittedOnce(true);
+    setEditError(null);
+    setFeedback(null);
+
+    const firstIssue = Object.values(editFieldErrors).find(Boolean);
+    if (firstIssue) {
+      setEditError(firstIssue);
+      return;
+    }
+
+    setEditSubmitting(true);
+    try {
+      await apiJson(`/api/providers/${activeId}/rate-cards/${editingSku.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          skuCode: editForm.skuCode.trim(),
+          serviceCategory: editForm.serviceCategory.trim(),
+          serviceName: editForm.serviceName.trim(),
+          unit: editForm.unit.trim(),
+          unitRate: editForm.unitRate.trim(),
+          currency: editForm.currency.trim().toUpperCase(),
+          gstPercent: editForm.gstPercent.trim(),
+          effectiveFrom: editForm.effectiveFrom
+            ? `${editForm.effectiveFrom}T00:00:00.000Z`
+            : undefined,
+          effectiveTo: editForm.effectiveTo
+            ? `${editForm.effectiveTo}T23:59:59.000Z`
+            : null,
+        }),
+      });
+      setFeedback({
+        type: "success",
+        text: `Updated SKU "${editForm.skuCode.trim()}". Approval status reset to Pending for maker-checker verification.`,
+      });
+      setEditingSku(null);
+      await loadRateCards();
+    } catch (err) {
+      setEditError(
+        err instanceof Error ? err.message : "Failed to update SKU",
+      );
+    } finally {
+      setEditSubmitting(false);
+    }
+  };
 
   const providersQuery = useResource<{ providers: CloudProviderRecord[] }>(
     "/api/providers",
@@ -192,26 +350,130 @@ export default function RateCardsOnboardingPage() {
     }
   };
 
+  const handleDownloadCsvTemplate = () => {
+    const blob = new Blob([SAMPLE_RATE_CSV + "\n"], {
+      type: "text/csv;charset=utf-8;",
+    });
+    triggerBlobDownload(blob, "rate-card-template.csv");
+  };
+
+  const handleDownloadPdfGuide = () => {
+    const blob = createSimplePdfBlob([
+      {
+        text: "Service Rate Card - Upload Format Guide",
+        size: 16,
+        bold: true,
+        gap: 28,
+        color: [0.06, 0.16, 0.36],
+      },
+      {
+        text: selectedProvider
+          ? `Provider: ${selectedProvider.name} (${selectedProvider.code})`
+          : "MahaIT Empanelled Cloud Service Provider Rate Card",
+        size: 10,
+        color: [0.35, 0.4, 0.47],
+        gap: 18,
+      },
+      { text: "1. Required CSV Columns", size: 12, bold: true, gap: 26 },
+      { text: "skuCode          - Unique SKU identifier (e.g. VM-STD-4C16G)", size: 9.5, gap: 16 },
+      { text: "serviceCategory  - Group name (Compute, Storage, Network, DB)", size: 9.5, gap: 15 },
+      { text: "serviceName      - Full description of the cloud service", size: 9.5, gap: 15 },
+      { text: "unit             - Billing unit (month, hour, GB, TB, license)", size: 9.5, gap: 15 },
+      { text: "unitRate         - Positive number, max 2 decimals (excl. GST)", size: 9.5, gap: 15 },
+      { text: "gstPercent       - GST percentage 0-100 (standard: 18)", size: 9.5, gap: 15 },
+      { text: "currency         - Optional 3-letter ISO code (default: INR)", size: 9.5, gap: 15 },
+      { text: "2. Sample CSV Content", size: 12, bold: true, gap: 26 },
+      {
+        text: "skuCode,serviceCategory,serviceName,unit,unitRate,gstPercent",
+        size: 8.5,
+        bold: true,
+        gap: 16,
+        color: [0.06, 0.16, 0.36],
+      },
+      {
+        text: "VM-STD-4C16G,Compute,Standard VM 4 vCPU 16GB RAM,month,4500,18",
+        size: 8.5,
+        gap: 14,
+      },
+      {
+        text: "OBJ-STG-1TB,Storage,Object Storage 1TB,month,1800,18",
+        size: 8.5,
+        gap: 14,
+      },
+      { text: "3. Upload Rules & Maker-Checker Policy", size: 12, bold: true, gap: 28 },
+      { text: "- Save the populated spreadsheet as UTF-8 CSV (.csv) before uploading.", size: 9.5, gap: 16 },
+      { text: "- Header names are matched flexibly (camelCase or snake_case).", size: 9.5, gap: 15 },
+      { text: "- Only approved INR SKUs with 18% GST are usable in requisitions.", size: 9.5, gap: 15 },
+      { text: "- Uploaded SKUs enter Pending status until a second officer approves.", size: 9.5, gap: 15 },
+    ]);
+    triggerBlobDownload(blob, "rate-card-format-guide.pdf");
+  };
+
+  const resetCsvUpload = () => {
+    setCsvText("");
+    setCsvFileName("");
+    setCsvRowCount(0);
+    setModalError(null);
+  };
+
   const handleCsvFileSelect = async (file: File | undefined) => {
     if (!file) return;
+    setModalError(null);
+    if (!file.name.toLowerCase().endsWith(".csv") && file.type !== "text/csv") {
+      setModalError(
+        "Please upload a .csv file. Use the PDF Format Guide for column rules and the CSV Template to enter SKUs.",
+      );
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setModalError("CSV file must be 5 MB or smaller.");
+      return;
+    }
     try {
       const text = await file.text();
+      const parsed = parseCsv(text);
+      const normHeaders = parsed.headers.map(normalizeHeaderKey);
+      const required = ["skucode", "servicecategory", "servicename", "unitrate"];
+      const hasAllRequired = required.every((k) =>
+        normHeaders.some(
+          (h) =>
+            h === k ||
+            (k === "skucode" && h === "sku") ||
+            (k === "servicecategory" && h === "category") ||
+            (k === "servicename" && h === "name") ||
+            (k === "unitrate" && h === "rate"),
+        ),
+      );
+      if (!parsed.headers.length || !parsed.rows.length) {
+        setModalError("The selected CSV file is empty or missing data rows.");
+        return;
+      }
+      if (!hasAllRequired) {
+        setModalError(
+          "CSV is missing required columns (skuCode, serviceCategory, serviceName, unitRate). Download the Format Guide (PDF) or CSV Template.",
+        );
+        return;
+      }
       setCsvText(text);
       setCsvFileName(file.name);
+      setCsvRowCount(parsed.rows.length);
     } catch {
-      setFeedback({
-        type: "error",
-        text: "Could not read the selected CSV file.",
-      });
+      setModalError("Could not read the selected CSV file.");
     }
   };
 
   const handleUploadCsv = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeId) return;
-    setSubmitting(true);
     setFeedback(null);
     setModalError(null);
+
+    if (!csvText.trim() || csvRowCount === 0) {
+      setModalError("Choose a valid .csv file to upload first.");
+      return;
+    }
+
+    setSubmitting(true);
     try {
       await apiJson(`/api/providers/${activeId}/rate-cards`, {
         method: "POST",
@@ -221,11 +483,11 @@ export default function RateCardsOnboardingPage() {
         type: "success",
         text:
           user.role === "MAHAIT_ADMIN"
-            ? "Rate card CSV submitted. A second officer (MahaIT Reviewer or another Admin) must approve these SKUs."
-            : "Rate card CSV submitted for MahaIT verification.",
+            ? `Uploaded ${csvRowCount} SKU(s) from ${csvFileName || "CSV"}. A second officer (MahaIT Reviewer or another Admin) must approve these SKUs.`
+            : `Uploaded ${csvRowCount} SKU(s) from ${csvFileName || "CSV"} for MahaIT verification.`,
       });
       setModalOpen(false);
-      setCsvFileName("");
+      resetCsvUpload();
       await loadRateCards();
     } catch (err) {
       setModalError(err instanceof Error ? err.message : "Upload failed");
@@ -431,9 +693,7 @@ export default function RateCardsOnboardingPage() {
 
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
         {loading ? (
-          <div className="p-4">
-            <RowsPlaceholder rows={5} />
-          </div>
+          <TableSkeleton rows={5} cols={7} showToolbar={false} className="border-0 rounded-none" />
         ) : rateCardQuery.isError ? (
           <div className="p-6 text-center">
             <Retry retry={() => void rateCardQuery.refetch()} />
@@ -517,6 +777,17 @@ export default function RateCardsOnboardingPage() {
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-end gap-2">
+                      {canUpload && (
+                        <button
+                          type="button"
+                          onClick={() => openEditSku(item)}
+                          aria-label={`Edit ${item.skuCode}`}
+                          title={`Edit ${item.skuCode}`}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:border-[#b94700] hover:bg-orange-50 hover:text-[#b94700] transition-colors cursor-pointer"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                       <ViewEyeButton
                         onClick={() => setSelectedSku(item)}
                         label={`View details for ${item.skuCode}`}
@@ -594,35 +865,469 @@ export default function RateCardsOnboardingPage() {
               ]
             : []
         }
+        footer={
+          selectedSku && canUpload ? (
+            <button
+              type="button"
+              onClick={() => openEditSku(selectedSku)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#b94700] px-4 py-2 text-xs font-semibold text-white hover:bg-[#8f3800] transition-colors cursor-pointer"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+              Edit SKU
+            </button>
+          ) : undefined
+        }
       />
 
       <Modal
+        open={!!editingSku}
+        onClose={() => {
+          setEditingSku(null);
+          setEditError(null);
+        }}
+        busy={editSubmitting}
+        size="xl"
+        icon={FileSpreadsheet}
+        title={editingSku ? `Edit SKU — ${editingSku.skuCode}` : "Edit SKU"}
+        subtitle="Previous values are archived in Rate History. Saving resets status to Pending for maker-checker re-verification."
+      >
+        {editError && (
+          <div
+            role="alert"
+            className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800"
+          >
+            {editError}
+          </div>
+        )}
+        <form onSubmit={handleSaveEditSku} noValidate className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="sku-code"
+                className="block text-xs font-semibold text-slate-700 mb-1"
+              >
+                SKU Code *
+              </label>
+              <input
+                id="sku-code"
+                required
+                maxLength={100}
+                value={editForm.skuCode}
+                aria-invalid={Boolean(showEditError("skuCode"))}
+                onChange={(e) =>
+                  setEditForm({ ...editForm, skuCode: e.target.value })
+                }
+                className={inputErrorClass(
+                  Boolean(showEditError("skuCode")),
+                  "w-full h-10 rounded-lg border px-3 text-sm font-mono",
+                )}
+              />
+              {showEditError("skuCode") && (
+                <p className="mt-1 text-[11px] font-medium text-rose-600">
+                  {showEditError("skuCode")}
+                </p>
+              )}
+            </div>
+            <div>
+              <label
+                htmlFor="sku-category"
+                className="block text-xs font-semibold text-slate-700 mb-1"
+              >
+                Service Category *
+              </label>
+              <input
+                id="sku-category"
+                required
+                maxLength={100}
+                value={editForm.serviceCategory}
+                aria-invalid={Boolean(showEditError("serviceCategory"))}
+                onChange={(e) =>
+                  setEditForm({ ...editForm, serviceCategory: e.target.value })
+                }
+                className={inputErrorClass(
+                  Boolean(showEditError("serviceCategory")),
+                  "w-full h-10 rounded-lg border px-3 text-sm",
+                )}
+              />
+              {showEditError("serviceCategory") && (
+                <p className="mt-1 text-[11px] font-medium text-rose-600">
+                  {showEditError("serviceCategory")}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="sku-service-name"
+              className="block text-xs font-semibold text-slate-700 mb-1"
+            >
+              Service Name *
+            </label>
+            <input
+              id="sku-service-name"
+              required
+              maxLength={300}
+              value={editForm.serviceName}
+              aria-invalid={Boolean(showEditError("serviceName"))}
+              onChange={(e) =>
+                setEditForm({ ...editForm, serviceName: e.target.value })
+              }
+              className={inputErrorClass(
+                Boolean(showEditError("serviceName")),
+                "w-full h-10 rounded-lg border px-3 text-sm",
+              )}
+            />
+            {showEditError("serviceName") && (
+              <p className="mt-1 text-[11px] font-medium text-rose-600">
+                {showEditError("serviceName")}
+              </p>
+            )}
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="sku-unit"
+                className="block text-xs font-semibold text-slate-700 mb-1"
+              >
+                Billing Unit *
+              </label>
+              <input
+                id="sku-unit"
+                required
+                maxLength={50}
+                value={editForm.unit}
+                aria-invalid={Boolean(showEditError("unit"))}
+                onChange={(e) =>
+                  setEditForm({ ...editForm, unit: e.target.value })
+                }
+                placeholder="month / hour / GB"
+                className={inputErrorClass(
+                  Boolean(showEditError("unit")),
+                  "w-full h-10 rounded-lg border px-3 text-sm",
+                )}
+              />
+              {showEditError("unit") && (
+                <p className="mt-1 text-[11px] font-medium text-rose-600">
+                  {showEditError("unit")}
+                </p>
+              )}
+            </div>
+            <div>
+              <label
+                htmlFor="sku-currency"
+                className="block text-xs font-semibold text-slate-700 mb-1"
+              >
+                Currency *
+              </label>
+              <input
+                id="sku-currency"
+                required
+                maxLength={3}
+                value={editForm.currency}
+                aria-invalid={Boolean(showEditError("currency"))}
+                onChange={(e) =>
+                  setEditForm({
+                    ...editForm,
+                    currency: sanitizeCurrency(e.target.value, 3),
+                  })
+                }
+                placeholder="INR"
+                className={inputErrorClass(
+                  Boolean(showEditError("currency")),
+                  "w-full h-10 rounded-lg border px-3 text-sm font-mono uppercase",
+                )}
+              />
+              {showEditError("currency") && (
+                <p className="mt-1 text-[11px] font-medium text-rose-600">
+                  {showEditError("currency")}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="sku-rate"
+                className="block text-xs font-semibold text-slate-700 mb-1"
+              >
+                Unit Rate (Excl. GST) *
+              </label>
+              <input
+                id="sku-rate"
+                required
+                type="text"
+                inputMode="decimal"
+                value={editForm.unitRate}
+                aria-invalid={Boolean(showEditError("unitRate"))}
+                onChange={(e) =>
+                  setEditForm({
+                    ...editForm,
+                    unitRate: sanitizeDecimal(e.target.value, 2, 12),
+                  })
+                }
+                className={inputErrorClass(
+                  Boolean(showEditError("unitRate")),
+                  "w-full h-10 rounded-lg border px-3 text-sm tabular-nums",
+                )}
+              />
+              {showEditError("unitRate") && (
+                <p className="mt-1 text-[11px] font-medium text-rose-600">
+                  {showEditError("unitRate")}
+                </p>
+              )}
+            </div>
+            <div>
+              <label
+                htmlFor="sku-gst"
+                className="block text-xs font-semibold text-slate-700 mb-1"
+              >
+                GST % *
+              </label>
+              <input
+                id="sku-gst"
+                required
+                type="text"
+                inputMode="decimal"
+                value={editForm.gstPercent}
+                aria-invalid={Boolean(showEditError("gstPercent"))}
+                onChange={(e) =>
+                  setEditForm({
+                    ...editForm,
+                    gstPercent: sanitizeDecimal(e.target.value, 2, 3),
+                  })
+                }
+                className={inputErrorClass(
+                  Boolean(showEditError("gstPercent")),
+                  "w-full h-10 rounded-lg border px-3 text-sm tabular-nums",
+                )}
+              />
+              {showEditError("gstPercent") && (
+                <p className="mt-1 text-[11px] font-medium text-rose-600">
+                  {showEditError("gstPercent")}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="sku-effective-from"
+                className="block text-xs font-semibold text-slate-700 mb-1"
+              >
+                Effective From *
+              </label>
+              <input
+                id="sku-effective-from"
+                required
+                type="date"
+                value={editForm.effectiveFrom}
+                aria-invalid={Boolean(showEditError("effectiveFrom"))}
+                onChange={(e) =>
+                  setEditForm({ ...editForm, effectiveFrom: e.target.value })
+                }
+                className={inputErrorClass(
+                  Boolean(showEditError("effectiveFrom")),
+                  "w-full h-10 rounded-lg border px-3 text-sm",
+                )}
+              />
+              {showEditError("effectiveFrom") && (
+                <p className="mt-1 text-[11px] font-medium text-rose-600">
+                  {showEditError("effectiveFrom")}
+                </p>
+              )}
+            </div>
+            <div>
+              <label
+                htmlFor="sku-effective-to"
+                className="block text-xs font-semibold text-slate-700 mb-1"
+              >
+                Effective To{" "}
+                <span className="font-normal text-slate-400">(optional)</span>
+              </label>
+              <input
+                id="sku-effective-to"
+                type="date"
+                min={editForm.effectiveFrom || undefined}
+                value={editForm.effectiveTo}
+                aria-invalid={Boolean(showEditError("effectiveTo"))}
+                onChange={(e) =>
+                  setEditForm({ ...editForm, effectiveTo: e.target.value })
+                }
+                className={inputErrorClass(
+                  Boolean(showEditError("effectiveTo")),
+                  "w-full h-10 rounded-lg border px-3 text-sm",
+                )}
+              />
+              {showEditError("effectiveTo") && (
+                <p className="mt-1 text-[11px] font-medium text-rose-600">
+                  {showEditError("effectiveTo")}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
+            <button
+              type="button"
+              disabled={editSubmitting}
+              onClick={() => {
+                setEditingSku(null);
+                setEditError(null);
+              }}
+              className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={editSubmitting}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0f295c] px-4 py-2 text-xs font-semibold text-white hover:bg-[#17397d] disabled:opacity-50 cursor-pointer"
+            >
+              {editSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              {editSubmitting ? "Saving..." : "Save Changes"}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
         open={modalOpen}
-        onClose={() => setModalOpen(false)}
+        onClose={() => {
+          setModalOpen(false);
+          resetCsvUpload();
+        }}
         busy={submitting}
         size="xl"
         icon={FileSpreadsheet}
-        title="Upload Rate Card CSV"
+        title="Upload Rate Card"
         subtitle={
           selectedProvider
-            ? `Upload SKU pricing for ${selectedProvider.name} (${selectedProvider.code}).`
-            : "Upload cloud SKU unit rates and GST percentages."
+            ? `Download the format guide, then upload the rate card file for ${selectedProvider.name} (${selectedProvider.code}).`
+            : "Download the format guide, then upload the cloud SKU rate card file."
         }
       >
-            {modalError && (
-              <div
-                role="alert"
-                className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800"
-              >
-                {modalError}
+        {modalError && (
+          <div
+            role="alert"
+            className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800"
+          >
+            {modalError}
+          </div>
+        )}
+        <form onSubmit={handleUploadCsv} className="space-y-4">
+          {/* Downloadable Format & Template */}
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={handleDownloadPdfGuide}
+              className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-left hover:border-[#0f295c] hover:bg-blue-50/40 transition-colors cursor-pointer"
+            >
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-rose-100 text-rose-700">
+                <FileText className="w-4.5 h-4.5" />
               </div>
-            )}
-            <form onSubmit={handleUploadCsv} className="space-y-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-slate-900 flex items-center gap-1">
+                  Format Guide (PDF)
+                  <Download className="w-3 h-3 text-slate-500" />
+                </div>
+                <div className="text-[11px] text-slate-500 truncate">
+                  Columns, rules &amp; sample layout
+                </div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleDownloadCsvTemplate}
+              className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-left hover:border-[#0f295c] hover:bg-blue-50/40 transition-colors cursor-pointer"
+            >
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
+                <FileSpreadsheet className="w-4.5 h-4.5" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-slate-900 flex items-center gap-1">
+                  CSV Template
+                  <Download className="w-3 h-3 text-slate-500" />
+                </div>
+                <div className="text-[11px] text-slate-500 truncate">
+                  Ready-to-fill upload file
+                </div>
+              </div>
+            </button>
+          </div>
+
+          {/* File Upload Dropzone */}
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setIsDraggingCsv(true);
+            }}
+            onDragLeave={() => setIsDraggingCsv(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setIsDraggingCsv(false);
+              void handleCsvFileSelect(e.dataTransfer.files?.[0]);
+            }}
+            className={`rounded-xl border-2 border-dashed p-6 text-center transition-colors ${
+              isDraggingCsv
+                ? "border-[#0f295c] bg-blue-50/60"
+                : csvFileName
+                  ? "border-emerald-300 bg-emerald-50/40"
+                  : "border-slate-300 bg-slate-50/40"
+            }`}
+          >
+            {csvFileName ? (
+              <div className="space-y-2">
+                <CheckCircle2 className="w-8 h-8 text-emerald-600 mx-auto" />
+                <div className="text-sm font-semibold text-slate-900 truncate max-w-full">
+                  {csvFileName}
+                </div>
+                <div className="text-xs text-emerald-700 font-medium">
+                  {csvRowCount} SKU row(s) ready to upload
+                </div>
+                <div className="flex items-center justify-center gap-2 pt-1">
+                  <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">
+                    <Upload className="w-3.5 h-3.5" />
+                    Replace File
+                    <input
+                      id="rate-card-csv-input"
+                      type="file"
+                      accept=".csv,text/csv"
+                      className="sr-only"
+                      onChange={(e) => {
+                        void handleCsvFileSelect(e.target.files?.[0]);
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={resetCsvUpload}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-rose-600 hover:border-rose-200 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    Remove
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                <Upload className="w-8 h-8 text-slate-400 mx-auto" />
+                <div className="text-sm font-semibold text-slate-800">
+                  Drop your populated rate card file here
+                </div>
+                <div className="text-xs text-slate-500">
+                  Accepted format: <strong>.csv</strong> (max 5 MB)
+                </div>
+                <label className="inline-flex items-center gap-1.5 rounded-lg bg-[#0f295c] px-4 py-2 text-xs font-semibold text-white hover:bg-[#17397d] cursor-pointer mt-1">
                   <Upload className="w-3.5 h-3.5" />
                   Choose .csv file
                   <input
+                    id="rate-card-csv-input"
                     type="file"
                     accept=".csv,text/csv"
                     className="sr-only"
@@ -632,41 +1337,32 @@ export default function RateCardsOnboardingPage() {
                     }}
                   />
                 </label>
-                {csvFileName && (
-                  <span className="text-xs text-emerald-700 font-medium">
-                    Loaded: {csvFileName}
-                  </span>
-                )}
               </div>
-              <p className="text-xs text-slate-600">
-                Or paste CSV rows below. Columns:{" "}
-                <code className="bg-slate-100 px-1 rounded">
-                  skuCode,serviceCategory,serviceName,unit,unitRate,gstPercent
-                </code>
-              </p>
-              <textarea
-                rows={7}
-                value={csvText}
-                onChange={(e) => setCsvText(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 p-3 text-xs font-mono"
-              />
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="rounded-lg bg-[#0f295c] px-4 py-2 text-xs font-semibold text-white hover:bg-[#17397d] disabled:opacity-50 cursor-pointer"
-                >
-                  {submitting ? "Uploading..." : "Upload CSV"}
-                </button>
-              </div>
-            </form>
+            )}
+          </div>
+
+          <div className="flex justify-end gap-2 pt-1">
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => {
+                setModalOpen(false);
+                resetCsvUpload();
+              }}
+              className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={submitting || !csvFileName || csvRowCount === 0}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0f295c] px-4 py-2 text-xs font-semibold text-white hover:bg-[#17397d] disabled:opacity-50 cursor-pointer"
+            >
+              {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              {submitting ? "Uploading..." : "Upload Rate Card"}
+            </button>
+          </div>
+        </form>
       </Modal>
     </div>
   );

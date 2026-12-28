@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Clock,
   Cloud,
+  Eye,
   FileCheck2,
   Loader2,
   Pencil,
@@ -15,11 +16,8 @@ import {
   X,
 } from "lucide-react";
 import { useDashboardUser } from "@/components/layout/DashboardShell";
-import {
-  RowsPlaceholder,
-  Retry,
-  useResource,
-} from "@/components/dashboard/queries";
+import { Retry, useResource } from "@/components/dashboard/queries";
+import { TableSkeleton } from "@/components/ui/Skeleton";
 import { useClientPagination } from "@/components/dashboard/PagedList";
 import {
   OnboardingHeader,
@@ -34,8 +32,24 @@ import {
   ViewEyeButton,
 } from "@/components/ui/RecordDetailsModal";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { apiUrl, uploadEvidence } from "@/lib/api";
+import { apiUrl, openApiDocument, uploadEvidence } from "@/lib/api";
 import { formatDate } from "@/lib/utils";
+import {
+  inputErrorClass,
+  sanitizeCode,
+  sanitizeGstin,
+  sanitizePan,
+  sanitizePhone,
+  validateCode,
+  validateDate,
+  validateEmail,
+  validateFutureDate,
+  validateGstin,
+  validateGstinMatchesPan,
+  validatePan,
+  validatePhone,
+  validateText,
+} from "@/lib/validation";
 import type { CloudProviderRecord, OnboardingStatus } from "@/types/portal";
 
 type DocFieldKey =
@@ -127,13 +141,16 @@ export default function CspsOnboardingPage() {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [submitting, setSubmitting] = useState(false);
   const [uploadingKey, setUploadingKey] = useState<DocFieldKey | null>(null);
+  const [openingKey, setOpeningKey] = useState<DocFieldKey | null>(null);
   const [docNames, setDocNames] = useState<Partial<Record<DocFieldKey, string>>>(
     {},
   );
   const [modalError, setModalError] = useState<string | null>(null);
+  const [submittedOnce, setSubmittedOnce] = useState(false);
 
   const resetForm = () => {
     setDocNames({});
+    setSubmittedOnce(false);
     setForm({
       code: "",
       name: "",
@@ -152,6 +169,7 @@ export default function CspsOnboardingPage() {
     setSelectedCsp(null);
     setEditingCsp(p);
     setModalError(null);
+    setSubmittedOnce(false);
     setDocNames({});
     setStep(1);
     setForm({
@@ -230,29 +248,95 @@ export default function CspsOnboardingPage() {
     }
   };
 
+  const handleViewDoc = async (key: DocFieldKey, url: string) => {
+    if (!url) return;
+    setOpeningKey(key);
+    setModalError(null);
+    try {
+      await openApiDocument(url);
+    } catch (err) {
+      setModalError(
+        err instanceof Error ? err.message : "Unable to open document.",
+      );
+    } finally {
+      setOpeningKey((prev) => (prev === key ? null : prev));
+    }
+  };
+
   const missingDocs = REQUIRED_DOCS.filter((d) => !form[d.key]);
+
+  const fieldErrors = useMemo(
+    () => ({
+      code: validateCode(form.code, { required: false, label: "Provider code" }),
+      meityEmpanelmentNo: validateText(form.meityEmpanelmentNo, {
+        required: true,
+        label: "MeitY empanelment number",
+        minLen: 2,
+        maxLen: 100,
+      }),
+      name: validateText(form.name, {
+        required: true,
+        label: "Company / MSP name",
+        minLen: 2,
+        maxLen: 200,
+      }),
+      platform: validateText(form.platform, {
+        required: true,
+        label: "Cloud platform",
+        minLen: 2,
+        maxLen: 100,
+      }),
+      gstin:
+        validateGstin(form.gstin, true) ||
+        validateGstinMatchesPan(form.gstin, form.pan),
+      pan: validatePan(form.pan, true),
+      contactEmail: validateEmail(form.contactEmail, true),
+      contactPhone: validatePhone(form.contactPhone, false),
+      agreementExpiry: editingCsp
+        ? validateDate(form.agreementExpiry, "Agreement expiry date", true)
+        : validateFutureDate(form.agreementExpiry, "Agreement expiry date", true),
+    }),
+    [form, editingCsp],
+  );
+
+  const showFieldError = (key: keyof typeof fieldErrors) => {
+    if (!fieldErrors[key]) return null;
+    if (submittedOnce) return fieldErrors[key];
+    return form[key].trim() ? fieldErrors[key] : null;
+  };
+
+  const validateStep = (targetStep: 1 | 2): string | null => {
+    if (targetStep === 1) {
+      return (
+        fieldErrors.code ||
+        fieldErrors.meityEmpanelmentNo ||
+        fieldErrors.name ||
+        fieldErrors.platform
+      );
+    }
+    return (
+      fieldErrors.gstin ||
+      fieldErrors.pan ||
+      fieldErrors.contactEmail ||
+      fieldErrors.contactPhone ||
+      fieldErrors.agreementExpiry
+    );
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSubmittedOnce(true);
     setModalError(null);
-    if (
-      !form.name.trim() ||
-      !form.platform.trim() ||
-      !form.meityEmpanelmentNo.trim()
-    ) {
-      setModalError("Complete all required provider identity fields in Step 1.");
+
+    const step1Err = validateStep(1);
+    if (step1Err) {
+      setModalError(step1Err);
       setStep(1);
       return;
     }
-    if (
-      !form.gstin.trim() ||
-      !form.pan.trim() ||
-      !form.contactEmail.trim() ||
-      !form.agreementExpiry
-    ) {
-      setModalError(
-        "PAN, GSTIN, official email, and future agreement expiry date are required (Step 2).",
-      );
+    const step2Err = validateStep(2);
+    if (step2Err) {
+      setModalError(step2Err);
       setStep(2);
       return;
     }
@@ -262,6 +346,7 @@ export default function CspsOnboardingPage() {
           .map((d) => d.label)
           .join(", ")}.`,
       );
+      setStep(3);
       return;
     }
 
@@ -276,7 +361,8 @@ export default function CspsOnboardingPage() {
         gstin: form.gstin.trim().toUpperCase(),
         pan: form.pan.trim().toUpperCase(),
         contactEmail: form.contactEmail.trim(),
-        contactPhone: form.contactPhone.trim() || undefined,
+        contactPhone:
+          form.contactPhone.trim() || (editingCsp ? null : undefined),
         agreementExpiry: form.agreementExpiry,
         meityCertUrl: form.meityCertUrl || undefined,
         kycDocUrl: form.kycDocUrl || undefined,
@@ -473,9 +559,7 @@ export default function CspsOnboardingPage() {
 
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
         {loading ? (
-          <div className="p-4">
-            <RowsPlaceholder rows={5} />
-          </div>
+          <TableSkeleton rows={5} cols={6} showToolbar={false} className="border-0 rounded-none" />
         ) : cspQuery.isError ? (
           <div className="p-6 text-center">
             <Retry retry={() => void cspQuery.refetch()} />
@@ -714,7 +798,7 @@ export default function CspsOnboardingPage() {
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form onSubmit={handleSubmit} noValidate className="space-y-4">
               {step === 1 && (
                 <div className="space-y-3">
                   <div className="grid gap-3 sm:grid-cols-2">
@@ -723,16 +807,26 @@ export default function CspsOnboardingPage() {
                         Provider Code (optional)
                       </label>
                       <input
+                        maxLength={50}
                         value={form.code}
+                        aria-invalid={Boolean(showFieldError("code"))}
                         onChange={(e) =>
                           setForm({
                             ...form,
-                            code: e.target.value.toUpperCase(),
+                            code: sanitizeCode(e.target.value),
                           })
                         }
                         placeholder="Auto-generated if blank"
-                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono"
+                        className={inputErrorClass(
+                          Boolean(showFieldError("code")),
+                          "w-full rounded-lg border px-3 py-2 text-sm font-mono",
+                        )}
                       />
+                      {showFieldError("code") && (
+                        <p className="mt-1 text-[11px] font-medium text-rose-600">
+                          {showFieldError("code")}
+                        </p>
+                      )}
                     </div>
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -740,7 +834,11 @@ export default function CspsOnboardingPage() {
                       </label>
                       <input
                         required
+                        maxLength={100}
                         value={form.meityEmpanelmentNo}
+                        aria-invalid={Boolean(
+                          showFieldError("meityEmpanelmentNo"),
+                        )}
                         onChange={(e) =>
                           setForm({
                             ...form,
@@ -748,8 +846,16 @@ export default function CspsOnboardingPage() {
                           })
                         }
                         placeholder="MEITY/CSP/2026/01"
-                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono"
+                        className={inputErrorClass(
+                          Boolean(showFieldError("meityEmpanelmentNo")),
+                          "w-full rounded-lg border px-3 py-2 text-sm font-mono",
+                        )}
                       />
+                      {showFieldError("meityEmpanelmentNo") && (
+                        <p className="mt-1 text-[11px] font-medium text-rose-600">
+                          {showFieldError("meityEmpanelmentNo")}
+                        </p>
+                      )}
                     </div>
                   </div>
                   <div>
@@ -758,13 +864,23 @@ export default function CspsOnboardingPage() {
                     </label>
                     <input
                       required
+                      maxLength={200}
                       value={form.name}
+                      aria-invalid={Boolean(showFieldError("name"))}
                       onChange={(e) =>
                         setForm({ ...form, name: e.target.value })
                       }
                       placeholder="Bharat Cloud Services Pvt. Ltd."
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                      className={inputErrorClass(
+                        Boolean(showFieldError("name")),
+                        "w-full rounded-lg border px-3 py-2 text-sm",
+                      )}
                     />
+                    {showFieldError("name") && (
+                      <p className="mt-1 text-[11px] font-medium text-rose-600">
+                        {showFieldError("name")}
+                      </p>
+                    )}
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -772,13 +888,23 @@ export default function CspsOnboardingPage() {
                     </label>
                     <input
                       required
+                      maxLength={100}
                       value={form.platform}
+                      aria-invalid={Boolean(showFieldError("platform"))}
                       onChange={(e) =>
                         setForm({ ...form, platform: e.target.value })
                       }
                       placeholder="AWS / Azure / GCP / NIC Cloud / Sovereign"
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                      className={inputErrorClass(
+                        Boolean(showFieldError("platform")),
+                        "w-full rounded-lg border px-3 py-2 text-sm",
+                      )}
                     />
+                    {showFieldError("platform") && (
+                      <p className="mt-1 text-[11px] font-medium text-rose-600">
+                        {showFieldError("platform")}
+                      </p>
+                    )}
                   </div>
                 </div>
               )}
@@ -787,40 +913,88 @@ export default function CspsOnboardingPage() {
                 <div className="space-y-3">
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        GSTIN *
-                      </label>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="block text-xs font-semibold text-slate-700">
+                          GSTIN *
+                        </label>
+                        <span
+                          className={`text-[10px] font-mono tabular-nums ${
+                            form.gstin && !fieldErrors.gstin
+                              ? "text-emerald-700 font-semibold"
+                              : "text-slate-400"
+                          }`}
+                        >
+                          {form.gstin.length}/15
+                        </span>
+                      </div>
                       <input
                         required
                         maxLength={15}
                         value={form.gstin}
+                        aria-invalid={Boolean(showFieldError("gstin"))}
                         onChange={(e) =>
                           setForm({
                             ...form,
-                            gstin: e.target.value.toUpperCase(),
+                            gstin: sanitizeGstin(e.target.value),
                           })
                         }
                         placeholder="27AABCU9603R1ZM"
-                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono"
+                        className={inputErrorClass(
+                          Boolean(showFieldError("gstin")),
+                          "w-full rounded-lg border px-3 py-2 text-sm font-mono uppercase",
+                        )}
                       />
+                      {showFieldError("gstin") ? (
+                        <p className="mt-1 text-[11px] font-medium text-rose-600">
+                          {showFieldError("gstin")}
+                        </p>
+                      ) : (
+                        <p className="mt-1 text-[10px] text-slate-400">
+                          15 chars; chars 3–12 must match PAN
+                        </p>
+                      )}
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        PAN *
-                      </label>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="block text-xs font-semibold text-slate-700">
+                          PAN *
+                        </label>
+                        <span
+                          className={`text-[10px] font-mono tabular-nums ${
+                            form.pan && !fieldErrors.pan
+                              ? "text-emerald-700 font-semibold"
+                              : "text-slate-400"
+                          }`}
+                        >
+                          {form.pan.length}/10
+                        </span>
+                      </div>
                       <input
                         required
                         maxLength={10}
                         value={form.pan}
+                        aria-invalid={Boolean(showFieldError("pan"))}
                         onChange={(e) =>
                           setForm({
                             ...form,
-                            pan: e.target.value.toUpperCase(),
+                            pan: sanitizePan(e.target.value),
                           })
                         }
                         placeholder="AABCU9603R"
-                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono"
+                        className={inputErrorClass(
+                          Boolean(showFieldError("pan")),
+                          "w-full rounded-lg border px-3 py-2 text-sm font-mono uppercase",
+                        )}
                       />
+                      {showFieldError("pan") ? (
+                        <p className="mt-1 text-[11px] font-medium text-rose-600">
+                          {showFieldError("pan")}
+                        </p>
+                      ) : (
+                        <p className="mt-1 text-[10px] text-slate-400">
+                          Format: 5 letters + 4 digits + 1 letter
+                        </p>
+                      )}
                     </div>
                   </div>
                   <div className="grid gap-3 sm:grid-cols-2">
@@ -831,26 +1005,51 @@ export default function CspsOnboardingPage() {
                       <input
                         required
                         type="email"
+                        maxLength={254}
                         value={form.contactEmail}
+                        aria-invalid={Boolean(showFieldError("contactEmail"))}
                         onChange={(e) =>
                           setForm({ ...form, contactEmail: e.target.value })
                         }
                         placeholder="billing@provider.in"
-                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                        className={inputErrorClass(
+                          Boolean(showFieldError("contactEmail")),
+                          "w-full rounded-lg border px-3 py-2 text-sm",
+                        )}
                       />
+                      {showFieldError("contactEmail") && (
+                        <p className="mt-1 text-[11px] font-medium text-rose-600">
+                          {showFieldError("contactEmail")}
+                        </p>
+                      )}
                     </div>
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1">
                         Contact Phone
                       </label>
                       <input
+                        type="tel"
+                        inputMode="tel"
+                        maxLength={16}
                         value={form.contactPhone}
+                        aria-invalid={Boolean(showFieldError("contactPhone"))}
                         onChange={(e) =>
-                          setForm({ ...form, contactPhone: e.target.value })
+                          setForm({
+                            ...form,
+                            contactPhone: sanitizePhone(e.target.value),
+                          })
                         }
                         placeholder="+91 98200 11223"
-                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                        className={inputErrorClass(
+                          Boolean(showFieldError("contactPhone")),
+                          "w-full rounded-lg border px-3 py-2 text-sm",
+                        )}
                       />
+                      {showFieldError("contactPhone") && (
+                        <p className="mt-1 text-[11px] font-medium text-rose-600">
+                          {showFieldError("contactPhone")}
+                        </p>
+                      )}
                     </div>
                   </div>
                   <div>
@@ -860,15 +1059,28 @@ export default function CspsOnboardingPage() {
                     <input
                       required
                       type="date"
-                      min={new Date(Date.now() + 86400000)
-                        .toISOString()
-                        .slice(0, 10)}
+                      min={
+                        editingCsp
+                          ? undefined
+                          : new Date(Date.now() + 86400000)
+                              .toISOString()
+                              .slice(0, 10)
+                      }
                       value={form.agreementExpiry}
+                      aria-invalid={Boolean(showFieldError("agreementExpiry"))}
                       onChange={(e) =>
                         setForm({ ...form, agreementExpiry: e.target.value })
                       }
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                      className={inputErrorClass(
+                        Boolean(showFieldError("agreementExpiry")),
+                        "w-full rounded-lg border px-3 py-2 text-sm",
+                      )}
                     />
+                    {showFieldError("agreementExpiry") && (
+                      <p className="mt-1 text-[11px] font-medium text-rose-600">
+                        {showFieldError("agreementExpiry")}
+                      </p>
+                    )}
                   </div>
                 </div>
               )}
@@ -902,8 +1114,8 @@ export default function CspsOnboardingPage() {
                           <div className="text-[11px] text-slate-500 mb-2">
                             {doc.hint}
                           </div>
-                          <div className="flex items-center gap-2">
-                            <label className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <label className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0">
                               {busy ? (
                                 <Loader2 className="w-3 h-3 animate-spin" />
                               ) : (
@@ -929,12 +1141,30 @@ export default function CspsOnboardingPage() {
                               />
                             </label>
                             {uploaded && (
-                              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 truncate">
-                                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                                <span className="truncate">
-                                  {docNames[doc.key] || "Uploaded"}
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={openingKey === doc.key}
+                                  onClick={() =>
+                                    void handleViewDoc(doc.key, form[doc.key])
+                                  }
+                                  aria-label={`View ${doc.label}`}
+                                  className="inline-flex items-center gap-1 rounded-md border border-[#0f295c]/30 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#0f295c] hover:border-[#0f295c] hover:bg-slate-50 disabled:opacity-50 cursor-pointer shrink-0"
+                                >
+                                  {openingKey === doc.key ? (
+                                    <Loader2 className="w-3 h-3 animate-spin" />
+                                  ) : (
+                                    <Eye className="w-3 h-3" />
+                                  )}
+                                  View
+                                </button>
+                                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 min-w-0 max-w-full">
+                                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                  <span className="truncate">
+                                    {docNames[doc.key] || "Uploaded"}
+                                  </span>
                                 </span>
-                              </span>
+                              </>
                             )}
                           </div>
                         </div>
@@ -963,6 +1193,7 @@ export default function CspsOnboardingPage() {
                 <div className="flex items-center gap-2">
                   {editingCsp && step < 3 && (
                     <button
+                      key="save-intermediate"
                       type="submit"
                       disabled={submitting || uploadingKey !== null}
                       className="rounded-[2px] bg-[#b94700] px-4 py-2 text-xs font-semibold text-white hover:bg-[#8f3800] disabled:opacity-50 cursor-pointer"
@@ -972,9 +1203,18 @@ export default function CspsOnboardingPage() {
                   )}
                   {step < 3 ? (
                     <button
+                      key="next-step"
                       type="button"
-                      onClick={() => {
+                      onClick={(e) => {
+                        e.preventDefault();
+                        const stepErr = validateStep(step as 1 | 2);
+                        if (stepErr) {
+                          setSubmittedOnce(true);
+                          setModalError(stepErr);
+                          return;
+                        }
                         setModalError(null);
+                        setSubmittedOnce(false);
                         setStep((step + 1) as 2 | 3);
                       }}
                       className="rounded-[2px] bg-[#140b07] px-4 py-2 text-xs font-semibold text-white hover:bg-[#b94700] cursor-pointer"
@@ -983,6 +1223,7 @@ export default function CspsOnboardingPage() {
                     </button>
                   ) : (
                     <button
+                      key="submit-step"
                       type="submit"
                       disabled={submitting || uploadingKey !== null}
                       className="rounded-[2px] bg-[#b94700] px-4 py-2 text-xs font-semibold text-white hover:bg-[#8f3800] disabled:opacity-50 cursor-pointer"

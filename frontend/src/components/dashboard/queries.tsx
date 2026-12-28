@@ -10,6 +10,7 @@ import { useState, useEffect, type ReactNode } from "react";
 import { apiFetch, subscribeToWrites } from "@/lib/api";
 import type { AuthUser } from "@/types/portal";
 import { useAppLocale } from "@/i18n/LocaleProvider";
+import { ListRowsSkeleton } from "@/components/ui/Skeleton";
 
 export const summaryPath = "/api/dashboard/summary";
 export const pageSize = 25;
@@ -44,25 +45,7 @@ export function useOptions<T>(url: string | null, field: string) {
   };
 }
 export function RowsPlaceholder({ rows = 3 }: { rows?: number }) {
-  const { locale } = useAppLocale();
-  return (
-    <div
-      role="status"
-      aria-label={locale === "mr" ? "लोड होत आहे" : "Loading"}
-      className="space-y-3 py-3 motion-safe:animate-pulse"
-    >
-      {Array.from({ length: rows }, (_, i) => (
-        <div
-          key={i}
-          className="rounded-xl border border-slate-100 bg-white flex items-center gap-6 p-4"
-        >
-          <span className="rounded bg-slate-100 h-4 w-1/4" />
-          <span className="rounded bg-slate-100 h-3 w-1/3" />
-          <span className="rounded-full bg-slate-100 h-5 w-20 ml-auto" />
-        </div>
-      ))}
-    </div>
-  );
+  return <ListRowsSkeleton rows={rows} />;
 }
 export function Retry({ retry }: { retry: () => void }) {
   const { locale } = useAppLocale();

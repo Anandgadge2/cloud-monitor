@@ -22,8 +22,8 @@ import {
 import {
   useResource,
   Retry,
-  RowsPlaceholder,
 } from "@/components/dashboard/queries";
+import { AnalyticsContentSkeleton } from "@/components/ui/Skeleton";
 import { useClientPagination } from "@/components/dashboard/PagedList";
 import {
   DonutChart,
@@ -419,9 +419,7 @@ export default function Analytics() {
           <Retry retry={() => void query.refetch()} />
         </div>
       ) : query.isPending ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-5">
-          <RowsPlaceholder rows={6} />
-        </div>
+        <AnalyticsContentSkeleton />
       ) : (
         <>
           {/* KPI Summary Strip */}

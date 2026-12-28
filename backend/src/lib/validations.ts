@@ -53,12 +53,37 @@ export const safeDocUrlSchema = z
     { message: 'Must be an uploaded document path or HTTPS URL' }
   );
 
+const emailSchema = z
+  .string()
+  .trim()
+  .max(254, 'Email must be at most 254 characters')
+  .refine(
+    (v) =>
+      !v.includes('..') &&
+      /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/.test(
+        v
+      ),
+    { message: 'Enter a valid email address (e.g. officer@mahait.gov.in)' }
+  );
+
+const codeSchema = z
+  .string()
+  .trim()
+  .transform((v) => v.toUpperCase())
+  .refine((v) => /^[A-Z0-9][A-Z0-9\-_/]{1,49}$/.test(v), {
+    message:
+      'Code must be 2–50 characters, starting with a letter/digit, using only A–Z, 0–9, -, _, or /',
+  });
+
 const gstinSchema = z
   .string()
   .trim()
   .transform((v) => v.toUpperCase())
   .refine(
-    (v) => /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(v),
+    (v) =>
+      /^(?:0[1-9]|[12]\d|3[0-8]|9[79])[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(
+        v
+      ),
     {
       message:
         'GSTIN must be 15 characters in valid format (e.g. 27ABCDE1234F1Z5)',
@@ -81,34 +106,72 @@ const panSchema = z
     message: 'PAN must be 10 characters in valid format (e.g. ABCDE1234F)',
   });
 
-const phoneSchema = z
+export const phoneSchema = z
   .string()
   .trim()
   .refine(
     (v) => {
-      const digits = v.replace(/\D/g, '');
+      if (!/^\+?[0-9\-\s]+$/.test(v)) return false;
+      const compact = v.replace(/[\s\-]/g, '');
+      const digits = compact.replace(/\D/g, '');
+      const national = compact.startsWith('+91')
+        ? compact.slice(3)
+        : compact.startsWith('0')
+          ? compact.slice(1)
+          : compact;
+      if (/^(\d)\1+$/.test(national)) return false;
       return (
         digits.length >= 10 &&
-        digits.length <= 13 &&
-        /^(?:\+91[\-\s]?)?[6-9]\d{9}$|^(?:\+91[\-\s]?|0)?\d{2,4}[\-\s]?\d{6,8}$/.test(
-          v
-        )
+        digits.length <= 12 &&
+        (/^(?:\+91|0)?[6-9]\d{9}$/.test(compact) ||
+          /^(?:\+91|0)[1-9]\d{9}$/.test(compact))
       );
     },
-    { message: 'Enter a valid 10-digit mobile or Indian landline number' }
+    {
+      message:
+        'Enter a valid 10-digit Indian mobile (6–9) or STD landline (e.g. +91 98200 11223 or 022-22021100)',
+    }
   );
+
+const percentSchema = decimalStringSchema.refine(
+  (val) => {
+    const n = parseFloat(val);
+    return n >= 0 && n <= 100;
+  },
+  { message: 'Percentage must be between 0 and 100' }
+);
+
+const currencySchema = z
+  .string()
+  .trim()
+  .transform((v) => v.toUpperCase())
+  .refine((v) => /^[A-Z]{3}$/.test(v), {
+    message: 'Currency must be a 3-letter ISO code (e.g. INR)',
+  });
 
 // Departments
 export const createDepartmentSchema = z.object({
-  code: z.string().trim().min(2).max(50),
+  code: codeSchema,
   name: z.string().trim().min(2).max(200),
   nameMr: z.string().trim().max(200).optional(),
   gstin: gstinSchema.optional(),
   tan: tanSchema.optional(),
   address: z.string().trim().max(500).optional(),
-  nodalOfficerEmail: z.string().trim().email().optional(),
+  nodalOfficerEmail: emailSchema.optional(),
   kycDocUrl: safeDocUrlSchema.optional(),
   allocatedBudget: decimalStringSchema.optional().default('0.00'),
+});
+
+export const updateDepartmentSchema = z.object({
+  code: codeSchema.optional(),
+  name: z.string().trim().min(2).max(200).optional(),
+  nameMr: z.string().trim().max(200).nullable().optional(),
+  gstin: gstinSchema.nullable().optional(),
+  tan: tanSchema.nullable().optional(),
+  address: z.string().trim().max(500).nullable().optional(),
+  nodalOfficerEmail: emailSchema.nullable().optional(),
+  kycDocUrl: safeDocUrlSchema.nullable().optional(),
+  allocatedBudget: decimalStringSchema.optional(),
 });
 
 export const verifyOnboardingSchema = z.object({
@@ -124,57 +187,121 @@ export const verifyOnboardingSchema = z.object({
 
 // Projects
 export const createProjectSchema = z.object({
-  code: z.string().trim().min(2).max(50),
+  code: codeSchema,
   name: z.string().trim().min(2).max(200),
   nameMr: z.string().trim().max(200).optional(),
   description: z.string().trim().max(2000).optional(),
-  ddoCode: z.string().trim().min(1).max(80),
-  budgetHead: z.string().trim().min(1).max(120),
+  ddoCode: z.string().trim().min(2).max(80),
+  budgetHead: z.string().trim().min(2).max(120),
   legacyAccount: z.string().trim().max(120).optional(),
   validUntil: z
     .string()
     .date()
     .transform((d) => new Date(d + 'T23:59:59Z'))
-    .refine((d) => d > new Date()),
+    .refine((d) => d > new Date(), {
+      message: 'Valid Until must be a future date',
+    }),
   departmentId: z.string().trim().min(1),
   sanctionedBudget: positiveDecimalStringSchema,
 });
 
-// Cloud Providers
-export const createProviderSchema = z.object({
-  code: z.string().trim().min(2).max(50),
-  name: z.string().trim().min(2).max(200),
-  meityEmpanelmentNo: z.string().trim().min(2).max(100),
-  gstin: gstinSchema.optional(),
-  pan: panSchema.optional(),
-  contactEmail: z.string().trim().email(),
-  contactPhone: phoneSchema.optional(),
-  meityCertUrl: safeDocUrlSchema.optional(),
-  kycDocUrl: safeDocUrlSchema.optional(),
-});
-
-export const savedFile = z.string().startsWith('/api/upload/').length(48);
-export const onboardProviderSchema = z.object({
-  platform: z.string().trim().min(2).max(100),
-  bankEvidence: savedFile,
-  agreement: savedFile,
-  securityCertificate: savedFile,
-  residencyDeclaration: savedFile,
-  agreementExpiry: z
+export const updateProjectSchema = z.object({
+  code: codeSchema.optional(),
+  name: z.string().trim().min(2).max(200).optional(),
+  nameMr: z.string().trim().max(200).nullable().optional(),
+  description: z.string().trim().max(2000).nullable().optional(),
+  ddoCode: z.string().trim().min(2).max(80).optional(),
+  budgetHead: z.string().trim().min(2).max(120).optional(),
+  legacyAccount: z.string().trim().max(120).nullable().optional(),
+  validUntil: z
     .string()
     .date()
     .transform((d) => new Date(d + 'T23:59:59Z'))
-    .refine((d) => d > new Date()),
-  code: z.string().trim().min(2).max(50).optional(),
-  name: z.string().trim().min(2).max(200),
-  meityEmpanelmentNo: z.string().trim().min(2).max(100),
-  gstin: gstinSchema.optional(),
-  pan: panSchema.optional(),
-  contactEmail: z.string().trim().email(),
-  contactPhone: phoneSchema.optional(),
-  meityCertUrl: savedFile,
-  kycDocUrl: savedFile,
+    .optional(),
+  departmentId: z.string().trim().min(1).optional(),
+  sanctionedBudget: positiveDecimalStringSchema.optional(),
 });
+
+// Cloud Providers
+export const createProviderSchema = z
+  .object({
+    code: codeSchema,
+    name: z.string().trim().min(2).max(200),
+    meityEmpanelmentNo: z.string().trim().min(2).max(100),
+    gstin: gstinSchema.optional(),
+    pan: panSchema.optional(),
+    contactEmail: emailSchema,
+    contactPhone: phoneSchema.optional(),
+    meityCertUrl: safeDocUrlSchema.optional(),
+    kycDocUrl: safeDocUrlSchema.optional(),
+  })
+  .refine(
+    (d) => !d.gstin || !d.pan || d.gstin.slice(2, 12) === d.pan,
+    {
+      message: 'GSTIN PAN segment must match the entered PAN',
+      path: ['gstin'],
+    }
+  );
+
+export const savedFile = z.string().startsWith('/api/upload/').length(48);
+export const onboardProviderSchema = z
+  .object({
+    platform: z.string().trim().min(2).max(100),
+    bankEvidence: savedFile,
+    agreement: savedFile,
+    securityCertificate: savedFile,
+    residencyDeclaration: savedFile,
+    agreementExpiry: z
+      .string()
+      .date()
+      .transform((d) => new Date(d + 'T23:59:59Z'))
+      .refine((d) => d > new Date(), {
+        message: 'Agreement expiry must be a future date',
+      }),
+    code: codeSchema.optional(),
+    name: z.string().trim().min(2).max(200),
+    meityEmpanelmentNo: z.string().trim().min(2).max(100),
+    gstin: gstinSchema,
+    pan: panSchema,
+    contactEmail: emailSchema,
+    contactPhone: phoneSchema.optional(),
+    meityCertUrl: savedFile,
+    kycDocUrl: savedFile,
+  })
+  .refine((d) => d.gstin.slice(2, 12) === d.pan, {
+    message: 'GSTIN PAN segment must match the entered PAN',
+    path: ['gstin'],
+  });
+
+export const updateProviderSchema = z
+  .object({
+    code: codeSchema.optional(),
+    name: z.string().trim().min(2).max(200).optional(),
+    platform: z.string().trim().min(2).max(120).nullable().optional(),
+    meityEmpanelmentNo: z.string().trim().min(2).max(120).optional(),
+    gstin: gstinSchema.nullable().optional(),
+    pan: panSchema.nullable().optional(),
+    contactEmail: emailSchema.optional(),
+    contactPhone: phoneSchema.nullable().optional(),
+    agreementExpiry: z
+      .string()
+      .date()
+      .transform((d) => new Date(d + 'T23:59:59Z'))
+      .optional(),
+    meityCertUrl: savedFile.optional(),
+    kycDocUrl: savedFile.optional(),
+    agreement: savedFile.optional(),
+    bankEvidence: savedFile.optional(),
+    securityCertificate: savedFile.optional(),
+    residencyDeclaration: savedFile.optional(),
+  })
+  .refine(
+    (d) => !d.gstin || !d.pan || d.gstin.slice(2, 12) === d.pan,
+    {
+      message: 'GSTIN PAN segment must match the entered PAN',
+      path: ['gstin'],
+    }
+  );
 
 // Rate Cards
 export const rateCardItemSchema = z.object({
@@ -183,8 +310,8 @@ export const rateCardItemSchema = z.object({
   serviceName: z.string().trim().min(1).max(300),
   unit: z.string().trim().min(1).max(50),
   unitRate: positiveDecimalStringSchema,
-  currency: z.string().trim().min(3).max(5).optional().default('INR'),
-  gstPercent: decimalStringSchema.optional().default('18.00'),
+  currency: currencySchema.optional().default('INR'),
+  gstPercent: percentSchema.optional().default('18.00'),
   effectiveFrom: z.string().datetime().optional(),
   effectiveTo: z.string().datetime().optional(),
 });
@@ -198,6 +325,29 @@ export const bulkRateCardSchema = z.object({
 export const verifyRateCardItemSchema = z.object({
   reviewedAt: z.string().datetime(),
   isApproved: z.boolean(),
+});
+
+export const updateRateCardItemSchema = z.object({
+  skuCode: z.string().trim().min(1).max(100).optional(),
+  serviceCategory: z.string().trim().min(1).max(100).optional(),
+  serviceName: z.string().trim().min(1).max(300).optional(),
+  unit: z.string().trim().min(1).max(50).optional(),
+  unitRate: positiveDecimalStringSchema.optional(),
+  currency: currencySchema.optional(),
+  gstPercent: percentSchema.optional(),
+  effectiveFrom: z
+    .string()
+    .refine((v) => !Number.isNaN(new Date(v).getTime()), {
+      message: 'Invalid effectiveFrom date',
+    })
+    .optional(),
+  effectiveTo: z
+    .string()
+    .refine((v) => !Number.isNaN(new Date(v).getTime()), {
+      message: 'Invalid effectiveTo date',
+    })
+    .nullable()
+    .optional(),
 });
 
 // Requisitions

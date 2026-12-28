@@ -6,6 +6,7 @@ import { apiError, apiSuccess } from '../lib/rbac';
 import {
   createProjectSchema,
   formatZodError,
+  updateProjectSchema,
   verifyOnboardingSchema,
 } from '../lib/validations';
 import { calcAvailableBudget, round2 } from '../lib/finance';
@@ -227,6 +228,186 @@ router.post(
         return;
       }
       apiError(res, 'Failed to create project', 500);
+    }
+  }
+);
+
+router.patch(
+  '/:id',
+  requireAuth,
+  requireRole([Role.DEPT_NODAL_OFFICER, Role.MAHAIT_ADMIN]),
+  async (req, res) => {
+    try {
+      const user = req.user!;
+      const id = String(req.params.id);
+      const parsed = updateProjectSchema.safeParse(req.body);
+      if (!parsed.success) {
+        apiError(
+          res,
+          'Invalid project update payload',
+          400,
+          formatZodError(parsed.error)
+        );
+        return;
+      }
+
+      const existing = await prisma.project.findUnique({ where: { id } });
+      if (!existing) {
+        apiError(res, 'Project not found', 404);
+        return;
+      }
+
+      const data = parsed.data;
+      const isDeptScoped =
+        user.role === Role.DEPT_NODAL_OFFICER && Boolean(user.departmentId);
+
+      if (isDeptScoped && existing.departmentId !== user.departmentId) {
+        apiError(
+          res,
+          'Forbidden: cannot edit a project belonging to another department',
+          403
+        );
+        return;
+      }
+
+      if (
+        isDeptScoped &&
+        data.departmentId &&
+        data.departmentId !== user.departmentId
+      ) {
+        apiError(
+          res,
+          'Forbidden: cannot move a project to another department',
+          403
+        );
+        return;
+      }
+
+      if (data.departmentId && data.departmentId !== existing.departmentId) {
+        const department = await prisma.department.findUnique({
+          where: { id: data.departmentId },
+        });
+        if (!department) {
+          apiError(res, 'Department not found', 404);
+          return;
+        }
+        if (department.status !== 'APPROVED') {
+          apiError(res, 'Department approval required', 409);
+          return;
+        }
+      }
+
+      const nextSanctioned =
+        data.sanctionedBudget !== undefined
+          ? round2(data.sanctionedBudget)
+          : round2(existing.sanctionedBudget.toString());
+
+      if (nextSanctioned.lt(round2(existing.utilizedBudget.toString()))) {
+        apiError(
+          res,
+          'Sanctioned budget cannot be less than already utilized budget',
+          409
+        );
+        return;
+      }
+
+      const meta = getRequestMetadata(req);
+
+      const updated = await prisma.$transaction(async (tx) => {
+        const saved = await tx.project.update({
+          where: { id: existing.id },
+          data: {
+            ...(data.code !== undefined ? { code: data.code.toUpperCase() } : {}),
+            ...(data.name !== undefined ? { name: data.name } : {}),
+            ...(data.nameMr !== undefined ? { nameMr: data.nameMr || null } : {}),
+            ...(data.description !== undefined
+              ? { description: data.description || null }
+              : {}),
+            ...(data.ddoCode !== undefined ? { ddoCode: data.ddoCode } : {}),
+            ...(data.budgetHead !== undefined
+              ? { budgetHead: data.budgetHead }
+              : {}),
+            ...(data.legacyAccount !== undefined
+              ? { legacyAccount: data.legacyAccount || null }
+              : {}),
+            ...(data.validUntil !== undefined
+              ? { validUntil: data.validUntil }
+              : {}),
+            ...(data.departmentId !== undefined
+              ? { departmentId: data.departmentId }
+              : {}),
+            ...(data.sanctionedBudget !== undefined
+              ? { sanctionedBudget: nextSanctioned.toFixed(2) }
+              : {}),
+          },
+          include: {
+            department: {
+              select: { id: true, code: true, name: true, nameMr: true },
+            },
+          },
+        });
+
+        await recordAuditLog(tx, {
+          actorId: user.sub,
+          actorEmail: user.email,
+          actorRole: user.role,
+          action: 'PROJECT_UPDATED',
+          entityType: 'Project',
+          entityId: saved.id,
+          previousState: {
+            code: existing.code,
+            name: existing.name,
+            nameMr: existing.nameMr,
+            departmentId: existing.departmentId,
+            ddoCode: existing.ddoCode,
+            budgetHead: existing.budgetHead,
+            validUntil: existing.validUntil,
+            sanctionedBudget: existing.sanctionedBudget.toString(),
+          },
+          newState: {
+            code: saved.code,
+            name: saved.name,
+            nameMr: saved.nameMr,
+            departmentId: saved.departmentId,
+            ddoCode: saved.ddoCode,
+            budgetHead: saved.budgetHead,
+            validUntil: saved.validUntil,
+            sanctionedBudget: saved.sanctionedBudget.toString(),
+          },
+          ...meta,
+        });
+
+        return saved;
+      });
+
+      apiSuccess(res, {
+        project: {
+          ...updated,
+          availableBudget: calcAvailableBudget(
+            updated.sanctionedBudget.toString(),
+            updated.utilizedBudget.toString()
+          ).toFixed(2),
+        },
+      });
+    } catch (err: unknown) {
+      if ((err as { code?: string }).code === 'P2025') {
+        apiError(res, 'Record changed. Refresh and review again.', 409);
+        return;
+      }
+      if (String(err).includes('Department allocation exceeded')) {
+        apiError(res, 'Department allocation exceeded', 409);
+        return;
+      }
+      if (
+        typeof err === 'object' &&
+        err !== null &&
+        'code' in err &&
+        (err as { code?: string }).code === 'P2002'
+      ) {
+        apiError(res, 'Project code already exists', 409);
+        return;
+      }
+      apiError(res, 'Failed to update project', 500);
     }
   }
 );

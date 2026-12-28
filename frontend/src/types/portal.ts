@@ -267,8 +267,21 @@ export interface WorkOrderRecord {
     title: string;
     durationMonths?: number;
     lineItems?: RequisitionLineItem[];
-    department?: { id: string; name: string; code: string };
-    project?: { id: string; name: string; code: string };
+    department?: {
+      id: string;
+      name: string;
+      code: string;
+      gstin?: string | null;
+      tan?: string | null;
+      address?: string | null;
+    };
+    project?: {
+      id: string;
+      name: string;
+      code: string;
+      ddoCode?: string | null;
+      budgetHead?: string | null;
+    };
   };
   cloudProviderId: string;
   cloudProvider?: {
@@ -298,7 +311,16 @@ export interface InvoiceRecord {
   workOrderId: string;
   workOrder?: WorkOrderRecord;
   cloudProviderId: string;
-  cloudProvider?: { id: string; name: string; code: string };
+  cloudProvider?: {
+    id: string;
+    name: string;
+    code: string;
+    meityEmpanelmentNo?: string | null;
+    gstin?: string | null;
+    pan?: string | null;
+    contactEmail?: string | null;
+    contactPhone?: string | null;
+  };
   billingPeriodStart: string;
   billingPeriodEnd: string;
   baseAmount: string;

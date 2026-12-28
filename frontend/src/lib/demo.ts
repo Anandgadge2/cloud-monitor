@@ -7,6 +7,20 @@ import type {
   AuditLogRecord,
 } from "@/types/portal";
 import { computeInvoicePreview } from "./utils";
+import { cleanNumericCell, normalizeHeaderKey, parseCsv } from "./csv";
+import {
+  validateCode,
+  validateDate,
+  validateEmail,
+  validateFutureDate,
+  validateGstin,
+  validateGstinMatchesPan,
+  validateMoney,
+  validatePan,
+  validatePhone,
+  validateTan,
+  validateText,
+} from "./validation";
 import {
   DEMO_PERMISSIONS,
   createDemoRbacStore,
@@ -58,6 +72,47 @@ function unavailable() {
     },
     { status: 403 },
   );
+}
+
+function createDemoPdfBlob(title: string): Blob {
+  const safe = title
+    .replace(/[()\\]/g, " ")
+    .replace(/[^\x20-\x7E]/g, " ")
+    .slice(0, 80);
+  const stream = `BT\n/F1 18 Tf\n50 740 Td\n(MahaIT Cloud Monitor - Sample Document) Tj\n/F1 12 Tf\n0 -32 Td\n(Document ID: ${safe}) Tj\n0 -22 Td\n(Preview placeholder for the demo workspace.) Tj\nET\n`;
+  const parts: string[] = [];
+  const offsets: number[] = [];
+  let offset = 0;
+  const push = (s: string) => {
+    parts.push(s);
+    offset += s.length;
+  };
+  push("%PDF-1.4\n");
+  offsets.push(offset);
+  push("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+  offsets.push(offset);
+  push("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
+  offsets.push(offset);
+  push(
+    "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n",
+  );
+  offsets.push(offset);
+  push(
+    `4 0 obj\n<< /Length ${stream.length} >>\nstream\n${stream}endstream\nendobj\n`,
+  );
+  offsets.push(offset);
+  push(
+    "5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+  );
+  const xrefPos = offset;
+  push(`xref\n0 ${offsets.length + 1}\n0000000000 65535 f \n`);
+  for (const off of offsets) {
+    push(`${String(off).padStart(10, "0")} 00000 n \n`);
+  }
+  push(
+    `trailer\n<< /Size ${offsets.length + 1} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF\n`,
+  );
+  return new Blob(parts, { type: "application/pdf" });
 }
 
 function createSample(role: Role) {
@@ -881,6 +936,10 @@ function createSample(role: Role) {
     projects: [project, projHealth, projDms],
     auditLogs,
   });
+  const uploadedFiles = new Map<
+    string,
+    { file: File; mime: string; name: string }
+  >();
   function respond(input: string, init: RequestInit) {
     const { pathname, searchParams: params } = new URL(
       input,
@@ -1016,6 +1075,35 @@ function createSample(role: Role) {
         return ok({ revoked: true });
       }
     }
+    if (
+      resource === "upload" &&
+      id &&
+      (init.method ?? "GET").toUpperCase() === "GET"
+    ) {
+      const saved = uploadedFiles.get(id);
+      if (saved) {
+        return new Response(saved.file, {
+          status: 200,
+          headers: {
+            "Content-Type": saved.mime,
+            "Content-Disposition": `inline; filename="${saved.name.replace(/["\\\r\n]/g, "_")}"`,
+          },
+        });
+      }
+      if (id.startsWith("demo-")) {
+        return new Response(createDemoPdfBlob(id), {
+          status: 200,
+          headers: {
+            "Content-Type": "application/pdf",
+            "Content-Disposition": `inline; filename="${id}.pdf"`,
+          },
+        });
+      }
+      return Response.json(
+        { success: false, error: "File unavailable in the sample workspace." },
+        { status: 404 },
+      );
+    }
     if ((init.method ?? "GET") !== "GET") {
       if (
         pathname === "/api/upload" &&
@@ -1035,6 +1123,11 @@ function createSample(role: Role) {
           );
         }
         const uploadId = crypto.randomUUID();
+        uploadedFiles.set(uploadId, {
+          file,
+          mime: file.type,
+          name: file.name,
+        });
         auditLogs.unshift({
           id: "demo-" + crypto.randomUUID(),
           actorEmail: user.email,
@@ -1256,6 +1349,159 @@ function createSample(role: Role) {
         if (!entry) return unavailable();
         entry.status = body.status;
         entry.updatedAt = new Date().toISOString();
+      } else if (
+        resource === "providers" &&
+        id &&
+        step === "rate-cards" &&
+        pathname.split("/")[5] &&
+        !pathname.split("/")[6] &&
+        (init.method ?? "GET").toUpperCase() === "PATCH"
+      ) {
+        const itemId = pathname.split("/")[5];
+        const target = rateCards.find(
+          (r) => r.id === itemId && r.cloudProviderId === id,
+        );
+        if (!target) return unavailable();
+        Object.assign(target, {
+          ...target,
+          skuCode:
+            typeof body.skuCode === "string" && body.skuCode.trim()
+              ? body.skuCode.trim()
+              : target.skuCode,
+          serviceCategory:
+            typeof body.serviceCategory === "string" &&
+            body.serviceCategory.trim()
+              ? body.serviceCategory.trim()
+              : target.serviceCategory,
+          serviceName:
+            typeof body.serviceName === "string" && body.serviceName.trim()
+              ? body.serviceName.trim()
+              : target.serviceName,
+          unit:
+            typeof body.unit === "string" && body.unit.trim()
+              ? body.unit.trim()
+              : target.unit,
+          unitRate:
+            body.unitRate !== undefined
+              ? Number(body.unitRate).toFixed(2)
+              : target.unitRate,
+          currency:
+            typeof body.currency === "string" && body.currency.trim()
+              ? body.currency.trim().toUpperCase()
+              : target.currency,
+          gstPercent:
+            body.gstPercent !== undefined
+              ? Number(body.gstPercent).toFixed(2)
+              : target.gstPercent,
+          effectiveFrom:
+            body.effectiveFrom !== undefined
+              ? body.effectiveFrom || target.effectiveFrom
+              : target.effectiveFrom,
+          effectiveTo:
+            body.effectiveTo !== undefined
+              ? body.effectiveTo || ""
+              : target.effectiveTo,
+          isApproved: false,
+          updatedAt: new Date().toISOString(),
+        });
+        result = { rateCardItem: target };
+      } else if (
+        resource === "providers" &&
+        id &&
+        step === "rate-cards" &&
+        !pathname.split("/")[5] &&
+        (init.method ?? "GET").toUpperCase() === "POST" &&
+        typeof body.csv === "string"
+      ) {
+        const parsed = parseCsv(body.csv);
+        if (!parsed.headers.length || !parsed.rows.length) {
+          return Response.json(
+            { success: false, error: "CSV file is empty or missing data rows." },
+            { status: 400 },
+          );
+        }
+        const aliases: Record<string, string> = {
+          skucode: "skuCode",
+          sku: "skuCode",
+          servicecategory: "serviceCategory",
+          category: "serviceCategory",
+          servicename: "serviceName",
+          name: "serviceName",
+          unit: "unit",
+          unitofmeasure: "unit",
+          unitrate: "unitRate",
+          rate: "unitRate",
+          currency: "currency",
+          gstpercent: "gstPercent",
+          gst: "gstPercent",
+          gstrate: "gstPercent",
+        };
+        const headers = parsed.headers.map(
+          (h) => aliases[normalizeHeaderKey(h)] ?? h.trim(),
+        );
+        const nowIso = new Date().toISOString();
+        const saved: typeof rateCards = [];
+        for (let i = 0; i < parsed.rows.length; i++) {
+          const cols = parsed.rows[i];
+          const row: Record<string, string> = {};
+          headers.forEach((h, idx) => {
+            row[h] = (cols[idx] ?? "").trim();
+          });
+          const skuCode = row.skuCode ?? "";
+          const serviceCategory = row.serviceCategory ?? "";
+          const serviceName = row.serviceName ?? "";
+          const unit = row.unit || "month";
+          const unitRate = cleanNumericCell(row.unitRate ?? "");
+          const currency = (row.currency || "INR").toUpperCase();
+          const gstPercent = cleanNumericCell(row.gstPercent || "18.00");
+          const rowErr =
+            (!skuCode ? "skuCode is required" : null) ||
+            (!serviceCategory ? "serviceCategory is required" : null) ||
+            (!serviceName ? "serviceName is required" : null) ||
+            validateMoney(unitRate, {
+              required: true,
+              allowZero: false,
+              label: "unitRate",
+            }) ||
+            (!/^[A-Z]{3}$/.test(currency)
+              ? "currency must be a 3-letter ISO code"
+              : null);
+          if (rowErr) {
+            return Response.json(
+              { success: false, error: `Row ${i + 2}: ${rowErr}` },
+              { status: 400 },
+            );
+          }
+          const existingIdx = rateCards.findIndex(
+            (r) =>
+              r.cloudProviderId === id &&
+              r.skuCode.toUpperCase() === skuCode.toUpperCase(),
+          );
+          const record = {
+            id:
+              existingIdx >= 0
+                ? rateCards[existingIdx].id
+                : "demo-rate-" + crypto.randomUUID(),
+            cloudProviderId: id,
+            skuCode,
+            serviceCategory,
+            serviceName,
+            unit,
+            unitRate: Number(unitRate).toFixed(2),
+            currency,
+            gstPercent: Number(gstPercent || 18).toFixed(2),
+            isApproved: false,
+            effectiveFrom: nowIso,
+            effectiveTo: daysAhead(365),
+            createdAt:
+              existingIdx >= 0 ? rateCards[existingIdx].createdAt : nowIso,
+            updatedAt: nowIso,
+          };
+          if (existingIdx >= 0) rateCards[existingIdx] = record;
+          else rateCards.unshift(record);
+          saved.push(record);
+        }
+        result = { rateCards: saved, count: saved.length };
       } else if (step === "rate-cards" && typeof body.isApproved === "boolean") {
         const target = rateCards.find((r) => r.id === step || r.id === pathname.split("/")[5]);
         if (target) {
@@ -1266,20 +1512,186 @@ function createSample(role: Role) {
           rate.updatedAt = new Date().toISOString();
         }
       } else if (pathname === "/api/departments") {
+        const deptErr =
+          validateCode(String(body.code ?? ""), {
+            required: true,
+            label: "Department code",
+          }) ||
+          validateText(String(body.name ?? ""), {
+            required: true,
+            label: "Department name",
+            minLen: 2,
+            maxLen: 200,
+          }) ||
+          validateMoney(String(body.allocatedBudget ?? ""), {
+            required: false,
+            allowZero: true,
+            label: "Allocated budget",
+          }) ||
+          validateEmail(String(body.nodalOfficerEmail ?? ""), false) ||
+          validateGstin(String(body.gstin ?? ""), false) ||
+          validateTan(String(body.tan ?? ""), false);
+        if (deptErr) {
+          return Response.json(
+            { success: false, error: deptErr },
+            { status: 400 },
+          );
+        }
+        const normalizedCode = String(body.code).trim().toUpperCase();
+        if (
+          departments.some((d) => d.code.toUpperCase() === normalizedCode)
+        ) {
+          return Response.json(
+            {
+              success: false,
+              error: `Department code "${normalizedCode}" already exists.`,
+            },
+            { status: 409 },
+          );
+        }
         const nowIso = new Date().toISOString();
-        departments.unshift({
+        const created = {
           ...body,
+          code: normalizedCode,
+          name: String(body.name).trim(),
+          allocatedBudget: String(body.allocatedBudget ?? "0"),
+          ...(body.gstin ? { gstin: String(body.gstin).trim().toUpperCase() } : {}),
+          ...(body.tan ? { tan: String(body.tan).trim().toUpperCase() } : {}),
           id: newId,
           createdAt: nowIso,
           updatedAt: nowIso,
-          status: "PENDING",
+          status: "PENDING" as const,
+        };
+        departments.unshift(created);
+        result = { department: created };
+      } else if (
+        resource === "departments" &&
+        id &&
+        !step &&
+        (init.method ?? "GET").toUpperCase() === "PATCH"
+      ) {
+        const existing = departments.find((d) => d.id === id);
+        if (!existing) return unavailable();
+        if (typeof body.code === "string" && body.code.trim()) {
+          const nextCode = body.code.trim().toUpperCase();
+          if (
+            departments.some(
+              (d) => d.id !== existing.id && d.code.toUpperCase() === nextCode,
+            )
+          ) {
+            return Response.json(
+              {
+                success: false,
+                error: `Department code "${nextCode}" already exists.`,
+              },
+              { status: 409 },
+            );
+          }
+        }
+        const deptErr =
+          (body.code !== undefined
+            ? validateCode(String(body.code ?? ""), {
+                required: true,
+                label: "Department code",
+              })
+            : null) ||
+          (body.name !== undefined
+            ? validateText(String(body.name ?? ""), {
+                required: true,
+                label: "Department name",
+                minLen: 2,
+                maxLen: 200,
+              })
+            : null) ||
+          (body.allocatedBudget !== undefined
+            ? validateMoney(String(body.allocatedBudget ?? ""), {
+                required: false,
+                allowZero: true,
+                label: "Allocated budget",
+              })
+            : null) ||
+          (body.nodalOfficerEmail
+            ? validateEmail(String(body.nodalOfficerEmail), false)
+            : null) ||
+          (body.gstin ? validateGstin(String(body.gstin), false) : null) ||
+          (body.tan ? validateTan(String(body.tan), false) : null);
+        if (deptErr) {
+          return Response.json(
+            { success: false, error: deptErr },
+            { status: 400 },
+          );
+        }
+        Object.assign(existing, {
+          ...existing,
+          code:
+            typeof body.code === "string" && body.code.trim()
+              ? body.code.trim().toUpperCase()
+              : existing.code,
+          name:
+            typeof body.name === "string" && body.name.trim()
+              ? body.name.trim()
+              : existing.name,
+          nameMr: body.nameMr !== undefined ? body.nameMr || "" : existing.nameMr,
+          allocatedBudget:
+            body.allocatedBudget !== undefined
+              ? String(body.allocatedBudget)
+              : existing.allocatedBudget,
+          nodalOfficerEmail:
+            body.nodalOfficerEmail !== undefined
+              ? body.nodalOfficerEmail || ""
+              : existing.nodalOfficerEmail,
+          gstin:
+            body.gstin !== undefined
+              ? body.gstin
+                ? String(body.gstin).trim().toUpperCase()
+                : ""
+              : existing.gstin,
+          tan:
+            body.tan !== undefined
+              ? body.tan
+                ? String(body.tan).trim().toUpperCase()
+                : ""
+              : existing.tan,
+          ...(body.address !== undefined
+            ? { address: body.address || null }
+            : {}),
+          ...(body.kycDocUrl !== undefined
+            ? { kycDocUrl: body.kycDocUrl || null }
+            : {}),
+          updatedAt: new Date().toISOString(),
         });
+        result = { department: existing };
       } else if (pathname === "/api/projects") {
+        const projErr =
+          validateCode(String(body.code ?? ""), {
+            required: true,
+            label: "Project code",
+          }) ||
+          validateText(String(body.name ?? ""), {
+            required: true,
+            label: "Project name",
+            minLen: 2,
+            maxLen: 200,
+          }) ||
+          validateMoney(String(body.sanctionedBudget ?? ""), {
+            required: true,
+            allowZero: false,
+            label: "Sanctioned budget",
+          }) ||
+          validateFutureDate(String(body.validUntil ?? ""), "Valid Until", true);
+        if (projErr) {
+          return Response.json(
+            { success: false, error: projErr },
+            { status: 400 },
+          );
+        }
         const nowIso = new Date().toISOString();
         const linkedDept =
           departments.find((d) => d.id === body.departmentId) ?? department;
         projects.unshift({
           ...body,
+          code: String(body.code).trim().toUpperCase(),
+          name: String(body.name).trim(),
           id: newId,
           createdAt: nowIso,
           updatedAt: nowIso,
@@ -1287,7 +1699,119 @@ function createSample(role: Role) {
           status: "PENDING",
           utilizedBudget: "0",
         });
+      } else if (
+        resource === "projects" &&
+        id &&
+        !step &&
+        (init.method ?? "GET").toUpperCase() === "PATCH"
+      ) {
+        const existing = projects.find((p) => p.id === id);
+        if (!existing) return unavailable();
+        const projErr =
+          (body.code !== undefined
+            ? validateCode(String(body.code ?? ""), {
+                required: true,
+                label: "Project code",
+              })
+            : null) ||
+          (body.name !== undefined
+            ? validateText(String(body.name ?? ""), {
+                required: true,
+                label: "Project name",
+                minLen: 2,
+                maxLen: 200,
+              })
+            : null) ||
+          (body.sanctionedBudget !== undefined
+            ? validateMoney(String(body.sanctionedBudget ?? ""), {
+                required: true,
+                allowZero: false,
+                label: "Sanctioned budget",
+              })
+            : null) ||
+          (body.validUntil !== undefined && body.validUntil
+            ? validateDate(String(body.validUntil), "Valid Until", true)
+            : null);
+        if (projErr) {
+          return Response.json(
+            { success: false, error: projErr },
+            { status: 400 },
+          );
+        }
+        const nextDepartmentId =
+          typeof body.departmentId === "string" && body.departmentId.trim()
+            ? body.departmentId.trim()
+            : existing.departmentId;
+        const linkedDept =
+          departments.find((d) => d.id === nextDepartmentId) ??
+          existing.department;
+        Object.assign(existing, {
+          ...existing,
+          departmentId: nextDepartmentId,
+          department: linkedDept,
+          code:
+            typeof body.code === "string" && body.code.trim()
+              ? body.code.trim().toUpperCase()
+              : existing.code,
+          name:
+            typeof body.name === "string" && body.name.trim()
+              ? body.name.trim()
+              : existing.name,
+          nameMr: body.nameMr !== undefined ? body.nameMr || null : existing.nameMr,
+          ...(body.description !== undefined
+            ? { description: body.description || null }
+            : {}),
+          sanctionedBudget:
+            body.sanctionedBudget !== undefined
+              ? String(body.sanctionedBudget)
+              : existing.sanctionedBudget,
+          budgetHead:
+            body.budgetHead !== undefined
+              ? body.budgetHead || null
+              : existing.budgetHead,
+          ddoCode:
+            body.ddoCode !== undefined ? body.ddoCode || null : existing.ddoCode,
+          ...(body.legacyAccount !== undefined
+            ? { legacyAccount: body.legacyAccount || null }
+            : {}),
+          validUntil:
+            body.validUntil !== undefined
+              ? body.validUntil || null
+              : existing.validUntil,
+          updatedAt: new Date().toISOString(),
+        });
+        result = { project: existing };
       } else if (pathname === "/api/providers/onboard") {
+        const cspErr =
+          validateCode(String(body.code ?? ""), {
+            required: false,
+            label: "Provider code",
+          }) ||
+          validateText(String(body.name ?? ""), {
+            required: true,
+            label: "Company / MSP name",
+            minLen: 2,
+            maxLen: 200,
+          }) ||
+          validateGstin(String(body.gstin ?? ""), true) ||
+          validatePan(String(body.pan ?? ""), true) ||
+          validateGstinMatchesPan(
+            String(body.gstin ?? ""),
+            String(body.pan ?? ""),
+          ) ||
+          validateEmail(String(body.contactEmail ?? ""), true) ||
+          validatePhone(String(body.contactPhone ?? ""), false) ||
+          validateFutureDate(
+            String(body.agreementExpiry ?? ""),
+            "Agreement expiry date",
+            true,
+          );
+        if (cspErr) {
+          return Response.json(
+            { success: false, error: cspErr },
+            { status: 400 },
+          );
+        }
         const nowIso = new Date().toISOString();
         const rawCode = typeof body.code === "string" ? body.code.trim().toUpperCase() : "";
         const fallbackCode = `CSP-${String(body.name || "NEW")
@@ -1303,6 +1827,58 @@ function createSample(role: Role) {
           status: "PENDING",
         });
       } else if (
+        resource === "invoices" &&
+        id &&
+        !step &&
+        (init.method ?? "GET").toUpperCase() === "PATCH"
+      ) {
+        const existing = invoices.find((i) => i.id === id);
+        if (!existing) {
+          return Response.json(
+            { success: false, error: "Invoice not found" },
+            { status: 404 },
+          );
+        }
+        if (
+          existing.status !== "INVOICE_SUBMITTED" &&
+          existing.status !== "DISPUTED"
+        ) {
+          return Response.json(
+            {
+              success: false,
+              error: "Only submitted or disputed invoices can be edited.",
+            },
+            { status: 409 },
+          );
+        }
+        const nextBase =
+          body.baseAmount !== undefined && String(body.baseAmount).trim() !== ""
+            ? String(body.baseAmount).trim()
+            : existing.baseAmount;
+        const calc = computeInvoicePreview(nextBase);
+        Object.assign(existing, {
+          invoiceNo:
+            typeof body.invoiceNo === "string" && body.invoiceNo.trim()
+              ? body.invoiceNo.trim().toUpperCase()
+              : existing.invoiceNo,
+          billingPeriodStart:
+            typeof body.billingPeriodStart === "string" &&
+            body.billingPeriodStart.trim()
+              ? body.billingPeriodStart.trim()
+              : existing.billingPeriodStart,
+          billingPeriodEnd:
+            typeof body.billingPeriodEnd === "string" &&
+            body.billingPeriodEnd.trim()
+              ? body.billingPeriodEnd.trim()
+              : existing.billingPeriodEnd,
+          ...(typeof body.invoiceDocUrl === "string" && body.invoiceDocUrl.trim()
+            ? { invoiceDocUrl: body.invoiceDocUrl.trim() }
+            : {}),
+          ...calc,
+          updatedAt: new Date().toISOString(),
+        });
+        result = { invoice: existing };
+      } else if (
         resource === "providers" &&
         id &&
         !step &&
@@ -1310,6 +1886,47 @@ function createSample(role: Role) {
       ) {
         const existing = providers.find((p) => p.id === id);
         if (!existing) return unavailable();
+        const nextGstinVal =
+          body.gstin !== undefined ? String(body.gstin ?? "") : String(existing.gstin ?? "");
+        const nextPanVal =
+          body.pan !== undefined ? String(body.pan ?? "") : String(existing.pan ?? "");
+        const cspErr =
+          (body.code !== undefined && body.code
+            ? validateCode(String(body.code), {
+                required: false,
+                label: "Provider code",
+              })
+            : null) ||
+          (body.name !== undefined
+            ? validateText(String(body.name ?? ""), {
+                required: true,
+                label: "Company / MSP name",
+                minLen: 2,
+                maxLen: 200,
+              })
+            : null) ||
+          (body.gstin !== undefined && body.gstin
+            ? validateGstin(String(body.gstin), false)
+            : null) ||
+          (body.pan !== undefined && body.pan
+            ? validatePan(String(body.pan), false)
+            : null) ||
+          validateGstinMatchesPan(nextGstinVal, nextPanVal) ||
+          (body.contactEmail !== undefined
+            ? validateEmail(String(body.contactEmail ?? ""), true)
+            : null) ||
+          (body.contactPhone !== undefined && body.contactPhone
+            ? validatePhone(String(body.contactPhone), false)
+            : null) ||
+          (body.agreementExpiry !== undefined && body.agreementExpiry
+            ? validateDate(String(body.agreementExpiry), "Agreement expiry date", true)
+            : null);
+        if (cspErr) {
+          return Response.json(
+            { success: false, error: cspErr },
+            { status: 400 },
+          );
+        }
         Object.assign(existing, {
           ...existing,
           code:
@@ -1359,6 +1976,16 @@ function createSample(role: Role) {
     const pendingInvoices = invoices.filter(
       (i) => i.status !== "MAHAIT_DISBURSED_TO_CSP",
     );
+    if (resource === "invoices" && id && !step) {
+      const invoice = invoices.find((i) => i.id === id);
+      if (!invoice) {
+        return Response.json(
+          { success: false, error: "Invoice not found" },
+          { status: 404 },
+        );
+      }
+      return ok({ invoice });
+    }
     if (resource === "requisitions" && id)
       return ok({
         auditLogs: auditLogs.filter(

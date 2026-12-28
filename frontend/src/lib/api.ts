@@ -163,3 +163,64 @@ export async function uploadEvidence(file: File) {
   if (!response.ok || !json.success) throw Error(json.error || "Upload failed");
   return String(json.data.url);
 }
+
+const PROTECTED_DOC_PATH =
+  /^\/api\/(?:upload\/|invoices\/[^/]+\/advice-pdf|work-orders\/[^/]+\/pdf)/;
+
+export function getProtectedApiPath(urlOrPath: string): string | null {
+  const trimmed = urlOrPath.trim();
+  if (!trimmed) return null;
+  if (PROTECTED_DOC_PATH.test(trimmed)) return trimmed;
+  if (API_BASE && trimmed.startsWith(`${API_BASE}/api/`)) {
+    const rel = trimmed.slice(API_BASE.length);
+    if (PROTECTED_DOC_PATH.test(rel)) return rel;
+  }
+  return null;
+}
+
+export async function openApiDocument(pathOrUrl: string): Promise<void> {
+  const apiPath = getProtectedApiPath(pathOrUrl);
+  if (!apiPath) {
+    window.open(pathOrUrl, "_blank", "noopener,noreferrer");
+    return;
+  }
+
+  // Open the tab synchronously inside the click handler so popup blockers allow it.
+  const win = window.open("about:blank", "_blank");
+  if (win) {
+    try {
+      win.document.title = "Opening document...";
+      win.document.body.innerHTML =
+        '<p style="font-family:system-ui,sans-serif;padding:24px;color:#334155">Loading document&hellip;</p>';
+    } catch {
+      // Ignore write issues
+    }
+  }
+
+  try {
+    const response = await apiFetch(apiPath);
+    if (!response.ok) {
+      let message = `Unable to open document (HTTP ${response.status}).`;
+      try {
+        const json = await response.json();
+        if (json?.error) message = String(json.error);
+      } catch {
+        // Non-JSON error body
+      }
+      throw new Error(message);
+    }
+
+    const blob = await response.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    if (win && !win.closed) {
+      win.opener = null;
+      win.location.replace(objectUrl);
+    } else {
+      window.open(objectUrl, "_blank", "noopener,noreferrer");
+    }
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 5 * 60 * 1000);
+  } catch (err) {
+    if (win && !win.closed) win.close();
+    throw err;
+  }
+}

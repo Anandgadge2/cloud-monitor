@@ -1,8 +1,9 @@
 "use client";
 
-import React from "react";
-import { ExternalLink, Eye } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { AlertCircle, ExternalLink, Eye, Loader2 } from "lucide-react";
 import { Modal } from "./Modal";
+import { getProtectedApiPath, openApiDocument } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 export interface DetailField {
@@ -92,6 +93,35 @@ export function RecordDetailsModal({
   children?: React.ReactNode;
   footer?: React.ReactNode;
 }) {
+  const [openingHref, setOpeningHref] = useState<string | null>(null);
+  const [docError, setDocError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) {
+      setOpeningHref(null);
+      setDocError(null);
+    }
+  }, [open]);
+
+  const handleOpenLink = async (
+    event: React.MouseEvent<HTMLAnchorElement>,
+    href: string,
+  ) => {
+    if (!getProtectedApiPath(href)) return;
+    event.preventDefault();
+    setDocError(null);
+    setOpeningHref(href);
+    try {
+      await openApiDocument(href);
+    } catch (err) {
+      setDocError(
+        err instanceof Error ? err.message : "Unable to open document.",
+      );
+    } finally {
+      setOpeningHref((prev) => (prev === href ? null : prev));
+    }
+  };
+
   return (
     <Modal
       open={open}
@@ -102,6 +132,15 @@ export function RecordDetailsModal({
       size="xl"
     >
       <div className="space-y-5 text-xs">
+        {docError && (
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800"
+          >
+            <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 mt-0.5" />
+            <span>{docError}</span>
+          </div>
+        )}
         {sections.map((section) => {
           const SectionIcon = section.icon;
           return (
@@ -135,10 +174,16 @@ export function RecordDetailsModal({
                           href={field.href}
                           target="_blank"
                           rel="noopener noreferrer"
+                          onClick={(e) => void handleOpenLink(e, field.href!)}
+                          aria-busy={openingHref === field.href}
                           className="inline-flex items-center gap-1 text-[#0f295c] hover:text-[#b94700] hover:underline"
                         >
                           {field.value}
-                          <ExternalLink className="w-3 h-3 shrink-0" />
+                          {openingHref === field.href ? (
+                            <Loader2 className="w-3 h-3 shrink-0 animate-spin" />
+                          ) : (
+                            <ExternalLink className="w-3 h-3 shrink-0" />
+                          )}
                         </a>
                       ) : (
                         field.value || "—"

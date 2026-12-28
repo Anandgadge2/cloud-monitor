@@ -18,10 +18,10 @@ import { usePagedList } from "@/components/dashboard/PagedList";
 import { useDashboardUser } from "@/components/layout/DashboardShell";
 import {
   pageSize,
-  RowsPlaceholder,
   Retry,
   useResource,
 } from "@/components/dashboard/queries";
+import { TableRowsSkeleton } from "@/components/ui/Skeleton";
 import {
   formatCompactINR,
   VerticalColumnChart,
@@ -662,11 +662,7 @@ export default function AuditPage() {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {aging.loading ? (
-                    <tr>
-                      <td colSpan={9}>
-                        <RowsPlaceholder rows={5} />
-                      </td>
-                    </tr>
+                    <TableRowsSkeleton rows={5} cols={9} />
                   ) : aging.failed ? null : filteredPending.length === 0 ? (
                     <tr>
                       <td colSpan={9} className="py-8 text-center text-slate-500">
@@ -807,11 +803,7 @@ export default function AuditPage() {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {logs.loading ? (
-                    <tr>
-                      <td colSpan={9}>
-                        <RowsPlaceholder rows={6} />
-                      </td>
-                    </tr>
+                    <TableRowsSkeleton rows={6} cols={9} />
                   ) : filteredLogs.length === 0 ? (
                     <tr>
                       <td colSpan={9} className="py-8 text-center text-slate-500">

@@ -17,7 +17,21 @@ export async function apiJson<T>(
   const res = await apiFetch(input, { ...init, headers });
   const json = await res.json().catch(() => ({}));
   if (!res.ok || !json.success) {
-    throw new Error(json.error || `Request failed (${res.status})`);
+    let message = json.error || `Request failed (${res.status})`;
+    if (json.details && typeof json.details === "object") {
+      const parts: string[] = [];
+      for (const [key, val] of Object.entries(json.details)) {
+        if (Array.isArray(val) && val.length > 0) {
+          parts.push(
+            key === "_root" ? val.join(", ") : `${key}: ${val.join(", ")}`,
+          );
+        }
+      }
+      if (parts.length > 0) {
+        message = `${message} — ${parts.join(" | ")}`;
+      }
+    }
+    throw new Error(message);
   }
   return json.data as T;
 }

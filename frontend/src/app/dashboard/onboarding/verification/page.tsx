@@ -26,7 +26,7 @@ import { OnboardingHeader } from "@/components/onboarding/OnboardingHeader";
 import { KpiCard, KpiGrid } from "@/components/ui/KpiCard";
 import { PageHelpBanner } from "@/components/ui/PageHelpBanner";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { apiFetch, apiUrl } from "@/lib/api";
+import { apiFetch, apiUrl, openApiDocument } from "@/lib/api";
 import { formatDate, formatINR } from "@/lib/utils";
 import type {
   CloudProviderRecord,
@@ -484,6 +484,18 @@ export default function VerificationQueuePage() {
                               href={apiUrl(url)}
                               target="_blank"
                               rel="noopener noreferrer"
+                              onClick={(e) => {
+                                e.preventDefault();
+                                void openApiDocument(url).catch((err) => {
+                                  setFeedback({
+                                    type: "error",
+                                    text:
+                                      err instanceof Error
+                                        ? err.message
+                                        : "Unable to open document.",
+                                  });
+                                });
+                              }}
                               className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0f295c] hover:bg-slate-100 transition-colors"
                             >
                               {doc.label}

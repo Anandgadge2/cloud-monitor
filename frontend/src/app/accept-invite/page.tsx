@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { CheckCircle2, Loader2, ShieldCheck } from "lucide-react";
 import { apiFetch } from "@/lib/api";
+import { validateText } from "@/lib/validation";
+import { CardFormSkeleton } from "@/components/ui/Skeleton";
 
 async function apiJson<T>(input: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
@@ -68,8 +70,18 @@ function AcceptInviteContent() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (password.length < 14) {
-      setError("Password must be at least 14 characters.");
+    const nameErr = validateText(name, {
+      required: true,
+      label: "Full name",
+      minLen: 2,
+      maxLen: 120,
+    });
+    if (nameErr) {
+      setError(nameErr);
+      return;
+    }
+    if (password.length < 14 || password.length > 64) {
+      setError("Password must be between 14 and 64 characters.");
       return;
     }
     if (password !== confirm) {
@@ -236,13 +248,7 @@ function AcceptInviteContent() {
 
 export default function AcceptInvitePage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen flex items-center justify-center bg-slate-100">
-          <Loader2 className="w-6 h-6 animate-spin text-[#0f295c]" />
-        </div>
-      }
-    >
+    <Suspense fallback={<CardFormSkeleton />}>
       <AcceptInviteContent />
     </Suspense>
   );

@@ -8,16 +8,14 @@ import {
   FolderKanban,
   IndianRupee,
   Loader2,
+  Pencil,
   Plus,
   Search,
   X,
 } from "lucide-react";
 import { useDashboardUser } from "@/components/layout/DashboardShell";
-import {
-  RowsPlaceholder,
-  Retry,
-  useResource,
-} from "@/components/dashboard/queries";
+import { Retry, useResource } from "@/components/dashboard/queries";
+import { TableSkeleton } from "@/components/ui/Skeleton";
 import { useClientPagination } from "@/components/dashboard/PagedList";
 import {
   OnboardingHeader,
@@ -32,6 +30,16 @@ import {
 } from "@/components/ui/RecordDetailsModal";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { formatDate, formatINR } from "@/lib/utils";
+import {
+  inputErrorClass,
+  sanitizeCode,
+  sanitizeDecimal,
+  validateCode,
+  validateDate,
+  validateFutureDate,
+  validateMoney,
+  validateText,
+} from "@/lib/validation";
 import type {
   DepartmentRecord,
   OnboardingStatus,
@@ -67,15 +75,20 @@ export default function ProjectsOnboardingPage() {
   } | null>(null);
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingProject, setEditingProject] = useState<ProjectRecord | null>(
+    null,
+  );
   const [selectedProject, setSelectedProject] = useState<ProjectRecord | null>(
     null,
   );
   const [modalError, setModalError] = useState<string | null>(null);
+  const [submittedOnce, setSubmittedOnce] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [form, setForm] = useState({
     departmentId: user.departmentId || "",
     code: "",
     name: "",
+    nameMr: "",
     sanctionedBudget: "",
     budgetHead: "",
     ddoCode: "",
@@ -83,10 +96,53 @@ export default function ProjectsOnboardingPage() {
     description: "",
   });
 
+  const closeModal = () => {
+    setModalOpen(false);
+    setEditingProject(null);
+    setModalError(null);
+    setSubmittedOnce(false);
+  };
+
+  const resetForm = () => {
+    setSubmittedOnce(false);
+    setForm({
+      departmentId: user.departmentId || departments[0]?.id || "",
+      code: "",
+      name: "",
+      nameMr: "",
+      sanctionedBudget: "",
+      budgetHead: "",
+      ddoCode: "",
+      validUntil: "",
+      description: "",
+    });
+  };
+
+  const openEdit = (p: ProjectRecord) => {
+    setSelectedProject(null);
+    setEditingProject(p);
+    setModalError(null);
+    setSubmittedOnce(false);
+    setForm({
+      departmentId: p.departmentId || user.departmentId || "",
+      code: p.code || "",
+      name: p.name || "",
+      nameMr: p.nameMr || "",
+      sanctionedBudget: p.sanctionedBudget ? String(p.sanctionedBudget) : "",
+      budgetHead: p.budgetHead || "",
+      ddoCode: p.ddoCode || "",
+      validUntil: p.validUntil
+        ? new Date(p.validUntil).toISOString().slice(0, 10)
+        : "",
+      description: p.description || "",
+    });
+    setModalOpen(true);
+  };
+
   useEffect(() => {
     if (!modalOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !submitting) setModalOpen(false);
+      if (e.key === "Escape" && !submitting) closeModal();
     };
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -121,44 +177,107 @@ export default function ProjectsOnboardingPage() {
     20,
   );
 
+  const fieldErrors = useMemo(
+    () => ({
+      departmentId: form.departmentId ? null : "Please select a department.",
+      code: validateCode(form.code, { required: true, label: "Project code" }),
+      sanctionedBudget: validateMoney(form.sanctionedBudget, {
+        required: true,
+        allowZero: false,
+        label: "Sanctioned budget",
+      }),
+      name: validateText(form.name, {
+        required: true,
+        label: "Project name",
+        minLen: 2,
+        maxLen: 200,
+      }),
+      nameMr: validateText(form.nameMr, {
+        required: false,
+        label: "Marathi name",
+        minLen: 1,
+        maxLen: 200,
+      }),
+      budgetHead: validateText(form.budgetHead, {
+        required: true,
+        label: "Budget head",
+        minLen: 2,
+        maxLen: 120,
+      }),
+      ddoCode: validateText(form.ddoCode, {
+        required: true,
+        label: "DDO code",
+        minLen: 2,
+        maxLen: 80,
+      }),
+      validUntil: editingProject
+        ? validateDate(form.validUntil, "Valid Until", true)
+        : validateFutureDate(form.validUntil, "Valid Until", true),
+    }),
+    [form, editingProject],
+  );
+
+  const showFieldError = (key: keyof typeof fieldErrors) => {
+    if (!fieldErrors[key]) return null;
+    if (submittedOnce) return fieldErrors[key];
+    return form[key].trim() ? fieldErrors[key] : null;
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitting(true);
+    setSubmittedOnce(true);
     setFeedback(null);
     setModalError(null);
+
+    const firstIssue = Object.values(fieldErrors).find(Boolean);
+    if (firstIssue) {
+      setModalError(`Please fix the highlighted fields: ${firstIssue}`);
+      return;
+    }
+
+    setSubmitting(true);
     try {
-      await apiJson("/api/projects", {
-        method: "POST",
-        body: JSON.stringify({
-          departmentId: form.departmentId,
-          code: form.code.trim().toUpperCase(),
-          name: form.name.trim(),
-          sanctionedBudget: form.sanctionedBudget.trim(),
-          budgetHead: form.budgetHead.trim() || undefined,
-          ddoCode: form.ddoCode.trim() || undefined,
-          validUntil: form.validUntil || undefined,
-          description: form.description.trim() || undefined,
-        }),
-      });
-      setFeedback({
-        type: "success",
-        text: `Registered project "${form.name}" (${form.code.toUpperCase()}).`,
-      });
-      setModalOpen(false);
-      setForm({
-        departmentId: user.departmentId || departments[0]?.id || "",
-        code: "",
-        name: "",
-        sanctionedBudget: "",
-        budgetHead: "",
-        ddoCode: "",
-        validUntil: "",
-        description: "",
-      });
+      const payload = {
+        departmentId: form.departmentId,
+        code: form.code.trim().toUpperCase(),
+        name: form.name.trim(),
+        nameMr: form.nameMr.trim() || (editingProject ? null : undefined),
+        sanctionedBudget: form.sanctionedBudget.trim(),
+        budgetHead: form.budgetHead.trim() || undefined,
+        ddoCode: form.ddoCode.trim() || undefined,
+        validUntil: form.validUntil || undefined,
+        description:
+          form.description.trim() || (editingProject ? null : undefined),
+      };
+      if (editingProject) {
+        await apiJson(`/api/projects/${editingProject.id}`, {
+          method: "PATCH",
+          body: JSON.stringify(payload),
+        });
+        setFeedback({
+          type: "success",
+          text: `Updated project "${form.name.trim()}" (${form.code.trim().toUpperCase()}).`,
+        });
+      } else {
+        await apiJson("/api/projects", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        setFeedback({
+          type: "success",
+          text: `Registered project "${form.name.trim()}" (${form.code.trim().toUpperCase()}).`,
+        });
+      }
+      closeModal();
+      resetForm();
       await loadData();
     } catch (err) {
       setModalError(
-        err instanceof Error ? err.message : "Failed to register project",
+        err instanceof Error
+          ? err.message
+          : editingProject
+            ? "Failed to update project"
+            : "Failed to register project",
       );
     } finally {
       setSubmitting(false);
@@ -184,15 +303,9 @@ export default function ProjectsOnboardingPage() {
             <button
               type="button"
               onClick={() => {
+                setEditingProject(null);
                 setModalError(null);
-                setForm((prev) => ({
-                  ...prev,
-                  departmentId:
-                    prev.departmentId ||
-                    user.departmentId ||
-                    departments[0]?.id ||
-                    "",
-                }));
+                resetForm();
                 setModalOpen(true);
               }}
               className="inline-flex items-center gap-1.5 h-9 rounded-lg bg-[#0f295c] px-3.5 text-xs font-semibold text-white hover:bg-[#17397d] cursor-pointer"
@@ -331,9 +444,7 @@ export default function ProjectsOnboardingPage() {
       {/* Table */}
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
         {loading ? (
-          <div className="p-4">
-            <RowsPlaceholder rows={5} />
-          </div>
+          <TableSkeleton rows={5} cols={6} showToolbar={false} className="border-0 rounded-none" />
         ) : projQuery.isError ? (
           <div className="p-6 text-center">
             <Retry retry={() => void projQuery.refetch()} />
@@ -357,7 +468,7 @@ export default function ProjectsOnboardingPage() {
                 <th className="px-4 py-3 text-left">Valid Until</th>
                 <th className="px-4 py-3 text-left">Budget Utilization</th>
                 <th className="px-4 py-3 text-left">Status</th>
-                <th className="px-4 py-3 text-center w-16">View</th>
+                <th className="px-4 py-3 text-center w-28">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -431,10 +542,23 @@ export default function ProjectsOnboardingPage() {
                       <StatusBadge status={p.status} />
                     </td>
                     <td className="px-4 py-3 text-center">
-                      <ViewEyeButton
-                        onClick={() => setSelectedProject(p)}
-                        label={`View details for ${p.name}`}
-                      />
+                      <div className="inline-flex items-center gap-1.5">
+                        {canCreate && (
+                          <button
+                            type="button"
+                            onClick={() => openEdit(p)}
+                            aria-label={`Edit details for ${p.name}`}
+                            title={`Edit ${p.name}`}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:border-[#b94700] hover:bg-orange-50 hover:text-[#b94700] transition-colors cursor-pointer"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        <ViewEyeButton
+                          onClick={() => setSelectedProject(p)}
+                          label={`View details for ${p.name}`}
+                        />
+                      </div>
                     </td>
                   </tr>
                 );
@@ -493,6 +617,18 @@ export default function ProjectsOnboardingPage() {
               ]
             : []
         }
+        footer={
+          selectedProject && canCreate ? (
+            <button
+              type="button"
+              onClick={() => openEdit(selectedProject)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#b94700] px-4 py-2 text-xs font-semibold text-white hover:bg-[#8f3800] transition-colors cursor-pointer"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+              Edit Project
+            </button>
+          ) : undefined
+        }
       />
 
       {/* Modal */}
@@ -502,7 +638,7 @@ export default function ProjectsOnboardingPage() {
           <div
             className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/55 backdrop-blur-[2px] p-4 sm:p-6"
             onClick={() => {
-              if (!submitting) setModalOpen(false);
+              if (!submitting) closeModal();
             }}
           >
             <div
@@ -523,10 +659,12 @@ export default function ProjectsOnboardingPage() {
                       id="register-project-title"
                       className="text-base font-bold text-slate-900 leading-tight"
                     >
-                      Register Project
+                      {editingProject ? "Edit Project" : "Register Project"}
                     </h2>
                     <p className="mt-0.5 text-xs text-slate-500">
-                      Link a new cloud project to an approved department.
+                      {editingProject
+                        ? `Update project details for ${editingProject.code}.`
+                        : "Link a new cloud project to an approved department."}
                     </p>
                   </div>
                 </div>
@@ -534,7 +672,7 @@ export default function ProjectsOnboardingPage() {
                   type="button"
                   aria-label="Close dialog"
                   disabled={submitting}
-                  onClick={() => setModalOpen(false)}
+                  onClick={closeModal}
                   className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50 transition-colors cursor-pointer shrink-0"
                 >
                   <X className="w-5 h-5" />
@@ -544,6 +682,7 @@ export default function ProjectsOnboardingPage() {
               {/* Scrollable Form */}
               <form
                 onSubmit={handleSubmit}
+                noValidate
                 className="flex min-h-0 flex-1 flex-col"
               >
                 <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
@@ -567,23 +706,35 @@ export default function ProjectsOnboardingPage() {
                       id="proj-department"
                       required
                       value={form.departmentId}
+                      aria-invalid={Boolean(showFieldError("departmentId"))}
                       onChange={(e) =>
                         setForm({ ...form, departmentId: e.target.value })
                       }
-                      className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-[#0f295c] focus:outline-none focus:ring-2 focus:ring-[#0f295c]/20"
+                      className={inputErrorClass(
+                        Boolean(showFieldError("departmentId")),
+                        "w-full h-10 rounded-lg border bg-white px-3 text-sm text-slate-900",
+                      )}
                     >
                       <option value="">Select Department</option>
                       {departments.map((d) => (
                         <option
                           key={d.id}
                           value={d.id}
-                          disabled={d.status !== "APPROVED"}
+                          disabled={
+                            d.status !== "APPROVED" &&
+                            d.id !== editingProject?.departmentId
+                          }
                         >
                           {d.name} ({d.code})
                           {d.status !== "APPROVED" ? ` — ${d.status}` : ""}
                         </option>
                       ))}
                     </select>
+                    {showFieldError("departmentId") && (
+                      <p className="mt-1 text-[11px] font-medium text-rose-600">
+                        {showFieldError("departmentId")}
+                      </p>
+                    )}
                   </div>
 
                   <div className="grid gap-4 sm:grid-cols-2">
@@ -597,16 +748,26 @@ export default function ProjectsOnboardingPage() {
                       <input
                         id="proj-code"
                         required
+                        maxLength={50}
                         value={form.code}
+                        aria-invalid={Boolean(showFieldError("code"))}
                         onChange={(e) =>
                           setForm({
                             ...form,
-                            code: e.target.value.toUpperCase(),
+                            code: sanitizeCode(e.target.value),
                           })
                         }
                         placeholder="KISAN-CLOUD"
-                        className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm font-mono text-slate-900 placeholder:text-slate-400 focus:border-[#0f295c] focus:outline-none focus:ring-2 focus:ring-[#0f295c]/20"
+                        className={inputErrorClass(
+                          Boolean(showFieldError("code")),
+                          "w-full h-10 rounded-lg border bg-white px-3 text-sm font-mono uppercase text-slate-900 placeholder:text-slate-400",
+                        )}
                       />
+                      {showFieldError("code") && (
+                        <p className="mt-1 text-[11px] font-medium text-rose-600">
+                          {showFieldError("code")}
+                        </p>
+                      )}
                     </div>
                     <div>
                       <label
@@ -619,16 +780,33 @@ export default function ProjectsOnboardingPage() {
                       <input
                         id="proj-budget"
                         required
-                        type="number"
-                        min="0.01"
-                        step="0.01"
+                        type="text"
+                        inputMode="decimal"
                         value={form.sanctionedBudget}
+                        aria-invalid={Boolean(
+                          showFieldError("sanctionedBudget"),
+                        )}
                         onChange={(e) =>
-                          setForm({ ...form, sanctionedBudget: e.target.value })
+                          setForm({
+                            ...form,
+                            sanctionedBudget: sanitizeDecimal(
+                              e.target.value,
+                              2,
+                              14,
+                            ),
+                          })
                         }
                         placeholder="1000000"
-                        className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm tabular-nums text-slate-900 placeholder:text-slate-400 focus:border-[#0f295c] focus:outline-none focus:ring-2 focus:ring-[#0f295c]/20"
+                        className={inputErrorClass(
+                          Boolean(showFieldError("sanctionedBudget")),
+                          "w-full h-10 rounded-lg border bg-white px-3 text-sm tabular-nums text-slate-900 placeholder:text-slate-400",
+                        )}
                       />
+                      {showFieldError("sanctionedBudget") && (
+                        <p className="mt-1 text-[11px] font-medium text-rose-600">
+                          {showFieldError("sanctionedBudget")}
+                        </p>
+                      )}
                     </div>
                   </div>
 
@@ -642,13 +820,54 @@ export default function ProjectsOnboardingPage() {
                     <input
                       id="proj-name"
                       required
+                      maxLength={200}
                       value={form.name}
+                      aria-invalid={Boolean(showFieldError("name"))}
                       onChange={(e) =>
                         setForm({ ...form, name: e.target.value })
                       }
                       placeholder="MahaKisan Portal Modernization"
-                      className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0f295c] focus:outline-none focus:ring-2 focus:ring-[#0f295c]/20"
+                      className={inputErrorClass(
+                        Boolean(showFieldError("name")),
+                        "w-full h-10 rounded-lg border bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400",
+                      )}
                     />
+                    {showFieldError("name") && (
+                      <p className="mt-1 text-[11px] font-medium text-rose-600">
+                        {showFieldError("name")}
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="proj-name-mr"
+                      className="block text-xs font-semibold text-slate-700 mb-1.5"
+                    >
+                      Marathi Name{" "}
+                      <span className="font-normal text-slate-400">
+                        (optional)
+                      </span>
+                    </label>
+                    <input
+                      id="proj-name-mr"
+                      maxLength={200}
+                      value={form.nameMr}
+                      aria-invalid={Boolean(showFieldError("nameMr"))}
+                      onChange={(e) =>
+                        setForm({ ...form, nameMr: e.target.value })
+                      }
+                      placeholder="महाकिसान पोर्टल आधुनिकीकरण"
+                      className={inputErrorClass(
+                        Boolean(showFieldError("nameMr")),
+                        "w-full h-10 rounded-lg border bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400",
+                      )}
+                    />
+                    {showFieldError("nameMr") && (
+                      <p className="mt-1 text-[11px] font-medium text-rose-600">
+                        {showFieldError("nameMr")}
+                      </p>
+                    )}
                   </div>
 
                   <div className="grid gap-4 sm:grid-cols-2">
@@ -662,13 +881,23 @@ export default function ProjectsOnboardingPage() {
                       <input
                         id="proj-budget-head"
                         required
+                        maxLength={120}
                         value={form.budgetHead}
+                        aria-invalid={Boolean(showFieldError("budgetHead"))}
                         onChange={(e) =>
                           setForm({ ...form, budgetHead: e.target.value })
                         }
                         placeholder="2401-00-101"
-                        className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm font-mono text-slate-900 placeholder:text-slate-400 focus:border-[#0f295c] focus:outline-none focus:ring-2 focus:ring-[#0f295c]/20"
+                        className={inputErrorClass(
+                          Boolean(showFieldError("budgetHead")),
+                          "w-full h-10 rounded-lg border bg-white px-3 text-sm font-mono text-slate-900 placeholder:text-slate-400",
+                        )}
                       />
+                      {showFieldError("budgetHead") && (
+                        <p className="mt-1 text-[11px] font-medium text-rose-600">
+                          {showFieldError("budgetHead")}
+                        </p>
+                      )}
                     </div>
                     <div>
                       <label
@@ -680,13 +909,23 @@ export default function ProjectsOnboardingPage() {
                       <input
                         id="proj-ddo-code"
                         required
+                        maxLength={80}
                         value={form.ddoCode}
+                        aria-invalid={Boolean(showFieldError("ddoCode"))}
                         onChange={(e) =>
-                          setForm({ ...form, ddoCode: e.target.value })
+                          setForm({ ...form, ddoCode: sanitizeCode(e.target.value, 80) })
                         }
                         placeholder="DDO-1029"
-                        className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm font-mono text-slate-900 placeholder:text-slate-400 focus:border-[#0f295c] focus:outline-none focus:ring-2 focus:ring-[#0f295c]/20"
+                        className={inputErrorClass(
+                          Boolean(showFieldError("ddoCode")),
+                          "w-full h-10 rounded-lg border bg-white px-3 text-sm font-mono uppercase text-slate-900 placeholder:text-slate-400",
+                        )}
                       />
+                      {showFieldError("ddoCode") && (
+                        <p className="mt-1 text-[11px] font-medium text-rose-600">
+                          {showFieldError("ddoCode")}
+                        </p>
+                      )}
                     </div>
                   </div>
 
@@ -701,15 +940,28 @@ export default function ProjectsOnboardingPage() {
                       id="proj-valid-until"
                       required
                       type="date"
-                      min={new Date(Date.now() + 86400000)
-                        .toISOString()
-                        .slice(0, 10)}
+                      min={
+                        editingProject
+                          ? undefined
+                          : new Date(Date.now() + 86400000)
+                              .toISOString()
+                              .slice(0, 10)
+                      }
                       value={form.validUntil}
+                      aria-invalid={Boolean(showFieldError("validUntil"))}
                       onChange={(e) =>
                         setForm({ ...form, validUntil: e.target.value })
                       }
-                      className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-[#0f295c] focus:outline-none focus:ring-2 focus:ring-[#0f295c]/20"
+                      className={inputErrorClass(
+                        Boolean(showFieldError("validUntil")),
+                        "w-full h-10 rounded-lg border bg-white px-3 text-sm text-slate-900",
+                      )}
                     />
+                    {showFieldError("validUntil") && (
+                      <p className="mt-1 text-[11px] font-medium text-rose-600">
+                        {showFieldError("validUntil")}
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -718,7 +970,7 @@ export default function ProjectsOnboardingPage() {
                   <button
                     type="button"
                     disabled={submitting}
-                    onClick={() => setModalOpen(false)}
+                    onClick={closeModal}
                     className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 transition-colors cursor-pointer"
                   >
                     Cancel
@@ -729,7 +981,11 @@ export default function ProjectsOnboardingPage() {
                     className="inline-flex items-center gap-1.5 rounded-lg bg-[#0f295c] px-4 py-2 text-xs font-semibold text-white hover:bg-[#17397d] disabled:opacity-50 transition-colors cursor-pointer"
                   >
                     {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                    {submitting ? "Saving..." : "Register Project"}
+                    {submitting
+                      ? "Saving..."
+                      : editingProject
+                        ? "Save Changes"
+                        : "Register Project"}
                   </button>
                 </div>
               </form>

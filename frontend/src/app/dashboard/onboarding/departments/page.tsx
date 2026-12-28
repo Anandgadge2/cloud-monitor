@@ -2,22 +2,23 @@
 
 import React, { useMemo, useState } from "react";
 import {
+  AlertTriangle,
   Building2,
   CheckCircle2,
   Clock,
+  Download,
+  Eye,
   IndianRupee,
   Loader2,
+  Pencil,
   Plus,
   Search,
   Upload,
   X,
 } from "lucide-react";
 import { useDashboardUser } from "@/components/layout/DashboardShell";
-import {
-  RowsPlaceholder,
-  Retry,
-  useResource,
-} from "@/components/dashboard/queries";
+import { Retry, useResource } from "@/components/dashboard/queries";
+import { TableSkeleton } from "@/components/ui/Skeleton";
 import { useClientPagination } from "@/components/dashboard/PagedList";
 import {
   OnboardingHeader,
@@ -32,13 +33,53 @@ import {
   ViewEyeButton,
 } from "@/components/ui/RecordDetailsModal";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { apiUrl, uploadEvidence } from "@/lib/api";
+import { apiUrl, openApiDocument, uploadEvidence } from "@/lib/api";
+import { cleanNumericCell, normalizeHeaderKey, parseCsv } from "@/lib/csv";
 import { formatDate, formatINR } from "@/lib/utils";
+import {
+  inputErrorClass,
+  sanitizeCode,
+  sanitizeDecimal,
+  sanitizeGstin,
+  sanitizeTan,
+  validateCode,
+  validateEmail,
+  validateGstin,
+  validateHttpsOrUploadUrl,
+  validateMoney,
+  validateTan,
+  validateText,
+} from "@/lib/validation";
 import type { DepartmentRecord, OnboardingStatus } from "@/types/portal";
 
 const SAMPLE_DEPT_CSV = `code,name,allocatedBudget,nodalOfficerEmail,gstin,tan
-AGRI,Agriculture Department,5000000,nodal.agri@maharashtra.gov.in,,
-EDU,School Education Department,4000000,nodal.edu@maharashtra.gov.in,,`;
+EDU,School Education Department,4000000,nodal.edu@maharashtra.gov.in,,
+TOUR,Tourism Department,2500000,nodal.tour@maharashtra.gov.in,,`;
+
+const DEPT_HEADER_ALIASES: Record<string, string> = {
+  code: "code",
+  deptcode: "code",
+  departmentcode: "code",
+  deptid: "code",
+  name: "name",
+  departmentname: "name",
+  deptname: "name",
+  namemr: "nameMr",
+  marathiname: "nameMr",
+  allocatedbudget: "allocatedBudget",
+  budget: "allocatedBudget",
+  nodalofficeremail: "nodalOfficerEmail",
+  nodalemail: "nodalOfficerEmail",
+  email: "nodalOfficerEmail",
+  gstin: "gstin",
+  gst: "gstin",
+  gstno: "gstin",
+  tan: "tan",
+  tanno: "tan",
+  address: "address",
+  kycdocurl: "kycDocUrl",
+  kycurl: "kycDocUrl",
+};
 
 export default function DepartmentsOnboardingPage() {
   const { user } = useDashboardUser();
@@ -62,10 +103,12 @@ export default function DepartmentsOnboardingPage() {
   } | null>(null);
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingDept, setEditingDept] = useState<DepartmentRecord | null>(null);
   const [selectedDept, setSelectedDept] = useState<DepartmentRecord | null>(
     null,
   );
   const [modalError, setModalError] = useState<string | null>(null);
+  const [submittedOnce, setSubmittedOnce] = useState(false);
   const [mode, setMode] = useState<"single" | "bulk">("single");
   const [submitting, setSubmitting] = useState(false);
 
@@ -81,11 +124,104 @@ export default function DepartmentsOnboardingPage() {
     kycDocUrl: "",
   });
 
+  const resetForm = () => {
+    setForm({
+      code: "",
+      name: "",
+      nameMr: "",
+      allocatedBudget: "",
+      nodalOfficerEmail: "",
+      gstin: "",
+      tan: "",
+      address: "",
+      kycDocUrl: "",
+    });
+    setKycFileName("");
+    setKycUploadError(null);
+    setSubmittedOnce(false);
+  };
+
+  const closeModal = () => {
+    setModalOpen(false);
+    setEditingDept(null);
+    setModalError(null);
+    setSubmittedOnce(false);
+  };
+
+  const openEdit = (dept: DepartmentRecord) => {
+    setSelectedDept(null);
+    setEditingDept(dept);
+    setMode("single");
+    setModalError(null);
+    setSubmittedOnce(false);
+    setKycFileName("");
+    setKycUploadError(null);
+    setForm({
+      code: dept.code || "",
+      name: dept.name || "",
+      nameMr: dept.nameMr || "",
+      allocatedBudget: dept.allocatedBudget
+        ? String(dept.allocatedBudget)
+        : "0",
+      nodalOfficerEmail: dept.nodalOfficerEmail || "",
+      gstin: dept.gstin || "",
+      tan: dept.tan || "",
+      address: dept.address || "",
+      kycDocUrl: dept.kycDocUrl || "",
+    });
+    setModalOpen(true);
+  };
+
   const [bulkCsv, setBulkCsv] = useState(SAMPLE_DEPT_CSV);
-  const [bulkSummary, setBulkSummary] = useState<string | null>(null);
+  const [bulkFileName, setBulkFileName] = useState("");
+  const [bulkResult, setBulkResult] = useState<{
+    created: number;
+    errors: string[];
+  } | null>(null);
   const [kycUploading, setKycUploading] = useState(false);
+  const [kycOpening, setKycOpening] = useState(false);
   const [kycFileName, setKycFileName] = useState("");
   const [kycUploadError, setKycUploadError] = useState<string | null>(null);
+
+  const handleBulkFileSelect = async (file: File | undefined) => {
+    if (!file) return;
+    setModalError(null);
+    setBulkResult(null);
+    try {
+      const text = await file.text();
+      setBulkCsv(text);
+      setBulkFileName(file.name);
+    } catch {
+      setModalError("Could not read the selected CSV file.");
+    }
+  };
+
+  const handleDownloadTemplate = () => {
+    const blob = new Blob([SAMPLE_DEPT_CSV + "\n"], {
+      type: "text/csv;charset=utf-8;",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "departments-template.csv";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const parsedBulkPreview = useMemo(() => {
+    const parsed = parseCsv(bulkCsv);
+    const mappedHeaders = parsed.headers.map(
+      (h) => DEPT_HEADER_ALIASES[normalizeHeaderKey(h)] ?? h.trim(),
+    );
+    return {
+      headers: mappedHeaders,
+      rowCount: parsed.rows.length,
+      hasCode: mappedHeaders.includes("code"),
+      hasName: mappedHeaders.includes("name"),
+    };
+  }, [bulkCsv]);
 
   const handleKycUpload = async (file: File | undefined) => {
     if (!file) return;
@@ -127,48 +263,106 @@ export default function DepartmentsOnboardingPage() {
 
   const pager = useClientPagination(filtered, `${search}|${statusFilter}`, 20);
 
+  const fieldErrors = useMemo(
+    () => ({
+      code: validateCode(form.code, { required: true, label: "Department code" }),
+      name: validateText(form.name, {
+        required: true,
+        label: "Department name",
+        minLen: 2,
+        maxLen: 200,
+      }),
+      nameMr: validateText(form.nameMr, {
+        required: false,
+        label: "Marathi name",
+        minLen: 1,
+        maxLen: 200,
+      }),
+      allocatedBudget: validateMoney(form.allocatedBudget, {
+        required: false,
+        allowZero: true,
+        label: "Allocated budget",
+      }),
+      nodalOfficerEmail: validateEmail(form.nodalOfficerEmail, false),
+      gstin: validateGstin(form.gstin, false),
+      tan: validateTan(form.tan, false),
+      address: validateText(form.address, {
+        required: false,
+        label: "Address",
+        minLen: 3,
+        maxLen: 500,
+      }),
+      kycDocUrl: validateHttpsOrUploadUrl(form.kycDocUrl, false),
+    }),
+    [form],
+  );
+
+  const showFieldError = (key: keyof typeof fieldErrors) => {
+    if (!fieldErrors[key]) return null;
+    if (submittedOnce) return fieldErrors[key];
+    return form[key].trim() ? fieldErrors[key] : null;
+  };
+
   const handleSingleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitting(true);
+    setSubmittedOnce(true);
     setFeedback(null);
     setModalError(null);
+
+    const validationIssues = Object.entries(fieldErrors)
+      .filter(([, err]) => Boolean(err))
+      .map(([, err]) => err as string);
+    if (validationIssues.length > 0) {
+      setModalError(
+        `Please fix the highlighted fields: ${validationIssues[0]}`,
+      );
+      return;
+    }
+
+    setSubmitting(true);
     try {
-      await apiJson("/api/departments", {
-        method: "POST",
-        body: JSON.stringify({
-          code: form.code.trim().toUpperCase(),
-          name: form.name.trim(),
-          nameMr: form.nameMr.trim() || undefined,
-          allocatedBudget: form.allocatedBudget.trim() || "0",
-          nodalOfficerEmail: form.nodalOfficerEmail.trim() || undefined,
-          gstin: form.gstin.trim().toUpperCase() || undefined,
-          tan: form.tan.trim().toUpperCase() || undefined,
-          address: form.address.trim() || undefined,
-          kycDocUrl: form.kycDocUrl.trim() || undefined,
-        }),
-      });
-      setFeedback({
-        type: "success",
-        text: `Registered "${form.name}" (${form.code.toUpperCase()}).`,
-      });
-      setModalOpen(false);
-      setForm({
-        code: "",
-        name: "",
-        nameMr: "",
-        allocatedBudget: "",
-        nodalOfficerEmail: "",
-        gstin: "",
-        tan: "",
-        address: "",
-        kycDocUrl: "",
-      });
-      setKycFileName("");
-      setKycUploadError(null);
+      const payload = {
+        code: form.code.trim().toUpperCase(),
+        name: form.name.trim(),
+        nameMr: form.nameMr.trim() || (editingDept ? null : undefined),
+        allocatedBudget: form.allocatedBudget.trim() || "0",
+        nodalOfficerEmail:
+          form.nodalOfficerEmail.trim() || (editingDept ? null : undefined),
+        gstin:
+          form.gstin.trim().toUpperCase() || (editingDept ? null : undefined),
+        tan: form.tan.trim().toUpperCase() || (editingDept ? null : undefined),
+        address: form.address.trim() || (editingDept ? null : undefined),
+        kycDocUrl: form.kycDocUrl.trim() || (editingDept ? null : undefined),
+      };
+      if (editingDept) {
+        await apiJson(`/api/departments/${editingDept.id}`, {
+          method: "PATCH",
+          body: JSON.stringify(payload),
+        });
+        setFeedback({
+          type: "success",
+          text: `Updated "${form.name.trim()}" (${form.code.trim().toUpperCase()}).`,
+        });
+      } else {
+        await apiJson("/api/departments", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        setFeedback({
+          type: "success",
+          text: `Registered "${form.name.trim()}" (${form.code.trim().toUpperCase()}).`,
+        });
+      }
+      closeModal();
+      resetForm();
       await loadDepartments();
     } catch (err) {
       setModalError(
-        err instanceof Error ? err.message : "Failed to register department",
+        err instanceof Error
+          ? err.message
+          : editingDept
+            ? "Failed to update department"
+            : "Failed to register department",
       );
     } finally {
       setSubmitting(false);
@@ -180,39 +374,93 @@ export default function DepartmentsOnboardingPage() {
     setSubmitting(true);
     setFeedback(null);
     setModalError(null);
-    setBulkSummary(null);
+    setBulkResult(null);
 
-    const lines = bulkCsv
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter(Boolean);
-    if (lines.length < 2) {
-      setModalError("Provide a header row plus at least one department row.");
+    const parsed = parseCsv(bulkCsv);
+    if (parsed.headers.length === 0 || parsed.rows.length === 0) {
+      setModalError(
+        "Provide a header row plus at least one department row (columns: code,name,...).",
+      );
       setSubmitting(false);
       return;
     }
 
-    const headers = lines[0].split(",").map((h) => h.trim());
+    const headers = parsed.headers.map(
+      (h) => DEPT_HEADER_ALIASES[normalizeHeaderKey(h)] ?? h.trim(),
+    );
+    if (!headers.includes("code") || !headers.includes("name")) {
+      setModalError(
+        'CSV header must include both "code" and "name" columns.',
+      );
+      setSubmitting(false);
+      return;
+    }
+
     let created = 0;
     const errors: string[] = [];
+    const seenCodesInCsv = new Set<string>();
 
-    for (let i = 1; i < lines.length; i++) {
-      const cols = lines[i].split(",").map((c) => c.trim());
+    for (let i = 0; i < parsed.rows.length; i++) {
+      const cols = parsed.rows[i];
+      const rowNum = i + 2; // 1-indexed including header row
       const row: Record<string, string> = {};
       headers.forEach((h, idx) => {
-        row[h] = cols[idx] ?? "";
+        row[h] = (cols[idx] ?? "").trim();
       });
-      if (!row.code || !row.name) {
-        errors.push(`Row ${i}: missing code or name`);
+
+      const codeUpper = (row.code ?? "").toUpperCase();
+      const cleanedBudget = row.allocatedBudget
+        ? cleanNumericCell(row.allocatedBudget)
+        : "";
+
+      const rowErrors = [
+        validateCode(codeUpper, { required: true, label: "code" }),
+        validateText(row.name ?? "", {
+          required: true,
+          label: "name",
+          minLen: 2,
+          maxLen: 200,
+        }),
+        validateMoney(cleanedBudget, {
+          required: false,
+          allowZero: true,
+          label: "allocatedBudget",
+        }),
+        validateEmail(row.nodalOfficerEmail ?? "", false),
+        validateGstin(row.gstin ?? "", false),
+        validateTan(row.tan ?? "", false),
+        validateText(row.address ?? "", {
+          required: false,
+          label: "address",
+          minLen: 3,
+          maxLen: 500,
+        }),
+        validateHttpsOrUploadUrl(row.kycDocUrl ?? "", false),
+      ].filter(Boolean);
+
+      if (rowErrors.length > 0) {
+        errors.push(`Row ${rowNum} (${codeUpper || "blank"}): ${rowErrors[0]}`);
         continue;
       }
+
+      if (seenCodesInCsv.has(codeUpper)) {
+        errors.push(
+          `Row ${rowNum} (${codeUpper}): Duplicate department code in this CSV.`,
+        );
+        continue;
+      }
+      seenCodesInCsv.add(codeUpper);
+
       try {
         await apiJson("/api/departments", {
           method: "POST",
           body: JSON.stringify({
-            code: row.code.toUpperCase(),
+            code: codeUpper,
             name: row.name,
-            allocatedBudget: row.allocatedBudget || "0",
+            ...(row.nameMr ? { nameMr: row.nameMr } : {}),
+            ...(row.address ? { address: row.address } : {}),
+            ...(row.kycDocUrl ? { kycDocUrl: row.kycDocUrl } : {}),
+            allocatedBudget: cleanedBudget || "0",
             nodalOfficerEmail: row.nodalOfficerEmail || undefined,
             gstin: row.gstin ? row.gstin.toUpperCase() : undefined,
             tan: row.tan ? row.tan.toUpperCase() : undefined,
@@ -221,16 +469,27 @@ export default function DepartmentsOnboardingPage() {
         created += 1;
       } catch (err) {
         errors.push(
-          `Row ${i} (${row.code}): ${err instanceof Error ? err.message : "failed"}`,
+          `Row ${rowNum} (${codeUpper}): ${err instanceof Error ? err.message : "failed"}`,
         );
       }
     }
 
-    setBulkSummary(
-      `Created ${created} department(s).${errors.length ? ` Failed: ${errors.join("; ")}` : ""}`,
-    );
     await loadDepartments();
     setSubmitting(false);
+
+    if (created > 0 && errors.length === 0) {
+      setFeedback({
+        type: "success",
+        text: `Imported ${created} department(s) successfully. They are now pending independent verification.`,
+      });
+      setBulkCsv(SAMPLE_DEPT_CSV);
+      setBulkFileName("");
+      setBulkResult(null);
+      closeModal();
+      return;
+    }
+
+    setBulkResult({ created, errors });
   };
 
   const approvedCount = departments.filter((d) => d.status === "APPROVED").length;
@@ -247,9 +506,11 @@ export default function DepartmentsOnboardingPage() {
               <button
                 type="button"
                 onClick={() => {
+                  setEditingDept(null);
                   setModalError(null);
                   setMode("bulk");
-                  setBulkSummary(null);
+                  setBulkResult(null);
+                  setBulkFileName("");
                   setModalOpen(true);
                 }}
                 className="inline-flex items-center gap-1.5 h-9 rounded-lg border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
@@ -260,6 +521,8 @@ export default function DepartmentsOnboardingPage() {
               <button
                 type="button"
                 onClick={() => {
+                  setEditingDept(null);
+                  resetForm();
                   setModalError(null);
                   setMode("single");
                   setModalOpen(true);
@@ -384,9 +647,7 @@ export default function DepartmentsOnboardingPage() {
       {/* Table */}
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
         {loading ? (
-          <div className="p-4">
-            <RowsPlaceholder rows={5} />
-          </div>
+          <TableSkeleton rows={5} cols={6} showToolbar={false} className="border-0 rounded-none" />
         ) : deptQuery.isError ? (
           <div className="p-6 text-center">
             <Retry retry={() => void deptQuery.refetch()} />
@@ -408,7 +669,7 @@ export default function DepartmentsOnboardingPage() {
                 <th className="px-4 py-3 text-left">Nodal Officer</th>
                 <th className="px-4 py-3 text-right">Allocated Budget</th>
                 <th className="px-4 py-3 text-left">Status</th>
-                <th className="px-4 py-3 text-center w-16">View</th>
+                <th className="px-4 py-3 text-center w-28">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -447,10 +708,23 @@ export default function DepartmentsOnboardingPage() {
                     <StatusBadge status={dept.status} />
                   </td>
                   <td className="px-4 py-3 text-center">
-                    <ViewEyeButton
-                      onClick={() => setSelectedDept(dept)}
-                      label={`View details for ${dept.name}`}
-                    />
+                    <div className="inline-flex items-center gap-1.5">
+                      {canCreate && (
+                        <button
+                          type="button"
+                          onClick={() => openEdit(dept)}
+                          aria-label={`Edit details for ${dept.name}`}
+                          title={`Edit ${dept.name}`}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:border-[#b94700] hover:bg-orange-50 hover:text-[#b94700] transition-colors cursor-pointer"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      <ViewEyeButton
+                        onClick={() => setSelectedDept(dept)}
+                        label={`View details for ${dept.name}`}
+                      />
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -494,52 +768,72 @@ export default function DepartmentsOnboardingPage() {
               ]
             : []
         }
+        footer={
+          selectedDept && canCreate ? (
+            <button
+              type="button"
+              onClick={() => openEdit(selectedDept)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#b94700] px-4 py-2 text-xs font-semibold text-white hover:bg-[#8f3800] transition-colors cursor-pointer"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+              Edit Department
+            </button>
+          ) : undefined
+        }
       />
 
       {/* Modal: Single or Bulk Multiple Departments */}
       <Modal
         open={modalOpen}
-        onClose={() => setModalOpen(false)}
+        onClose={closeModal}
         busy={submitting}
         size="xl"
         icon={Building2}
         title={
-          mode === "single"
-            ? "Register Department"
-            : "Register Multiple Departments (CSV)"
+          editingDept
+            ? "Edit Department"
+            : mode === "single"
+              ? "Register Department"
+              : "Register Multiple Departments (CSV)"
         }
-        subtitle="New departments enter the approvals queue for independent verification."
+        subtitle={
+          editingDept
+            ? `Update details for ${editingDept.code}.`
+            : "New departments enter the approvals queue for independent verification."
+        }
       >
-        <div className="flex rounded-lg bg-slate-100 p-1 mb-4">
-          <button
-            type="button"
-            onClick={() => {
-              setModalError(null);
-              setMode("single");
-            }}
-            className={`flex-1 rounded-md py-1.5 text-xs font-semibold cursor-pointer ${
-              mode === "single"
-                ? "bg-white text-slate-900 shadow-sm"
-                : "text-slate-600"
-            }`}
-          >
-            Single Department
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setModalError(null);
-              setMode("bulk");
-            }}
-            className={`flex-1 rounded-md py-1.5 text-xs font-semibold cursor-pointer ${
-              mode === "bulk"
-                ? "bg-white text-slate-900 shadow-sm"
-                : "text-slate-600"
-            }`}
-          >
-            Multiple (CSV Bulk)
-          </button>
-        </div>
+        {!editingDept && (
+          <div className="flex rounded-lg bg-slate-100 p-1 mb-4">
+            <button
+              type="button"
+              onClick={() => {
+                setModalError(null);
+                setMode("single");
+              }}
+              className={`flex-1 rounded-md py-1.5 text-xs font-semibold cursor-pointer ${
+                mode === "single"
+                  ? "bg-white text-slate-900 shadow-sm"
+                  : "text-slate-600"
+              }`}
+            >
+              Single Department
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setModalError(null);
+                setMode("bulk");
+              }}
+              className={`flex-1 rounded-md py-1.5 text-xs font-semibold cursor-pointer ${
+                mode === "bulk"
+                  ? "bg-white text-slate-900 shadow-sm"
+                  : "text-slate-600"
+              }`}
+            >
+              Multiple (CSV Bulk)
+            </button>
+          </div>
+        )}
 
         {modalError && (
           <div
@@ -551,128 +845,268 @@ export default function DepartmentsOnboardingPage() {
         )}
 
             {mode === "single" ? (
-              <form onSubmit={handleSingleSubmit} className="space-y-3">
+              <form
+                onSubmit={handleSingleSubmit}
+                noValidate
+                className="space-y-3"
+              >
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    <label
+                      htmlFor="dept-code"
+                      className="block text-xs font-semibold text-slate-700 mb-1"
+                    >
                       Department Code *
                     </label>
                     <input
+                      id="dept-code"
                       required
+                      maxLength={50}
                       value={form.code}
+                      aria-invalid={Boolean(showFieldError("code"))}
                       onChange={(e) =>
-                        setForm({ ...form, code: e.target.value.toUpperCase() })
+                        setForm({ ...form, code: sanitizeCode(e.target.value) })
                       }
                       placeholder="AGRI"
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono"
+                      className={inputErrorClass(
+                        Boolean(showFieldError("code")),
+                        "w-full rounded-lg border px-3 py-2 text-sm font-mono",
+                      )}
                     />
+                    {showFieldError("code") && (
+                      <p className="mt-1 text-[11px] font-medium text-rose-600">
+                        {showFieldError("code")}
+                      </p>
+                    )}
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    <label
+                      htmlFor="dept-budget"
+                      className="block text-xs font-semibold text-slate-700 mb-1"
+                    >
                       Allocated Budget (INR)
                     </label>
                     <input
-                      type="number"
-                      min="0"
-                      step="0.01"
+                      id="dept-budget"
+                      type="text"
+                      inputMode="decimal"
                       value={form.allocatedBudget}
+                      aria-invalid={Boolean(showFieldError("allocatedBudget"))}
                       onChange={(e) =>
-                        setForm({ ...form, allocatedBudget: e.target.value })
+                        setForm({
+                          ...form,
+                          allocatedBudget: sanitizeDecimal(e.target.value, 2, 14),
+                        })
                       }
                       placeholder="5000000 (defaults to 0)"
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                      className={inputErrorClass(
+                        Boolean(showFieldError("allocatedBudget")),
+                        "w-full rounded-lg border px-3 py-2 text-sm tabular-nums",
+                      )}
                     />
+                    {showFieldError("allocatedBudget") && (
+                      <p className="mt-1 text-[11px] font-medium text-rose-600">
+                        {showFieldError("allocatedBudget")}
+                      </p>
+                    )}
                   </div>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label
+                    htmlFor="dept-name"
+                    className="block text-xs font-semibold text-slate-700 mb-1"
+                  >
                     Department Name *
                   </label>
                   <input
+                    id="dept-name"
                     required
+                    maxLength={200}
                     value={form.name}
+                    aria-invalid={Boolean(showFieldError("name"))}
                     onChange={(e) => setForm({ ...form, name: e.target.value })}
                     placeholder="Agriculture Department"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    className={inputErrorClass(
+                      Boolean(showFieldError("name")),
+                      "w-full rounded-lg border px-3 py-2 text-sm",
+                    )}
                   />
+                  {showFieldError("name") && (
+                    <p className="mt-1 text-[11px] font-medium text-rose-600">
+                      {showFieldError("name")}
+                    </p>
+                  )}
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    <label
+                      htmlFor="dept-email"
+                      className="block text-xs font-semibold text-slate-700 mb-1"
+                    >
                       Nodal Officer Email
                     </label>
                     <input
+                      id="dept-email"
                       type="email"
+                      maxLength={254}
                       value={form.nodalOfficerEmail}
+                      aria-invalid={Boolean(showFieldError("nodalOfficerEmail"))}
                       onChange={(e) =>
                         setForm({ ...form, nodalOfficerEmail: e.target.value })
                       }
                       placeholder="nodal@maharashtra.gov.in"
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                      className={inputErrorClass(
+                        Boolean(showFieldError("nodalOfficerEmail")),
+                        "w-full rounded-lg border px-3 py-2 text-sm",
+                      )}
                     />
+                    {showFieldError("nodalOfficerEmail") && (
+                      <p className="mt-1 text-[11px] font-medium text-rose-600">
+                        {showFieldError("nodalOfficerEmail")}
+                      </p>
+                    )}
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    <label
+                      htmlFor="dept-name-mr"
+                      className="block text-xs font-semibold text-slate-700 mb-1"
+                    >
                       Marathi Name (optional)
                     </label>
                     <input
+                      id="dept-name-mr"
+                      maxLength={200}
                       value={form.nameMr}
+                      aria-invalid={Boolean(showFieldError("nameMr"))}
                       onChange={(e) =>
                         setForm({ ...form, nameMr: e.target.value })
                       }
                       placeholder="कृषी विभाग"
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                      className={inputErrorClass(
+                        Boolean(showFieldError("nameMr")),
+                        "w-full rounded-lg border px-3 py-2 text-sm",
+                      )}
                     />
+                    {showFieldError("nameMr") && (
+                      <p className="mt-1 text-[11px] font-medium text-rose-600">
+                        {showFieldError("nameMr")}
+                      </p>
+                    )}
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      GSTIN (optional)
-                    </label>
+                    <div className="flex items-center justify-between mb-1">
+                      <label
+                        htmlFor="dept-gstin"
+                        className="block text-xs font-semibold text-slate-700"
+                      >
+                        GSTIN (optional)
+                      </label>
+                      <span
+                        className={`text-[10px] font-mono tabular-nums ${
+                          form.gstin && !fieldErrors.gstin
+                            ? "text-emerald-700 font-semibold"
+                            : "text-slate-400"
+                        }`}
+                      >
+                        {form.gstin.length}/15
+                      </span>
+                    </div>
                     <input
+                      id="dept-gstin"
                       value={form.gstin}
+                      aria-invalid={Boolean(showFieldError("gstin"))}
                       onChange={(e) =>
                         setForm({
                           ...form,
-                          gstin: e.target.value.toUpperCase(),
+                          gstin: sanitizeGstin(e.target.value),
                         })
                       }
                       maxLength={15}
-                      pattern="^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$"
-                      title="15-character GSTIN (e.g. 27AAAAA0000A1Z5)"
                       placeholder="27AAAAA0000A1Z5"
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono"
+                      className={inputErrorClass(
+                        Boolean(showFieldError("gstin")),
+                        "w-full rounded-lg border px-3 py-2 text-sm font-mono uppercase",
+                      )}
                     />
+                    {showFieldError("gstin") ? (
+                      <p className="mt-1 text-[11px] font-medium text-rose-600">
+                        {showFieldError("gstin")}
+                      </p>
+                    ) : (
+                      <p className="mt-1 text-[10px] text-slate-400">
+                        Format: 2 digits + 5 letters + 4 digits + 1 letter + 1 alnum + Z + 1 alnum
+                      </p>
+                    )}
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      TAN (optional)
-                    </label>
+                    <div className="flex items-center justify-between mb-1">
+                      <label
+                        htmlFor="dept-tan"
+                        className="block text-xs font-semibold text-slate-700"
+                      >
+                        TAN (optional)
+                      </label>
+                      <span
+                        className={`text-[10px] font-mono tabular-nums ${
+                          form.tan && !fieldErrors.tan
+                            ? "text-emerald-700 font-semibold"
+                            : "text-slate-400"
+                        }`}
+                      >
+                        {form.tan.length}/10
+                      </span>
+                    </div>
                     <input
+                      id="dept-tan"
                       value={form.tan}
+                      aria-invalid={Boolean(showFieldError("tan"))}
                       onChange={(e) =>
-                        setForm({ ...form, tan: e.target.value.toUpperCase() })
+                        setForm({ ...form, tan: sanitizeTan(e.target.value) })
                       }
                       maxLength={10}
-                      pattern="^[A-Z]{4}[0-9]{5}[A-Z]$"
-                      title="10-character TAN (e.g. MUMM12345A)"
                       placeholder="MUMM12345A"
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono"
+                      className={inputErrorClass(
+                        Boolean(showFieldError("tan")),
+                        "w-full rounded-lg border px-3 py-2 text-sm font-mono uppercase",
+                      )}
                     />
+                    {showFieldError("tan") ? (
+                      <p className="mt-1 text-[11px] font-medium text-rose-600">
+                        {showFieldError("tan")}
+                      </p>
+                    ) : (
+                      <p className="mt-1 text-[10px] text-slate-400">
+                        Format: 4 letters + 5 digits + 1 letter (10 chars)
+                      </p>
+                    )}
                   </div>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label
+                    htmlFor="dept-address"
+                    className="block text-xs font-semibold text-slate-700 mb-1"
+                  >
                     Address (optional)
                   </label>
                   <input
+                    id="dept-address"
                     value={form.address}
+                    aria-invalid={Boolean(showFieldError("address"))}
                     onChange={(e) =>
                       setForm({ ...form, address: e.target.value })
                     }
                     placeholder="Mantralaya, Mumbai 400032"
                     maxLength={500}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    className={inputErrorClass(
+                      Boolean(showFieldError("address")),
+                      "w-full rounded-lg border px-3 py-2 text-sm",
+                    )}
                   />
+                  {showFieldError("address") && (
+                    <p className="mt-1 text-[11px] font-medium text-rose-600">
+                      {showFieldError("address")}
+                    </p>
+                  )}
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -707,10 +1141,39 @@ export default function DepartmentsOnboardingPage() {
                       />
                     </label>
                     {form.kycDocUrl && (
-                      <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        {kycFileName || "Uploaded"}
-                      </span>
+                      <>
+                        <button
+                          type="button"
+                          disabled={kycOpening}
+                          onClick={async () => {
+                            setKycOpening(true);
+                            setModalError(null);
+                            try {
+                              await openApiDocument(form.kycDocUrl);
+                            } catch (err) {
+                              setModalError(
+                                err instanceof Error
+                                  ? err.message
+                                  : "Unable to open document.",
+                              );
+                            } finally {
+                              setKycOpening(false);
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#0f295c]/30 bg-white px-3 py-2 text-xs font-semibold text-[#0f295c] hover:border-[#0f295c] hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+                        >
+                          {kycOpening ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Eye className="w-3.5 h-3.5" />
+                          )}
+                          View
+                        </button>
+                        <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          {kycFileName || "Uploaded"}
+                        </span>
+                      </>
                     )}
                   </div>
                   {kycUploadError && (
@@ -719,19 +1182,28 @@ export default function DepartmentsOnboardingPage() {
                       <input
                         type="url"
                         value={form.kycDocUrl}
+                        aria-invalid={Boolean(showFieldError("kycDocUrl"))}
                         onChange={(e) =>
                           setForm({ ...form, kycDocUrl: e.target.value })
                         }
                         placeholder="Fallback URL: https://..."
-                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                        className={inputErrorClass(
+                          Boolean(showFieldError("kycDocUrl")),
+                          "w-full rounded-lg border px-3 py-2 text-sm",
+                        )}
                       />
+                      {showFieldError("kycDocUrl") && (
+                        <p className="text-[11px] font-medium text-rose-600">
+                          {showFieldError("kycDocUrl")}
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>
                 <div className="flex justify-end gap-2 pt-3">
                   <button
                     type="button"
-                    onClick={() => setModalOpen(false)}
+                    onClick={closeModal}
                     className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 cursor-pointer"
                   >
                     Cancel
@@ -741,39 +1213,129 @@ export default function DepartmentsOnboardingPage() {
                     disabled={submitting}
                     className="rounded-lg bg-[#0f295c] px-4 py-2 text-xs font-semibold text-white hover:bg-[#17397d] disabled:opacity-50 cursor-pointer"
                   >
-                    {submitting ? "Saving..." : "Register Department"}
+                    {submitting
+                      ? "Saving..."
+                      : editingDept
+                        ? "Save Changes"
+                        : "Register Department"}
                   </button>
                 </div>
               </form>
             ) : (
-              <form onSubmit={handleBulkSubmit} className="space-y-3">
-                <p className="text-xs text-slate-600">
-                  Paste rows in CSV format to register multiple departments in
-                  one go. Columns:{" "}
-                  <code className="bg-slate-100 px-1 rounded">
-                    code,name,allocatedBudget,nodalOfficerEmail,gstin,tan
-                  </code>
-                  <span className="block mt-1 text-[11px] text-slate-500">
-                    Optional columns also supported: <code>nameMr</code>,{" "}
-                    <code>address</code>, <code>kycDocUrl</code>.
+              <form onSubmit={handleBulkSubmit} noValidate className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">
+                      <Upload className="w-3.5 h-3.5" />
+                      Choose .csv file
+                      <input
+                        id="dept-bulk-file"
+                        type="file"
+                        accept=".csv,text/csv"
+                        className="sr-only"
+                        onChange={(e) => {
+                          void handleBulkFileSelect(e.target.files?.[0]);
+                          e.target.value = "";
+                        }}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleDownloadTemplate}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      Download Template
+                    </button>
+                  </div>
+                  {bulkFileName && (
+                    <span className="text-xs font-medium text-emerald-700 truncate max-w-[200px]">
+                      Loaded: {bulkFileName}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="dept-bulk-csv"
+                    className="text-xs text-slate-600"
+                  >
+                    Upload a CSV file or paste rows below. Required columns:{" "}
+                    <code className="bg-slate-100 px-1 rounded">code,name</code>
+                  </label>
+                  <span
+                    className={`text-[11px] font-medium tabular-nums shrink-0 ${
+                      parsedBulkPreview.rowCount > 0 &&
+                      parsedBulkPreview.hasCode &&
+                      parsedBulkPreview.hasName
+                        ? "text-emerald-700"
+                        : "text-slate-400"
+                    }`}
+                  >
+                    {parsedBulkPreview.rowCount} row(s) detected
                   </span>
+                </div>
+                <p className="text-[11px] text-slate-500">
+                  Optional columns:{" "}
+                  <code className="bg-slate-100 px-1 rounded">
+                    allocatedBudget,nodalOfficerEmail,gstin,tan,nameMr,address,kycDocUrl
+                  </code>
+                  . Supports quoted commas, Excel UTF-8 BOM, and snake_case headers.
                 </p>
+
                 <textarea
+                  id="dept-bulk-csv"
+                  name="bulkCsv"
                   rows={6}
                   value={bulkCsv}
-                  onChange={(e) => setBulkCsv(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 p-3 text-xs font-mono"
+                  onChange={(e) => {
+                    setBulkCsv(e.target.value);
+                    setBulkResult(null);
+                    setModalError(null);
+                  }}
+                  className="w-full rounded-lg border border-slate-300 p-3 text-xs font-mono focus:border-[#0f295c] focus:outline-none focus:ring-2 focus:ring-[#0f295c]/20"
                 />
-                {bulkSummary && (
-                  <div className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
-                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-                    <span>{bulkSummary}</span>
+
+                {bulkResult && (
+                  <div
+                    role="alert"
+                    className={`flex items-start gap-2 rounded-lg border p-3 text-xs ${
+                      bulkResult.created === 0
+                        ? "border-rose-200 bg-rose-50 text-rose-800"
+                        : bulkResult.errors.length > 0
+                          ? "border-amber-300 bg-amber-50 text-amber-900"
+                          : "border-emerald-200 bg-emerald-50 text-emerald-800"
+                    }`}
+                  >
+                    {bulkResult.created === 0 ||
+                    bulkResult.errors.length > 0 ? (
+                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                    ) : (
+                      <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                    )}
+                    <div className="space-y-1 min-w-0">
+                      <div className="font-semibold">
+                        Created {bulkResult.created} department(s)
+                        {bulkResult.errors.length > 0
+                          ? `, ${bulkResult.errors.length} failed`
+                          : "."}
+                      </div>
+                      {bulkResult.errors.length > 0 && (
+                        <ul className="list-disc pl-4 space-y-0.5 break-words">
+                          {bulkResult.errors.map((err, i) => (
+                            <li key={i}>{err}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
                   </div>
                 )}
+
                 <div className="flex justify-end gap-2 pt-2">
                   <button
                     type="button"
-                    onClick={() => setModalOpen(false)}
+                    disabled={submitting}
+                    onClick={closeModal}
                     className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 cursor-pointer"
                   >
                     Close
@@ -781,8 +1343,11 @@ export default function DepartmentsOnboardingPage() {
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="rounded-lg bg-[#0f295c] px-4 py-2 text-xs font-semibold text-white hover:bg-[#17397d] disabled:opacity-50 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#0f295c] px-4 py-2 text-xs font-semibold text-white hover:bg-[#17397d] disabled:opacity-50 cursor-pointer"
                   >
+                    {submitting && (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    )}
                     {submitting ? "Importing..." : "Import Departments"}
                   </button>
                 </div>

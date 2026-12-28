@@ -9,6 +9,7 @@ import {
   Retry,
 } from "@/components/dashboard/queries";
 import { useActions } from "@/components/dashboard/Actions";
+import { validateEmail, validateText } from "@/lib/validation";
 import type { AuthUser, Role } from "@/types/portal";
 type Account = AuthUser & { isActive: boolean };
 const roles: Role[] = [
@@ -62,12 +63,30 @@ export default function Users() {
             e.preventDefault();
             const form = e.currentTarget;
             const data = Object.fromEntries(new FormData(form));
+            const nameErr = validateText(String(data.name ?? ""), {
+              required: true,
+              label: "Full name",
+              minLen: 2,
+              maxLen: 120,
+            });
+            const emailErr = validateEmail(String(data.email ?? ""), true);
+            const pwd = String(data.password ?? "");
+            const pwdErr =
+              (!edit || pwd.length > 0) && (pwd.length < 14 || pwd.length > 64)
+                ? "Password must be between 14 and 64 characters."
+                : null;
+            if (nameErr || emailErr || pwdErr) {
+              setMessage(nameErr || emailErr || pwdErr || "Invalid input.");
+              return;
+            }
             if (!data.password) delete data.password;
             if (
               await save(
                 "users" + (edit ? "/" + edit.id : ""),
                 {
                   ...data,
+                  name: String(data.name ?? "").trim(),
+                  email: String(data.email ?? "").trim().toLowerCase(),
                   isActive: data.isActive === "on",
                   departmentId: dept ? data.org : null,
                   cloudProviderId: provider ? data.org : null,

@@ -12,6 +12,8 @@ import {
   formatZodError,
   onboardProviderSchema,
   rateCardItemSchema,
+  updateProviderSchema,
+  updateRateCardItemSchema,
   verifyOnboardingSchema,
   verifyRateCardItemSchema,
 } from '../lib/validations';
@@ -385,46 +387,40 @@ router.patch(
         return;
       }
 
-      const body = req.body ?? {};
-      const nextCode =
-        typeof body.code === 'string' && body.code.trim()
-          ? body.code.trim().toUpperCase().slice(0, 32)
-          : existing.code;
-      const nextName =
-        typeof body.name === 'string' && body.name.trim()
-          ? body.name.trim().slice(0, 160)
-          : existing.name;
-      const nextPlatform =
-        typeof body.platform === 'string'
-          ? body.platform.trim().slice(0, 120) || null
-          : existing.platform;
-      const nextMeity =
-        typeof body.meityEmpanelmentNo === 'string' && body.meityEmpanelmentNo.trim()
-          ? body.meityEmpanelmentNo.trim().slice(0, 120)
-          : existing.meityEmpanelmentNo;
-      const nextGstin =
-        typeof body.gstin === 'string'
-          ? body.gstin.trim().toUpperCase().slice(0, 15) || null
-          : existing.gstin;
-      const nextPan =
-        typeof body.pan === 'string'
-          ? body.pan.trim().toUpperCase().slice(0, 10) || null
-          : existing.pan;
-      const nextEmail =
-        typeof body.contactEmail === 'string' && body.contactEmail.trim()
-          ? body.contactEmail.trim().slice(0, 160)
-          : existing.contactEmail;
-      const nextPhone =
-        typeof body.contactPhone === 'string'
-          ? body.contactPhone.trim().slice(0, 30) || null
-          : existing.contactPhone;
-      const nextExpiry =
-        typeof body.agreementExpiry === 'string' && body.agreementExpiry
-          ? new Date(body.agreementExpiry)
-          : existing.agreementExpiry;
+      const parsed = updateProviderSchema.safeParse(req.body);
+      if (!parsed.success) {
+        apiError(
+          res,
+          'Invalid cloud provider update payload',
+          400,
+          formatZodError(parsed.error)
+        );
+        return;
+      }
 
-      if (nextExpiry && Number.isNaN(nextExpiry.getTime())) {
-        apiError(res, 'Invalid agreement expiry date', 400);
+      const data = parsed.data;
+      const nextCode = data.code ?? existing.code;
+      const nextName = data.name ?? existing.name;
+      const nextPlatform =
+        data.platform !== undefined ? data.platform : existing.platform;
+      const nextMeity = data.meityEmpanelmentNo ?? existing.meityEmpanelmentNo;
+      const nextGstin =
+        data.gstin !== undefined ? data.gstin : existing.gstin;
+      const nextPan = data.pan !== undefined ? data.pan : existing.pan;
+      const nextEmail = data.contactEmail ?? existing.contactEmail;
+      const nextPhone =
+        data.contactPhone !== undefined
+          ? data.contactPhone
+          : existing.contactPhone;
+      const nextExpiry = data.agreementExpiry ?? existing.agreementExpiry;
+
+      if (nextGstin && nextPan && nextGstin.slice(2, 12) !== nextPan) {
+        apiError(
+          res,
+          `GSTIN PAN segment (${nextGstin.slice(2, 12)}) must match the PAN (${nextPan})`,
+          400,
+          { gstin: ['GSTIN PAN segment must match the entered PAN'] }
+        );
         return;
       }
 
@@ -440,9 +436,10 @@ router.patch(
       const changedDocs: string[] = [];
       const docUpdates: Partial<Record<(typeof docKeys)[number], string | null>> = {};
       for (const k of docKeys) {
-        if (typeof body[k] === 'string' && body[k].trim() && body[k].trim() !== existing[k]) {
-          changedDocs.push(body[k].trim());
-          docUpdates[k] = body[k].trim();
+        const val = data[k];
+        if (val && val !== existing[k]) {
+          changedDocs.push(val);
+          docUpdates[k] = val;
         }
       }
       if (changedDocs.length > 0 && !(await ownsFiles(user, changedDocs))) {
@@ -858,6 +855,149 @@ router.post(
 );
 
 router.patch(
+  '/:id/rate-cards/:itemId',
+  requireAuth,
+  requireRole([Role.CSP_PROVIDER, Role.MAHAIT_ADMIN]),
+  async (req, res) => {
+    try {
+      const user = req.user!;
+      const id = String(req.params.id);
+      const itemId = String(req.params.itemId);
+
+      if (
+        user.role === Role.CSP_PROVIDER &&
+        user.cloudProviderId &&
+        user.cloudProviderId !== id
+      ) {
+        apiError(
+          res,
+          'Forbidden: cannot edit rate cards for another CSP',
+          403
+        );
+        return;
+      }
+
+      const parsed = updateRateCardItemSchema.safeParse(req.body);
+      if (!parsed.success) {
+        apiError(
+          res,
+          'Invalid rate card update payload',
+          400,
+          formatZodError(parsed.error)
+        );
+        return;
+      }
+
+      const existing = await prisma.rateCardItem.findFirst({
+        where: { id: itemId, cloudProviderId: id },
+      });
+      if (!existing) {
+        apiError(res, 'Rate card item not found for this provider', 404);
+        return;
+      }
+
+      const data = parsed.data;
+      const nextFrom = data.effectiveFrom
+        ? new Date(data.effectiveFrom)
+        : existing.effectiveFrom;
+      const nextTo =
+        data.effectiveTo === null
+          ? null
+          : data.effectiveTo !== undefined
+            ? new Date(data.effectiveTo)
+            : existing.effectiveTo;
+
+      if (nextTo && nextTo < nextFrom) {
+        apiError(res, 'Effective To date must be after Effective From date', 400);
+        return;
+      }
+
+      const meta = getRequestMetadata(req);
+
+      const updated = await prisma.$transaction(async (tx) => {
+        const saved = await tx.rateCardItem.update({
+          where: { id: existing.id },
+          data: {
+            ...(data.skuCode !== undefined ? { skuCode: data.skuCode } : {}),
+            ...(data.serviceCategory !== undefined
+              ? { serviceCategory: data.serviceCategory }
+              : {}),
+            ...(data.serviceName !== undefined
+              ? { serviceName: data.serviceName }
+              : {}),
+            ...(data.unit !== undefined ? { unit: data.unit } : {}),
+            ...(data.unitRate !== undefined
+              ? { unitRate: round2(data.unitRate).toFixed(2) }
+              : {}),
+            ...(data.currency !== undefined
+              ? { currency: data.currency.toUpperCase() }
+              : {}),
+            ...(data.gstPercent !== undefined
+              ? { gstPercent: round2(data.gstPercent).toFixed(2) }
+              : {}),
+            effectiveFrom: nextFrom,
+            effectiveTo: nextTo,
+            isApproved: false,
+          },
+        });
+
+        await recordAuditLog(tx, {
+          actorId: user.sub,
+          actorEmail: user.email,
+          actorRole: user.role,
+          action: 'RATE_CARD_UPDATED',
+          entityType: 'CloudProvider',
+          entityId: id,
+          previousState: {
+            itemId: existing.id,
+            skuCode: existing.skuCode,
+            serviceCategory: existing.serviceCategory,
+            serviceName: existing.serviceName,
+            unit: existing.unit,
+            unitRate: existing.unitRate.toString(),
+            currency: existing.currency,
+            gstPercent: existing.gstPercent.toString(),
+            isApproved: existing.isApproved,
+          },
+          newState: {
+            itemId: saved.id,
+            skuCode: saved.skuCode,
+            skuCodes: [saved.skuCode],
+            serviceCategory: saved.serviceCategory,
+            serviceName: saved.serviceName,
+            unit: saved.unit,
+            unitRate: saved.unitRate.toString(),
+            currency: saved.currency,
+            gstPercent: saved.gstPercent.toString(),
+            isApproved: saved.isApproved,
+          },
+          ...meta,
+        });
+
+        return saved;
+      });
+
+      apiSuccess(res, { rateCardItem: updated });
+    } catch (err: unknown) {
+      if ((err as { code?: string }).code === 'P2025') {
+        apiError(res, 'Record changed. Refresh and review again.', 409);
+        return;
+      }
+      if (
+        typeof err === 'object' &&
+        err !== null &&
+        'code' in err &&
+        (err as { code?: string }).code === 'P2002'
+      ) {
+        apiError(res, 'SKU code already exists for this provider', 409);
+        return;
+      }
+      apiError(res, 'Failed to update rate card item', 500);
+    }
+  }
+);
+
+router.patch(
   '/:id/rate-cards/:itemId/verify',
   requireAuth,
   requireRole([Role.MAHAIT_REVIEWER, Role.MAHAIT_ADMIN]),
@@ -909,7 +1049,7 @@ router.patch(
             where: {
               entityId: id,
               entityType: 'CloudProvider',
-              action: 'RATE_CARDS_UPLOADED',
+              action: { in: ['RATE_CARDS_UPLOADED', 'RATE_CARD_UPDATED'] },
               newState: {
                 path: ['skuCodes'],
                 array_contains: [existing.skuCode],

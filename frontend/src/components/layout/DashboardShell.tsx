@@ -2,10 +2,8 @@
 
 import React, { createContext, useContext, useEffect, useState } from "react";
 import Link from "next/link";
-import {
-  SessionQueries,
-  RowsPlaceholder,
-} from "@/components/dashboard/queries";
+import { SessionQueries } from "@/components/dashboard/queries";
+import { DashboardShellSkeleton } from "@/components/ui/Skeleton";
 import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
@@ -361,13 +359,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   };
 
   if (loading) {
-    return (
-      <div className="h-screen flex items-center justify-center bg-[#f3f3f3]">
-        <div className="w-full max-w-5xl px-6">
-          <RowsPlaceholder rows={4} />
-        </div>
-      </div>
-    );
+    return <DashboardShellSkeleton />;
   }
 
   if (!user) return null;
