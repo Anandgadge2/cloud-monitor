@@ -16,12 +16,12 @@ export function PageHelpBanner({ pageKey }: { pageKey: HelpPageKey }) {
   const config = PAGE_HELP[pageKey];
   const storageKey = `${PAGE_HELP_KEY_PREFIX}${pageKey}`;
 
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(true);
 
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem(storageKey);
-      if (saved === "true") setCollapsed(true);
+      if (saved === "false") setCollapsed(false);
     } catch {
       // ignore storage errors
     }

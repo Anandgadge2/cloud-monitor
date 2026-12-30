@@ -221,8 +221,9 @@ export default function VerificationQueuePage() {
       return;
     }
     const rowKey = `${kind}:${id}`;
+    const actionKey = `${rowKey}:${status}`;
     const remarks = remarksMap[rowKey]?.trim();
-    setBusyKey(rowKey);
+    setBusyKey(actionKey);
     setFeedback(null);
     try {
       const res = await apiFetch(`/api/${kind}/${id}/verify`, {
@@ -243,6 +244,7 @@ export default function VerificationQueuePage() {
               json.error ||
               "Maker-checker policy: A different officer must approve a record created by another user.",
           });
+          window.document.querySelector("main")?.scrollTo({ top: 0, behavior: "smooth" });
           return;
         }
         throw new Error(json.error || `Request failed (${res.status})`);
@@ -344,6 +346,9 @@ export default function VerificationQueuePage() {
                   });
               }
 
+              const approving = busyKey === `${rowKey}:APPROVED`;
+              const rejecting = busyKey === `${rowKey}:REJECTED`;
+              const isRowBusy = approving || rejecting;
               return (
                 <li key={r.id} className="p-5 space-y-4 hover:bg-slate-50/40 transition-colors">
                   <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
@@ -375,13 +380,13 @@ export default function VerificationQueuePage() {
                     <div className="flex items-center gap-2 shrink-0">
                       <button
                         type="button"
-                        disabled={busy}
+                        disabled={isRowBusy}
                         onClick={() =>
                           act(kind, r.id, "APPROVED", r.name, r.updatedAt)
                         }
                         className="inline-flex items-center justify-center gap-1.5 h-9 rounded-lg bg-emerald-600 px-4 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50 transition-colors cursor-pointer"
                       >
-                        {busy ? (
+                        {approving ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
                         ) : (
                           <CheckCircle2 className="w-3.5 h-3.5" />
@@ -390,13 +395,13 @@ export default function VerificationQueuePage() {
                       </button>
                       <button
                         type="button"
-                        disabled={busy}
+                        disabled={isRowBusy}
                         onClick={() =>
                           act(kind, r.id, "REJECTED", r.name, r.updatedAt)
                         }
                         className="inline-flex items-center justify-center gap-1.5 h-9 rounded-lg bg-rose-600 px-4 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50 transition-colors cursor-pointer"
                       >
-                        {busy ? (
+                        {rejecting ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
                         ) : (
                           <XCircle className="w-3.5 h-3.5" />
@@ -561,15 +566,6 @@ export default function VerificationQueuePage() {
       />
 
       <PageHelpBanner pageKey="verification" />
-
-      <div className="flex items-start gap-2.5 rounded-xl border border-blue-200 bg-blue-50/80 px-4 py-3 text-xs text-blue-900">
-        <Info className="w-4 h-4 shrink-0 mt-0.5 text-blue-600" />
-        <span>
-          <strong>Maker-Checker Policy:</strong> A different officer must
-          approve a record created or submitted by another user. Self-approval
-          is blocked by the server (403).
-        </span>
-      </div>
 
       {feedback && (
         <div
