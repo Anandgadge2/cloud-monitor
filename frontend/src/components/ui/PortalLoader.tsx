@@ -58,11 +58,11 @@ export function PortalLoader({
         className,
       )}
     >
-      <div className="relative flex items-center justify-center">
+      <div className="relative flex items-center justify-center shrink-0">
         <div
           aria-hidden="true"
           className={cn(
-            "portal-refresh-ring rounded-full",
+            "portal-refresh-ring rounded-full shrink-0",
             ringSizes[size],
           )}
         />
@@ -163,12 +163,12 @@ export function PortalRefreshLoader() {
       </div>
 
       <div className="flex flex-col items-center gap-4 px-6 text-center">
-        <div className="relative flex h-16 w-16 items-center justify-center">
+        <div className="relative flex h-16 w-16 shrink-0 items-center justify-center">
           <div
             aria-hidden="true"
-            className="portal-refresh-ring h-16 w-16 rounded-full border-[3px]"
+            className="portal-refresh-ring absolute inset-0 rounded-full border-[3px]"
           />
-          <BrandMark className="portal-refresh-mark h-7 w-7" />
+          <BrandMark className="portal-refresh-mark relative h-7 w-7" />
         </div>
 
         <div className="space-y-1">
