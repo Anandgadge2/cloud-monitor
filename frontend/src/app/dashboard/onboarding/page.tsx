@@ -92,7 +92,7 @@ function OnboardingHubContent() {
       cta: mr ? "उघडा" : "Manage",
       icon: Building2,
       iconColor: "text-blue-600",
-      visible: !isCsp,
+      visible: user.role === "MAHAIT_ADMIN" || user.role === "MAHAIT_REVIEWER",
     },
     {
       href: "/dashboard/onboarding/projects",
@@ -116,7 +116,10 @@ function OnboardingHubContent() {
       cta: mr ? "उघडा" : "Manage",
       icon: Cloud,
       iconColor: "text-amber-600",
-      visible: true,
+      visible:
+        user.role === "MAHAIT_ADMIN" ||
+        user.role === "MAHAIT_REVIEWER" ||
+        isCsp,
     },
     {
       href: "/dashboard/onboarding/rate-cards",
@@ -190,66 +193,10 @@ function OnboardingHubContent() {
         title={mr ? "नोंदणी व सूची केंद्र" : "Onboarding & Registry Hub"}
         subtitle={
           mr
-            ? "नवीन आहात? खालील क्रमानुसार पायऱ्या पूर्ण करा — विभाग, प्रकल्प, CSP आणि दरपत्रके."
-            : "New here? Follow the numbered steps in order to set up departments, projects, cloud providers, and rate cards."
+            ? "तुमच्या भूमिकेसाठी आवश्यक विभाग, प्रकल्प, CSP आणि दरपत्रके व्यवस्थापित करा."
+            : "Manage the departments, projects, cloud providers, and rate cards assigned to your role."
         }
       />
-
-      {/* Interactive Clickable Stepper */}
-      <section aria-label={mr ? "शिफारस केलेला नोंदणी क्रम" : "Recommended onboarding order"} className="space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-xs font-semibold uppercase tracking-[0.08em] text-[#b94700]">
-            {mr ? "शिफारस केलेला क्रम — पुढे जाण्यासाठी क्लिक करा" : "Start Here — Follow These Steps in Order"}
-          </h3>
-        </div>
-        <div
-          className={`grid gap-3 sm:grid-cols-2 ${
-            orderedSteps.length === 4 ? "lg:grid-cols-4" : "lg:grid-cols-2"
-          }`}
-        >
-          {orderedSteps.map((s, idx) => {
-            const isNext = !s.done && idx === firstPendingStepIdx;
-            return (
-              <Link
-                key={s.step}
-                href={s.href}
-                className={`group rounded-xl border p-4 space-y-1.5 transition-all ${
-                  s.done
-                    ? "bg-emerald-50/40 border-emerald-200/80 hover:border-emerald-300"
-                    : isNext
-                      ? "bg-[#fffaf6] border-[#b94700]/60 shadow-xs ring-1 ring-orange-100 hover:border-[#b94700]"
-                      : "bg-white border-slate-200/80 hover:border-orange-300"
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span
-                    className={`inline-flex items-center gap-1 text-xs font-bold tabular-nums ${
-                      s.done ? "text-emerald-700" : "text-[#b94700]"
-                    }`}
-                  >
-                    {s.done && <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />}
-                    {s.step}
-                  </span>
-                  {s.done ? (
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
-                      {mr ? "सक्रिय" : "Started"}
-                    </span>
-                  ) : isNext ? (
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#b94700]">
-                      {mr ? "पुढचे पाऊल" : "Next step"}
-                    </span>
-                  ) : null}
-                </div>
-                <div className="text-sm font-semibold text-[#190e09] group-hover:text-[#b94700] transition-colors flex items-center justify-between gap-2">
-                  <span>{s.title}</span>
-                  <ArrowRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-[#b94700] shrink-0 transition-transform group-hover:translate-x-0.5" />
-                </div>
-                <p className="text-xs text-slate-500 leading-relaxed">{s.desc}</p>
-              </Link>
-            );
-          })}
-        </div>
-      </section>
 
       {/* Open Directory List — hairline dividers, zero card boxes */}
       <section aria-label="Registry modules" className="divide-y divide-slate-200/80 border-t border-b border-slate-200/80">

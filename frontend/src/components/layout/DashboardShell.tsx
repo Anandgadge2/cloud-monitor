@@ -55,9 +55,13 @@ export function useDashboardUser() {
   return ctx;
 }
 
+type NavGroup = "WORK" | "FINANCE" | "ADMIN";
+
 interface NavItem {
   href: string;
   labelKey: string;
+  labelFallback?: string;
+  group: NavGroup;
   icon: React.ComponentType<{ className?: string }>;
   roles: Role[];
   requiredPermission?: string;
@@ -73,96 +77,106 @@ const ALL_ROLES: Role[] = [
   "AUDITOR",
 ];
 
+const DEPT_ROLES: Role[] = ["DEPT_NODAL_OFFICER", "DEPT_APPROVING_AUTH"];
+
 const NAV_ITEMS: NavItem[] = [
+  // WORK
   {
     href: "/dashboard",
     labelKey: "overview",
+    group: "WORK",
     icon: LayoutDashboard,
-    roles: ALL_ROLES,
-  },
-  {
-    href: "/dashboard/guide",
-    labelKey: "guide",
-    icon: Compass,
     roles: ALL_ROLES,
   },
   {
     href: "/dashboard/onboarding",
     labelKey: "onboarding",
+    group: "WORK",
     icon: Building2,
-    roles: ALL_ROLES,
+    roles: ["MAHAIT_ADMIN", "MAHAIT_REVIEWER"],
+  },
+  {
+    href: "/dashboard/onboarding/projects",
+    labelKey: "projects",
+    labelFallback: "Projects",
+    group: "WORK",
+    icon: FolderKanban,
+    roles: DEPT_ROLES,
+  },
+  {
+    href: "/dashboard/onboarding/rate-cards",
+    labelKey: "rateCards",
+    labelFallback: "Rate Cards",
+    group: "WORK",
+    icon: FileSpreadsheet,
+    roles: [...DEPT_ROLES, "CSP_PROVIDER"],
   },
   {
     href: "/dashboard/requisitions",
     labelKey: "requisitions",
+    group: "WORK",
     icon: FileSpreadsheet,
-    roles: [
-      "DEPT_NODAL_OFFICER",
-      "DEPT_APPROVING_AUTH",
-      "CSP_PROVIDER",
-      "MAHAIT_REVIEWER",
-      "MAHAIT_FINANCE",
-      "MAHAIT_ADMIN",
-      "AUDITOR",
-    ],
+    roles: ALL_ROLES,
   },
   {
     href: "/dashboard/operations",
     labelKey: "operations",
+    group: "WORK",
     icon: Database,
-    roles: ALL_ROLES,
+    roles: ["CSP_PROVIDER", "MAHAIT_REVIEWER", "MAHAIT_ADMIN"],
   },
+  // FINANCE
   {
     href: "/dashboard/payments",
     labelKey: "payments",
+    group: "FINANCE",
     icon: CreditCard,
     roles: ALL_ROLES,
   },
   {
+    href: "/dashboard/analytics",
+    labelKey: "analytics",
+    group: "FINANCE",
+    icon: BarChart3,
+    roles: ["MAHAIT_FINANCE", "MAHAIT_ADMIN", "AUDITOR"],
+  },
+  // ADMIN & OVERSIGHT
+  {
+    href: "/dashboard/office",
+    labelKey: "office",
+    group: "ADMIN",
+    icon: Briefcase,
+    roles: ["MAHAIT_ADMIN", "DEPT_APPROVING_AUTH", "AUDITOR"],
+  },
+  {
     href: "/dashboard/audit",
     labelKey: "audit",
+    group: "ADMIN",
     icon: ShieldAlert,
     roles: ["MAHAIT_ADMIN", "MAHAIT_FINANCE", "AUDITOR", "MAHAIT_REVIEWER"],
   },
   {
-    href: "/dashboard/analytics",
-    labelKey: "analytics",
-    icon: BarChart3,
-    roles: ALL_ROLES,
-  },
-  {
-    href: "/dashboard/office",
-    labelKey: "office",
-    icon: Briefcase,
-    roles: [
-      "MAHAIT_ADMIN",
-      "MAHAIT_REVIEWER",
-      "MAHAIT_FINANCE",
-      "AUDITOR",
-      "DEPT_APPROVING_AUTH",
-      "DEPT_NODAL_OFFICER",
-    ],
-  },
-  {
     href: "/dashboard/users",
     labelKey: "users",
+    group: "ADMIN",
     icon: Users,
     roles: ["MAHAIT_ADMIN"],
   },
   {
     href: "/dashboard/rbac",
     labelKey: "rbac",
+    group: "ADMIN",
     icon: ShieldCheck,
     roles: ["MAHAIT_ADMIN", "AUDITOR"],
     requiredPermission: "rbac:read",
   },
-  {
-    href: "/dashboard/profile",
-    labelKey: "profile",
-    icon: UserCircle,
-    roles: ALL_ROLES,
-  },
 ];
+
+const NAV_GROUP_LABELS: Record<NavGroup, { en: string; mr: string }> = {
+  WORK: { en: "Work", mr: "कामकाज" },
+  FINANCE: { en: "Finance", mr: "वित्त" },
+  ADMIN: { en: "Admin", mr: "प्रशासन" },
+};
 
 interface SubNavItem {
   href: string;
@@ -185,7 +199,7 @@ const ONBOARDING_SUB_ITEMS: SubNavItem[] = [
     label: "Departments",
     labelMr: "विभाग",
     icon: Building2,
-    visible: (r) => r !== "CSP_PROVIDER",
+    visible: (r) => r === "MAHAIT_ADMIN" || r === "MAHAIT_REVIEWER",
   },
   {
     href: "/dashboard/onboarding/projects",
@@ -199,7 +213,7 @@ const ONBOARDING_SUB_ITEMS: SubNavItem[] = [
     label: "Cloud Providers",
     labelMr: "क्लाउड प्रदाता",
     icon: Cloud,
-    visible: () => true,
+    visible: (r) => r === "MAHAIT_ADMIN" || r === "MAHAIT_REVIEWER",
   },
   {
     href: "/dashboard/onboarding/rate-cards",
@@ -623,10 +637,13 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                   </button>
                 </div>
 
-                <nav className="space-y-1.5">
-                  {visibleNav.map((item) => {
+                <nav className="space-y-1">
+                  {visibleNav.map((item, idx) => {
+                    const prevGroup = idx > 0 ? visibleNav[idx - 1].group : null;
+                    const showGroupHeader = isExpanded && item.group !== prevGroup;
                     const Icon = item.icon;
                     const isOnboarding = item.href === "/dashboard/onboarding";
+                    const itemLabel = item.labelFallback ?? t(`nav.${item.labelKey}`);
                     const active =
                       item.href === "/dashboard"
                         ? pathname === "/dashboard"
@@ -636,6 +653,13 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                       : [];
                     return (
                       <div key={item.href} className="space-y-1">
+                        {showGroupHeader && (
+                          <div className="px-3 pt-3 pb-1 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                            {mr
+                              ? NAV_GROUP_LABELS[item.group].mr
+                              : NAV_GROUP_LABELS[item.group].en}
+                          </div>
+                        )}
                         <div
                           className={cn(
                             "relative flex items-center rounded-[2px] transition-colors",
@@ -657,20 +681,16 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                           <Link
                             href={item.href}
                             prefetch={true}
-                            title={
-                              !isExpanded
-                                ? t(`nav.${item.labelKey}`)
-                                : undefined
-                            }
+                            title={!isExpanded ? itemLabel : undefined}
                             className={cn(
-                              "relative z-10 flex-1 flex min-h-11 items-center gap-3 px-3 py-2 text-sm font-semibold min-w-0",
+                              "relative z-10 flex-1 flex min-h-10 items-center gap-3 px-3 py-2 text-sm font-semibold min-w-0",
                               !isExpanded && "justify-center px-0",
                             )}
                           >
                             <Icon className="w-4 h-4 shrink-0" />
                             {isExpanded && (
                               <span className="leading-snug break-words min-w-0">
-                                {t(`nav.${item.labelKey}`)}
+                                {itemLabel}
                               </span>
                             )}
                           </Link>
