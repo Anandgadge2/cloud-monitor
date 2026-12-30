@@ -229,6 +229,28 @@ html.dark .border-l-2.border-\[\#140b07\] {
   border-left-color: #3f4656;
 }
 
+/* Solid opaque floating toasts in dark mode so background controls never bleed through */
+html.dark .portal-toast-success {
+  background-color: #06281e !important;
+  border-color: #0f6b4b !important;
+  color: #d1fae5 !important;
+}
+html.dark .portal-toast-error {
+  background-color: #2f0e16 !important;
+  border-color: #9f1239 !important;
+  color: #ffe4e6 !important;
+}
+html.dark .portal-toast-warning {
+  background-color: #2d1f07 !important;
+  border-color: #b45309 !important;
+  color: #fef3c7 !important;
+}
+html.dark .portal-toast-info {
+  background-color: #161b26 !important;
+  border-color: #334155 !important;
+  color: #f1f5f9 !important;
+}
+
 /* Neutrals: text */
 html.dark :is(.text-\[\#140b07\], .text-\[\#190e09\], .text-slate-900, .text-slate-800) {
   color: var(--dm-text);

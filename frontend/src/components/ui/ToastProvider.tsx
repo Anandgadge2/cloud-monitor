@@ -55,22 +55,22 @@ const STYLES: Record<
   { wrap: string; icon: React.ComponentType<{ className?: string }>; iconColor: string }
 > = {
   success: {
-    wrap: "border-emerald-200 bg-emerald-50 text-emerald-900",
+    wrap: "portal-toast-success border-emerald-200 bg-emerald-50 text-emerald-900",
     icon: CheckCircle2,
     iconColor: "text-emerald-600",
   },
   error: {
-    wrap: "border-rose-200 bg-rose-50 text-rose-900",
+    wrap: "portal-toast-error border-rose-200 bg-rose-50 text-rose-900",
     icon: XCircle,
     iconColor: "text-rose-600",
   },
   warning: {
-    wrap: "border-amber-200 bg-amber-50 text-amber-950",
+    wrap: "portal-toast-warning border-amber-200 bg-amber-50 text-amber-950",
     icon: AlertTriangle,
     iconColor: "text-amber-600",
   },
   info: {
-    wrap: "border-slate-200 bg-white text-slate-900",
+    wrap: "portal-toast-info border-slate-200 bg-white text-slate-900",
     icon: Info,
     iconColor: "text-blue-600",
   },
