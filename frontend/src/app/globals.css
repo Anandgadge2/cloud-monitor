@@ -207,10 +207,12 @@ html.dark :is(
   border-color: var(--dm-border);
 }
 
-html.dark .divide-slate-100 > :not(:first-child),
-html.dark .divide-slate-200 > :not(:first-child),
-html.dark .divide-slate-200\/80 > :not(:first-child) {
-  border-color: var(--dm-border);
+html.dark :is(
+  .divide-slate-100,
+  .divide-slate-200,
+  .divide-slate-200\/80
+) > * {
+  border-color: var(--dm-border) !important;
 }
 
 html.dark .border-l-\[\#b94700\],
