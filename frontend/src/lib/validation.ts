@@ -51,9 +51,43 @@ export function sanitizeAlnumUpper(value: string, maxLen: number): string {
     .slice(0, maxLen);
 }
 
-export const sanitizePan = (value: string) => sanitizeAlnumUpper(value, 10);
-export const sanitizeTan = (value: string) => sanitizeAlnumUpper(value, 10);
-export const sanitizeGstin = (value: string) => sanitizeAlnumUpper(value, 15);
+function sanitizeByMask(value: string, mask: RegExp[]): string {
+  const raw = value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  let out = "";
+  for (let i = 0; i < raw.length && out.length < mask.length; i++) {
+    const ch = raw[i];
+    if (mask[out.length].test(ch)) {
+      out += ch;
+    }
+  }
+  return out;
+}
+
+const PAN_MASK: RegExp[] = [
+  /[A-Z]/, /[A-Z]/, /[A-Z]/, /[A-Z]/, /[A-Z]/,
+  /[0-9]/, /[0-9]/, /[0-9]/, /[0-9]/,
+  /[A-Z]/,
+];
+
+const TAN_MASK: RegExp[] = [
+  /[A-Z]/, /[A-Z]/, /[A-Z]/, /[A-Z]/,
+  /[0-9]/, /[0-9]/, /[0-9]/, /[0-9]/, /[0-9]/,
+  /[A-Z]/,
+];
+
+const GSTIN_MASK: RegExp[] = [
+  /[0-9]/, /[0-9]/,
+  /[A-Z]/, /[A-Z]/, /[A-Z]/, /[A-Z]/, /[A-Z]/,
+  /[0-9]/, /[0-9]/, /[0-9]/, /[0-9]/,
+  /[A-Z]/,
+  /[1-9A-Z]/,
+  /Z/,
+  /[0-9A-Z]/,
+];
+
+export const sanitizePan = (value: string) => sanitizeByMask(value, PAN_MASK);
+export const sanitizeTan = (value: string) => sanitizeByMask(value, TAN_MASK);
+export const sanitizeGstin = (value: string) => sanitizeByMask(value, GSTIN_MASK);
 
 /** Uppercase code characters (A-Z, 0-9, -, _, /) without spaces. */
 export function sanitizeCode(value: string, maxLen = 50): string {

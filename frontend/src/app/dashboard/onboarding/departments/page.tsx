@@ -1086,13 +1086,9 @@ export default function DepartmentsOnboardingPage() {
                         "w-full rounded-lg border px-3 py-2 text-sm font-mono uppercase",
                       )}
                     />
-                    {showFieldError("gstin") ? (
+                    {showFieldError("gstin") && (
                       <p className="mt-1 text-[11px] font-medium text-rose-600">
                         {showFieldError("gstin")}
-                      </p>
-                    ) : (
-                      <p className="mt-1 text-[10px] text-slate-400">
-                        Format: 2 digits + 5 letters + 4 digits + 1 letter + 1 alnum + Z + 1 alnum
                       </p>
                     )}
                   </div>
@@ -1128,13 +1124,9 @@ export default function DepartmentsOnboardingPage() {
                         "w-full rounded-lg border px-3 py-2 text-sm font-mono uppercase",
                       )}
                     />
-                    {showFieldError("tan") ? (
+                    {showFieldError("tan") && (
                       <p className="mt-1 text-[11px] font-medium text-rose-600">
                         {showFieldError("tan")}
-                      </p>
-                    ) : (
-                      <p className="mt-1 text-[10px] text-slate-400">
-                        Format: 4 letters + 5 digits + 1 letter (10 chars)
                       </p>
                     )}
                   </div>

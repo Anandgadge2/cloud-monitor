@@ -986,13 +986,9 @@ export default function CspsOnboardingPage() {
                           "w-full rounded-lg border px-3 py-2 text-sm font-mono uppercase",
                         )}
                       />
-                      {showFieldError("pan") ? (
+                      {showFieldError("pan") && (
                         <p className="mt-1 text-[11px] font-medium text-rose-600">
                           {showFieldError("pan")}
-                        </p>
-                      ) : (
-                        <p className="mt-1 text-[10px] text-slate-400">
-                          Format: 5 letters + 4 digits + 1 letter
                         </p>
                       )}
                     </div>
