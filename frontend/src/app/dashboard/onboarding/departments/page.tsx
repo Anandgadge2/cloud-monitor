@@ -16,6 +16,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
+import { useToastFeedback } from "@/components/ui/ToastProvider";
 import { useDashboardUser } from "@/components/layout/DashboardShell";
 import { Retry, useResource } from "@/components/dashboard/queries";
 import { TableSkeleton } from "@/components/ui/Skeleton";
@@ -97,10 +98,7 @@ export default function DepartmentsOnboardingPage() {
   const [statusFilter, setStatusFilter] = useState<"ALL" | OnboardingStatus>(
     "ALL",
   );
-  const [feedback, setFeedback] = useState<{
-    type: "success" | "error";
-    text: string;
-  } | null>(null);
+  const [feedback, setFeedback] = useToastFeedback();
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingDept, setEditingDept] = useState<DepartmentRecord | null>(null);

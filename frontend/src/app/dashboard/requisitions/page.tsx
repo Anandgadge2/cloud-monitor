@@ -31,6 +31,7 @@ import {
   UploadCloud,
   X,
 } from "lucide-react";
+import { useToastFeedback } from "@/components/ui/ToastProvider";
 import { useDashboardUser } from "@/components/layout/DashboardShell";
 import {
   pageSize,
@@ -177,10 +178,7 @@ function RequisitionsContent() {
   );
   const [submitting, setSubmitting] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<{
-    type: "success" | "error";
-    text: string;
-  } | null>(null);
+  const [feedback, setFeedback] = useToastFeedback();
 
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | RequisitionStatus>(

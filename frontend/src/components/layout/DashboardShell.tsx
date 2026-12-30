@@ -34,6 +34,7 @@ import {
 import { LanguageSwitcher } from "@/components/ui/LanguageSwitcher";
 import { PortalHelpDrawer } from "@/components/ui/PortalHelpDrawer";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { Toaster } from "@/components/ui/ToastProvider";
 import { useAppLocale } from "@/i18n/LocaleProvider";
 
 import { cn } from "@/lib/utils";
@@ -1029,6 +1030,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             onClose={() => setHelpOpen(false)}
             role={user.role}
           />
+          <Toaster />
         </div>
       </DashboardUserContext.Provider>
     </SessionQueries>

@@ -25,6 +25,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
+import { useToastFeedback } from "@/components/ui/ToastProvider";
 import { useDashboardUser } from "@/components/layout/DashboardShell";
 import { usePagedList } from "@/components/dashboard/PagedList";
 import {
@@ -174,10 +175,7 @@ export default function Operations() {
   const [resolutionMap, setResolutionMap] = useState<Record<string, string>>(
     {},
   );
-  const [feedback, setFeedback] = useState<{
-    type: "success" | "error";
-    text: string;
-  } | null>(null);
+  const [feedback, setFeedback] = useToastFeedback();
 
   const canReport =
     user.role === "CSP_PROVIDER" ||

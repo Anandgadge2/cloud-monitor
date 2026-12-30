@@ -18,6 +18,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
+import { useToastFeedback } from "@/components/ui/ToastProvider";
 import { useDashboardUser } from "@/components/layout/DashboardShell";
 import {
   portalQuery,
@@ -87,10 +88,7 @@ export default function RateCardsOnboardingPage() {
   >("ALL");
   const [categoryFilter, setCategoryFilter] = useState("ALL");
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<{
-    type: "success" | "error" | "warning";
-    text: string;
-  } | null>(null);
+  const [feedback, setFeedback] = useToastFeedback();
 
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedSku, setSelectedSku] = useState<RateCardItemRecord | null>(

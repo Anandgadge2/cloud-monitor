@@ -16,6 +16,7 @@ import {
   UserCircle,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { useToastFeedback } from "@/components/ui/ToastProvider";
 import { useDashboardUser } from "@/components/layout/DashboardShell";
 import { RoleBadge } from "@/components/ui/StatusBadge";
 import { apiFetch } from "@/lib/api";
@@ -75,10 +76,7 @@ export default function ProfilePage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [changingPassword, setChangingPassword] = useState(false);
   const [revokingSessions, setRevokingSessions] = useState(false);
-  const [feedback, setFeedback] = useState<{
-    type: "success" | "error";
-    text: string;
-  } | null>(null);
+  const [feedback, setFeedback] = useToastFeedback();
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();

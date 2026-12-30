@@ -16,6 +16,7 @@ import {
   X,
   XCircle,
 } from "lucide-react";
+import { useToastFeedback } from "@/components/ui/ToastProvider";
 import { useDashboardUser } from "@/components/layout/DashboardShell";
 import {
   RowsPlaceholder,
@@ -94,10 +95,7 @@ export default function VerificationQueuePage() {
   const [remarksMap, setRemarksMap] = useState<Record<string, string>>({});
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [feedback, setFeedback] = useState<{
-    type: "success" | "error" | "warning";
-    text: string;
-  } | null>(null);
+  const [feedback, setFeedback] = useToastFeedback();
 
   const deptQuery = useResource<{ departments: DepartmentRecord[] }>(
     canVerifyAny && isAdmin ? "/api/departments" : null,
@@ -244,7 +242,6 @@ export default function VerificationQueuePage() {
               json.error ||
               "Maker-checker policy: A different officer must approve a record created by another user.",
           });
-          window.document.querySelector("main")?.scrollTo({ top: 0, behavior: "smooth" });
           return;
         }
         throw new Error(json.error || `Request failed (${res.status})`);
