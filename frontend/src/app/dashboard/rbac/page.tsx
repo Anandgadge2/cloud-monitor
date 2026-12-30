@@ -509,12 +509,19 @@ export default function RbacPage() {
               type="button"
               onClick={() => {
                 setPreviewInviteUrl(null);
+                void deptQuery.refetch();
+                if (isPlatformAdmin) void cspQuery.refetch();
+                const defaultDept =
+                  user.departmentId ??
+                  departments.find((d) => d.status === "APPROVED")?.id ??
+                  departments[0]?.id ??
+                  "";
                 setInviteForm({
                   name: "",
                   email: "",
                   designation: "",
                   scope: "DEPARTMENT",
-                  departmentId: user.departmentId ?? departments[0]?.id ?? "",
+                  departmentId: defaultDept,
                   cloudProviderId: providers[0]?.id ?? "",
                   roleIds: [],
                 });
@@ -1217,6 +1224,9 @@ export default function RbacPage() {
                         {departments.map((d) => (
                           <option key={d.id} value={d.id}>
                             {d.name}
+                            {d.status && d.status !== "APPROVED"
+                              ? ` (${d.status.replaceAll("_", " ")})`
+                              : ""}
                           </option>
                         ))}
                       </select>

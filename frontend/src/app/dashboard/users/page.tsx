@@ -49,15 +49,14 @@ export default function Users() {
     <div className="pilot space-y-5">
       <h1 className="text-2xl">{tr("Manage users", "वापरकर्ता व्यवस्थापन")}</h1>
       {demo && (
-        <p>
+        <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
           {tr(
-            "Sample directory only. Sign in as a provisioned administrator to change access.",
-            "नमुना यादी. बदल करण्यासाठी अधिकृत प्रशासक म्हणून प्रवेश करा.",
+            "Demo workspace: new or edited accounts stay active in this tab and reset on refresh or sign-out.",
+            "डेमो कार्यक्षेत्र: नवीन किंवा बदललेली खाती या टॅबमध्ये सक्रिय राहतील आणि रिफ्रेश केल्यावर रीसेट होतील.",
           )}
         </p>
       )}
-      {!demo && (
-        <form
+      <form
           key={edit?.id ?? "new"}
           onSubmit={async (e) => {
             e.preventDefault();
@@ -185,7 +184,6 @@ export default function Users() {
             )}
           </div>
         </form>
-      )}
       {message}
       <input
         placeholder={tr("Search by name or email", "नाव किंवा ईमेल शोधा")}
@@ -202,7 +200,7 @@ export default function Users() {
             {a.email} · {a.department?.name ?? a.cloudProvider?.name}{" "}
             {a.isActive ? tr("Active", "सक्रिय") : tr("Inactive", "निष्क्रिय")}
           </p>
-          {!demo && a.id !== user.id && (
+          {a.id !== user.id && (
             <button
               onClick={() => {
                 setMessage("");

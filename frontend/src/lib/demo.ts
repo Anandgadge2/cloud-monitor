@@ -923,12 +923,27 @@ function createSample(role: Role) {
       createdAt: daysAgo(45),
     },
   ];
-  const users = Object.entries(demoAccounts).map(([role, email]) => ({
+  const users: Array<{
+    id: string;
+    name: string;
+    email: string;
+    role: string;
+    isActive: boolean;
+    designation?: string | null;
+    departmentId?: string | null;
+    cloudProviderId?: string | null;
+    department?: { id: string; code: string; name: string } | null;
+    cloudProvider?: { id: string; code: string; name: string } | null;
+  }> = Object.entries(demoAccounts).map(([role, email]) => ({
     id: email,
     name: "Demo User",
     email,
     role,
     isActive: true,
+    departmentId: role.startsWith("DEPT_") ? department.id : null,
+    cloudProviderId: role === "CSP_PROVIDER" ? cloudProvider.id : null,
+    department: role.startsWith("DEPT_") ? department : null,
+    cloudProvider: role === "CSP_PROVIDER" ? cloudProvider : null,
   }));
   const officeStore = createDemoOfficeStore({
     department,
@@ -1961,6 +1976,67 @@ function createSample(role: Role) {
           updatedAt: new Date().toISOString(),
         });
         result = { provider: existing };
+      } else if (pathname === "/api/users" && (init.method ?? "GET").toUpperCase() === "POST") {
+        const email = String(body.email ?? "").trim().toLowerCase();
+        if (!email || users.some((u) => u.email.toLowerCase() === email)) {
+          return Response.json(
+            { success: false, error: "An account with this email already exists." },
+            { status: 409 },
+          );
+        }
+        const matchedDept = body.departmentId
+          ? departments.find((d) => d.id === body.departmentId) ?? null
+          : null;
+        const matchedCsp = body.cloudProviderId
+          ? providers.find((p) => p.id === body.cloudProviderId) ?? null
+          : null;
+        const created = {
+          id: newId,
+          name: String(body.name ?? "New Officer").trim(),
+          email,
+          role: String(body.role ?? "DEPT_NODAL_OFFICER"),
+          isActive: body.isActive !== false,
+          designation: typeof body.designation === "string" ? body.designation : null,
+          departmentId: matchedDept?.id ?? null,
+          cloudProviderId: matchedCsp?.id ?? null,
+          department: matchedDept,
+          cloudProvider: matchedCsp,
+        };
+        users.unshift(created);
+        result = { user: created };
+      } else if (resource === "users" && id && (init.method ?? "GET").toUpperCase() === "PATCH") {
+        const target = users.find((u) => u.id === id);
+        if (!target) {
+          return Response.json(
+            { success: false, error: "User not found." },
+            { status: 404 },
+          );
+        }
+        const matchedDept = body.departmentId
+          ? departments.find((d) => d.id === body.departmentId) ?? null
+          : body.departmentId === null
+            ? null
+            : target.department ?? null;
+        const matchedCsp = body.cloudProviderId
+          ? providers.find((p) => p.id === body.cloudProviderId) ?? null
+          : body.cloudProviderId === null
+            ? null
+            : target.cloudProvider ?? null;
+        Object.assign(target, {
+          ...(typeof body.name === "string" && body.name.trim()
+            ? { name: body.name.trim() }
+            : {}),
+          ...(typeof body.email === "string" && body.email.trim()
+            ? { email: body.email.trim().toLowerCase() }
+            : {}),
+          ...(typeof body.role === "string" ? { role: body.role } : {}),
+          ...(typeof body.isActive === "boolean" ? { isActive: body.isActive } : {}),
+          departmentId: matchedDept?.id ?? null,
+          cloudProviderId: matchedCsp?.id ?? null,
+          department: matchedDept,
+          cloudProvider: matchedCsp,
+        });
+        result = { user: target };
       } else return unavailable();
       auditLogs.unshift({
         id: newId,
