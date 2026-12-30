@@ -42,13 +42,17 @@ router.get('/', requireAuth, async (req, res) => {
     const actor = req.user!;
     const isGlobal =
       actor.role === Role.MAHAIT_ADMIN || actor.role === Role.AUDITOR;
+    const isDeptAdmin =
+      actor.role === Role.DEPT_APPROVING_AUTH && Boolean(actor.departmentId);
+    const isCspAdmin =
+      actor.role === Role.CSP_PROVIDER && Boolean(actor.cloudProviderId);
     const perms = actor.permissions ?? [];
     const canDeptRead =
       (perms.includes('rbac:read') || perms.includes('rbac:assign')) &&
       Boolean(actor.departmentId) &&
       actor.role.startsWith('DEPT_');
 
-    if (!isGlobal && !canDeptRead) {
+    if (!isGlobal && !isDeptAdmin && !isCspAdmin && !canDeptRead) {
       apiError(
         res,
         `Forbidden: role ${actor.role} is not permitted for this operation`,
@@ -59,7 +63,11 @@ router.get('/', requireAuth, async (req, res) => {
 
     const { match, window, result } = listWindow(req);
     const where = {
-      ...(isGlobal ? {} : { departmentId: actor.departmentId! }),
+      ...(isGlobal
+        ? {}
+        : isCspAdmin
+          ? { cloudProviderId: actor.cloudProviderId! }
+          : { departmentId: actor.departmentId! }),
       ...(match ? { OR: [{ name: match }, { email: match }] } : {}),
     };
     const users = await prisma.user.findMany({
@@ -216,31 +224,66 @@ const account = z.object({
   password: z.string().min(6).max(64).optional(),
 });
 const manage = endpoint(async (req, res) => {
+  const actor = req.user!;
+  const isPlatformAdmin = actor.role === Role.MAHAIT_ADMIN;
+  const isDeptAdmin = actor.role === Role.DEPT_APPROVING_AUTH;
+  const isCspAdmin = actor.role === Role.CSP_PROVIDER;
   const d = account.parse(req.body),
     id = req.params.id ? String(req.params.id) : undefined;
-  check(id !== req.user!.sub, 'Another administrator must change your access.');
+  check(id !== actor.sub, 'Another administrator must change your access.', 403);
+
+  // Enforce strict tenant isolation for Department & CSP admins (ignore forged org IDs).
+  let targetRole = d.role;
+  let targetDeptId = d.departmentId;
+  let targetCspId = d.cloudProviderId;
+  if (isDeptAdmin) {
+    check(Boolean(actor.departmentId), 'Missing department assignment.', 403);
+    check(
+      d.role === Role.DEPT_NODAL_OFFICER ||
+        d.role === Role.DEPT_APPROVING_AUTH,
+      'Department administrators can only assign department officer roles.',
+      403
+    );
+    targetDeptId = actor.departmentId!;
+    targetCspId = null;
+  } else if (isCspAdmin) {
+    check(Boolean(actor.cloudProviderId), 'Missing cloud provider assignment.', 403);
+    check(
+      d.role === Role.CSP_PROVIDER,
+      'CSP administrators can only manage users within their own cloud provider.',
+      403
+    );
+    targetCspId = actor.cloudProviderId!;
+    targetDeptId = null;
+  } else if (!isPlatformAdmin) {
+    check(false, 'Forbidden: insufficient privileges to manage users.', 403);
+  }
+
   check(
-    d.role.startsWith('DEPT_') === !!d.departmentId &&
-      (d.role === 'CSP_PROVIDER') === !!d.cloudProviderId,
+    targetRole.startsWith('DEPT_') === !!targetDeptId &&
+      (targetRole === 'CSP_PROVIDER') === !!targetCspId,
     'Assign exactly the organisation required for this role.'
   );
   check(id || d.password, 'Password required.');
   const { password, ...fields } = d;
   const data = {
     ...fields,
+    role: targetRole,
+    departmentId: targetDeptId,
+    cloudProviderId: targetCspId,
     ...(password ? { passwordHash: await hashPassword(password) } : {}),
   };
   const user = await serial(async (tx) => {
-    if (d.departmentId) {
+    if (targetDeptId) {
       const dept = await tx.department.findUnique({
-        where: { id: d.departmentId },
+        where: { id: targetDeptId },
         select: { id: true },
       });
       check(dept, 'Department not found', 404);
     }
-    if (d.cloudProviderId) {
+    if (targetCspId) {
       const csp = await tx.cloudProvider.findUnique({
-        where: { id: d.cloudProviderId },
+        where: { id: targetCspId },
         select: { id: true },
       });
       check(csp, 'Cloud provider not found', 404);
@@ -259,10 +302,26 @@ const manage = endpoint(async (req, res) => {
       : undefined;
     if (id) {
       check(previous, 'User not found', 404);
+      if (isDeptAdmin) {
+        check(
+          previous.departmentId === actor.departmentId &&
+            previous.role.startsWith('DEPT_'),
+          'Cannot modify users outside your department.',
+          403
+        );
+      }
+      if (isCspAdmin) {
+        check(
+          previous.cloudProviderId === actor.cloudProviderId &&
+            previous.role === Role.CSP_PROVIDER,
+          'Cannot modify users outside your cloud provider.',
+          403
+        );
+      }
       const removingAdmin =
         previous.role === Role.MAHAIT_ADMIN &&
         previous.isActive &&
-        (d.role !== Role.MAHAIT_ADMIN || !d.isActive);
+        (targetRole !== Role.MAHAIT_ADMIN || !d.isActive);
       if (removingAdmin) {
         const otherAdmins = await tx.user.count({
           where: {
@@ -301,6 +360,16 @@ const manage = endpoint(async (req, res) => {
   });
   apiSuccess(res, { user });
 });
-router.post('/', requireAuth, requireRole([Role.MAHAIT_ADMIN]), manage);
-router.patch('/:id', requireAuth, requireRole([Role.MAHAIT_ADMIN]), manage);
+router.post(
+  '/',
+  requireAuth,
+  requireRole([Role.MAHAIT_ADMIN, Role.DEPT_APPROVING_AUTH, Role.CSP_PROVIDER]),
+  manage
+);
+router.patch(
+  '/:id',
+  requireAuth,
+  requireRole([Role.MAHAIT_ADMIN, Role.DEPT_APPROVING_AUTH, Role.CSP_PROVIDER]),
+  manage
+);
 export default router;

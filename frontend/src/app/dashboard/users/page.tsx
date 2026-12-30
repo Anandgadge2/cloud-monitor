@@ -49,14 +49,21 @@ export default function Users() {
   const { tr, save, message, busy, setMessage } = useActions();
   const [q, search] = useState("");
   const [edit, choose] = useState<Account>();
-  const [role, setRole] = useState<Role>(roles[0]);
+  const isDeptAdmin = user.role === "DEPT_APPROVING_AUTH";
+  const isCspAdmin = user.role === "CSP_PROVIDER";
+  const allowedRoles: Role[] = isDeptAdmin
+    ? ["DEPT_NODAL_OFFICER", "DEPT_APPROVING_AUTH"]
+    : isCspAdmin
+      ? ["CSP_PROVIDER"]
+      : roles;
+  const [role, setRole] = useState<Role>(allowedRoles[0]);
   const dept = role.startsWith("DEPT_");
   const provider = role === "CSP_PROVIDER";
 
   const choices = useOptions<{ id: string; name: string }>(
-    dept
+    !isDeptAdmin && !isCspAdmin && dept
       ? "/api/departments?view=options"
-      : provider
+      : !isDeptAdmin && !isCspAdmin && provider
         ? "/api/providers?view=options"
         : null,
     dept ? "departments" : "providers",
@@ -65,7 +72,7 @@ export default function Users() {
 
   function select(account?: Account) {
     choose(account);
-    setRole(account?.role ?? roles[0]);
+    setRole(account?.role ?? allowedRoles[0]);
     window.document.querySelector("main")?.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -125,8 +132,16 @@ export default function Users() {
                 name: String(data.name ?? "").trim(),
                 email: String(data.email ?? "").trim().toLowerCase(),
                 isActive: data.isActive === "on",
-                departmentId: dept ? data.org : null,
-                cloudProviderId: provider ? data.org : null,
+                departmentId: isDeptAdmin
+                  ? user.departmentId
+                  : dept
+                    ? data.org
+                    : null,
+                cloudProviderId: isCspAdmin
+                  ? user.cloudProviderId
+                  : provider
+                    ? data.org
+                    : null,
               },
               edit ? "PATCH" : "POST",
             )
@@ -199,7 +214,7 @@ export default function Users() {
               onChange={(e) => setRole(e.target.value as Role)}
               className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-[#190e09] focus:outline-none focus:ring-2 focus:ring-[#b94700]"
             >
-              {roles.map((r) => (
+              {allowedRoles.map((r) => (
                 <option key={r} value={r}>
                   {t(r)}
                 </option>
@@ -212,24 +227,38 @@ export default function Users() {
               <label className="block text-xs font-semibold text-slate-700 mb-1">
                 {tr("Organisation *", "संस्था *")}
               </label>
-              <select
-                required
-                key={role + choices.items.length}
-                name="org"
-                defaultValue={edit?.departmentId ?? edit?.cloudProviderId ?? ""}
-                className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-[#190e09] focus:outline-none focus:ring-2 focus:ring-[#b94700]"
-              >
-                <option value="">
-                  {dept
-                    ? tr("Select Department", "विभाग निवडा")
-                    : tr("Select Cloud Provider", "प्रदाता निवडा")}
-                </option>
-                {choices.items.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.name}
+              {isDeptAdmin ? (
+                <input
+                  readOnly
+                  value={user.department?.name ?? "Your Department"}
+                  className="w-full h-10 rounded-lg border border-slate-200 bg-slate-100 px-3 text-sm text-slate-600 cursor-not-allowed"
+                />
+              ) : isCspAdmin ? (
+                <input
+                  readOnly
+                  value={user.cloudProvider?.name ?? "Your Cloud Provider"}
+                  className="w-full h-10 rounded-lg border border-slate-200 bg-slate-100 px-3 text-sm text-slate-600 cursor-not-allowed"
+                />
+              ) : (
+                <select
+                  required
+                  key={role + choices.items.length}
+                  name="org"
+                  defaultValue={edit?.departmentId ?? edit?.cloudProviderId ?? ""}
+                  className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-[#190e09] focus:outline-none focus:ring-2 focus:ring-[#b94700]"
+                >
+                  <option value="">
+                    {dept
+                      ? tr("Select Department", "विभाग निवडा")
+                      : tr("Select Cloud Provider", "प्रदाता निवडा")}
                   </option>
-                ))}
-              </select>
+                  {choices.items.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.name}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
           )}
 

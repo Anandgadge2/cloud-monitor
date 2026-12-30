@@ -206,25 +206,30 @@ export const PERMISSION_CATALOG: PermissionDefinition[] = [
     key: 'rbac:read',
     module: 'rbac',
     description: 'View roles, sub-roles, permissions, and pending invites',
-    allowedScopes: [RoleScope.PLATFORM, RoleScope.DEPARTMENT, RoleScope.GLOBAL_AUDIT],
+    allowedScopes: [
+      RoleScope.PLATFORM,
+      RoleScope.DEPARTMENT,
+      RoleScope.CSP,
+      RoleScope.GLOBAL_AUDIT,
+    ],
   },
   {
     key: 'rbac:manage',
     module: 'rbac',
     description: 'Create and edit dynamic roles and permission mappings within scope',
-    allowedScopes: [RoleScope.PLATFORM, RoleScope.DEPARTMENT],
+    allowedScopes: [RoleScope.PLATFORM, RoleScope.DEPARTMENT, RoleScope.CSP],
   },
   {
     key: 'rbac:assign',
     module: 'rbac',
     description: 'Assign or revoke dynamic sub-roles on users within scope',
-    allowedScopes: [RoleScope.PLATFORM, RoleScope.DEPARTMENT],
+    allowedScopes: [RoleScope.PLATFORM, RoleScope.DEPARTMENT, RoleScope.CSP],
   },
   {
     key: 'users:invite',
     module: 'rbac',
     description: 'Generate credential onboarding invite links and send email invitations',
-    allowedScopes: [RoleScope.PLATFORM, RoleScope.DEPARTMENT],
+    allowedScopes: [RoleScope.PLATFORM, RoleScope.DEPARTMENT, RoleScope.CSP],
   },
 ];
 
@@ -334,6 +339,10 @@ export const DEFAULT_ROLE_TEMPLATES: DefaultRoleTemplate[] = [
       'invoices:leg1_remit',
       'office:read',
       'reports:read',
+      'rbac:read',
+      'rbac:manage',
+      'rbac:assign',
+      'users:invite',
     ],
   },
   {
@@ -413,6 +422,10 @@ export const DEFAULT_ROLE_TEMPLATES: DefaultRoleTemplate[] = [
       'invoices:read',
       'invoices:submit',
       'reports:read',
+      'rbac:read',
+      'rbac:manage',
+      'rbac:assign',
+      'users:invite',
     ],
   },
   {

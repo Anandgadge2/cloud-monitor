@@ -161,15 +161,14 @@ const NAV_ITEMS: NavItem[] = [
     labelKey: "users",
     group: "ADMIN",
     icon: Users,
-    roles: ["MAHAIT_ADMIN"],
+    roles: ["MAHAIT_ADMIN", "DEPT_APPROVING_AUTH", "CSP_PROVIDER"],
   },
   {
     href: "/dashboard/rbac",
     labelKey: "rbac",
     group: "ADMIN",
     icon: ShieldCheck,
-    roles: ["MAHAIT_ADMIN", "AUDITOR"],
-    requiredPermission: "rbac:read",
+    roles: ["MAHAIT_ADMIN", "DEPT_APPROVING_AUTH", "CSP_PROVIDER", "AUDITOR"],
   },
 ];
 

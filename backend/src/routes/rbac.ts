@@ -49,11 +49,14 @@ router.get(
   endpoint(async (req, res) => {
     const scopeParam = req.query.scope as RoleScope | undefined;
     const isPlatformAdmin = req.user!.role === Role.MAHAIT_ADMIN;
+    const isCspUser = req.user!.role === Role.CSP_PROVIDER;
     const effectiveScope = isPlatformAdmin
       ? scopeParam && Object.values(RoleScope).includes(scopeParam)
         ? scopeParam
         : undefined
-      : RoleScope.DEPARTMENT;
+      : isCspUser
+        ? RoleScope.CSP
+        : RoleScope.DEPARTMENT;
 
     const permissions = PERMISSION_CATALOG.filter((p) =>
       effectiveScope ? p.allowedScopes.includes(effectiveScope) : true
@@ -72,6 +75,7 @@ router.get(
     const isDeptScoped =
       user.role === Role.DEPT_NODAL_OFFICER ||
       user.role === Role.DEPT_APPROVING_AUTH;
+    const isCspScoped = user.role === Role.CSP_PROVIDER;
     const scopeParam = req.query.scope as RoleScope | undefined;
     const deptParam =
       typeof req.query.departmentId === 'string' && req.query.departmentId.trim()
@@ -83,7 +87,9 @@ router.get(
           scope: RoleScope.DEPARTMENT,
           OR: [{ departmentId: user.departmentId! }, { departmentId: null }],
         }
-      : {
+      : isCspScoped
+        ? { scope: RoleScope.CSP }
+        : {
           ...(scopeParam && Object.values(RoleScope).includes(scopeParam)
             ? { scope: scopeParam }
             : {}),
@@ -158,14 +164,23 @@ router.post(
     const user = req.user!;
     const data = createRoleSchema.parse(req.body);
     const isPlatformAdmin = user.role === Role.MAHAIT_ADMIN;
+    const isCspAdmin = user.role === Role.CSP_PROVIDER;
 
     const targetDeptId = isPlatformAdmin
       ? data.scope === RoleScope.DEPARTMENT
         ? (data.departmentId ?? null)
         : null
-      : user.departmentId;
+      : isCspAdmin
+        ? null
+        : user.departmentId;
 
-    if (!isPlatformAdmin) {
+    if (isCspAdmin) {
+      check(
+        data.scope === RoleScope.CSP && !!user.cloudProviderId,
+        'CSP administrators can only create CSP-scoped roles.',
+        403
+      );
+    } else if (!isPlatformAdmin) {
       check(
         data.scope === RoleScope.DEPARTMENT && !!targetDeptId,
         'Department administrators can only create roles inside their own department.',
@@ -293,7 +308,15 @@ router.patch(
       return;
     }
 
-    if (!isPlatformAdmin) {
+    if (user.role === Role.CSP_PROVIDER) {
+      check(
+        !existing.isSystem &&
+          existing.scope === RoleScope.CSP &&
+          existing.createdById === user.sub,
+        'You can only modify custom roles created for your cloud provider.',
+        403
+      );
+    } else if (!isPlatformAdmin) {
       check(
         !existing.isSystem &&
           existing.scope === RoleScope.DEPARTMENT &&
