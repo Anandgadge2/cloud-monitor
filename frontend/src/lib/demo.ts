@@ -1565,8 +1565,9 @@ function createSample(role: Role) {
           );
         }
         const nowIso = new Date().toISOString();
+        const { nodalOfficerPassword, ...deptFields } = body;
         const created = {
-          ...body,
+          ...deptFields,
           code: normalizedCode,
           name: String(body.name).trim(),
           allocatedBudget: String(body.allocatedBudget ?? "0"),
@@ -1578,6 +1579,22 @@ function createSample(role: Role) {
           status: "PENDING" as const,
         };
         departments.unshift(created);
+        if (body.nodalOfficerEmail && nodalOfficerPassword) {
+          const email = String(body.nodalOfficerEmail).trim().toLowerCase();
+          if (!users.some((u) => u.email.toLowerCase() === email)) {
+            users.unshift({
+              id: "demo-user-" + crypto.randomUUID().slice(0, 8),
+              name: `${created.name} Nodal Officer`,
+              email,
+              role: "DEPT_NODAL_OFFICER",
+              isActive: true,
+              departmentId: created.id,
+              cloudProviderId: null,
+              department: created,
+              cloudProvider: null,
+            });
+          }
+        }
         result = { department: created };
       } else if (
         resource === "departments" &&

@@ -24,7 +24,7 @@ export const changePasswordSchema = z
     currentPassword: z.string().min(1, 'Current password is required'),
     newPassword: z
       .string()
-      .min(14, 'New password must be at least 14 characters')
+      .min(6, 'New password must be at least 6 characters')
       .max(64, 'New password must be at most 64 characters'),
   })
   .refine((d) => d.newPassword !== d.currentPassword, {
@@ -150,17 +150,30 @@ const currencySchema = z
   });
 
 // Departments
-export const createDepartmentSchema = z.object({
-  code: codeSchema,
-  name: z.string().trim().min(2).max(200),
-  nameMr: z.string().trim().max(200).optional(),
-  gstin: gstinSchema.optional(),
-  tan: tanSchema.optional(),
-  address: z.string().trim().max(500).optional(),
-  nodalOfficerEmail: emailSchema.optional(),
-  kycDocUrl: safeDocUrlSchema.optional(),
-  allocatedBudget: decimalStringSchema.optional().default('0.00'),
-});
+export const createDepartmentSchema = z
+  .object({
+    code: codeSchema,
+    name: z.string().trim().min(2).max(200),
+    nameMr: z.string().trim().max(200).optional(),
+    gstin: gstinSchema.optional(),
+    tan: tanSchema.optional(),
+    address: z.string().trim().max(500).optional(),
+    nodalOfficerEmail: emailSchema.optional(),
+    nodalOfficerPassword: z
+      .string()
+      .min(6, 'Password must be at least 6 characters')
+      .max(64, 'Password must be at most 64 characters')
+      .optional(),
+    kycDocUrl: safeDocUrlSchema.optional(),
+    allocatedBudget: decimalStringSchema.optional().default('0.00'),
+  })
+  .refine(
+    (d) => !d.nodalOfficerPassword || Boolean(d.nodalOfficerEmail),
+    {
+      message: 'Nodal officer email is required when setting a password',
+      path: ['nodalOfficerEmail'],
+    }
+  );
 
 export const updateDepartmentSchema = z.object({
   code: codeSchema.optional(),

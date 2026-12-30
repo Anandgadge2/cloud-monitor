@@ -11,6 +11,7 @@ import {
 } from '../lib/validations';
 import { round2 } from '../lib/finance';
 import { getRequestMetadata, recordAuditLog } from '../lib/audit';
+import { hashPassword } from '../lib/auth';
 import { requireAuth, requireRole } from '../middleware/auth';
 
 const router = Router();
@@ -106,43 +107,102 @@ router.post(
 
       const data = parsed.data;
       const meta = getRequestMetadata(req);
+      const nodalEmail = data.nodalOfficerEmail?.trim().toLowerCase();
 
-      const department = await prisma.$transaction(async (tx) => {
-        const created = await tx.department.create({
-          data: {
-            code: data.code,
-            name: data.name,
-            nameMr: data.nameMr,
-            gstin: data.gstin,
-            tan: data.tan,
-            address: data.address,
-            nodalOfficerEmail: data.nodalOfficerEmail,
-            kycDocUrl: data.kycDocUrl,
-            allocatedBudget: round2(data.allocatedBudget).toFixed(2),
-            status: OnboardingStatus.PENDING,
-          },
+      if (nodalEmail && data.nodalOfficerPassword) {
+        const existingUser = await prisma.user.findUnique({
+          where: { email: nodalEmail },
+          select: { id: true },
         });
+        if (existingUser) {
+          apiError(res, 'An account with this nodal officer email already exists', 409);
+          return;
+        }
+      }
 
-        await recordAuditLog(tx, {
-          actorId: user.sub,
-          actorEmail: user.email,
-          actorRole: user.role,
-          action: 'DEPARTMENT_CREATED',
-          entityType: 'Department',
-          entityId: created.id,
-          newState: {
-            code: created.code,
-            name: created.name,
-            allocatedBudget: created.allocatedBudget.toString(),
-            status: created.status,
-          },
-          ...meta,
-        });
+      const passwordHash =
+        nodalEmail && data.nodalOfficerPassword
+          ? await hashPassword(data.nodalOfficerPassword)
+          : null;
 
-        return created;
-      });
+      const { department, nodalUser } = await prisma.$transaction(
+        async (tx) => {
+          const created = await tx.department.create({
+            data: {
+              code: data.code,
+              name: data.name,
+              nameMr: data.nameMr,
+              gstin: data.gstin,
+              tan: data.tan,
+              address: data.address,
+              nodalOfficerEmail: nodalEmail,
+              kycDocUrl: data.kycDocUrl,
+              allocatedBudget: round2(data.allocatedBudget).toFixed(2),
+              status: OnboardingStatus.PENDING,
+            },
+          });
 
-      apiSuccess(res, { department }, 201);
+          await recordAuditLog(tx, {
+            actorId: user.sub,
+            actorEmail: user.email,
+            actorRole: user.role,
+            action: 'DEPARTMENT_CREATED',
+            entityType: 'Department',
+            entityId: created.id,
+            newState: {
+              code: created.code,
+              name: created.name,
+              allocatedBudget: created.allocatedBudget.toString(),
+              status: created.status,
+            },
+            ...meta,
+          });
+
+          let createdUser: {
+            id: string;
+            email: string;
+            name: string;
+            role: Role;
+          } | null = null;
+          if (nodalEmail && passwordHash) {
+            createdUser = await tx.user.create({
+              data: {
+                email: nodalEmail,
+                name: `${created.name} Nodal Officer`.slice(0, 120),
+                passwordHash,
+                role: Role.DEPT_NODAL_OFFICER,
+                departmentId: created.id,
+                isActive: true,
+              },
+              select: { id: true, email: true, name: true, role: true },
+            });
+
+            await recordAuditLog(tx, {
+              actorId: user.sub,
+              actorEmail: user.email,
+              actorRole: user.role,
+              action: 'USER_CREATED',
+              entityType: 'User',
+              entityId: createdUser.id,
+              newState: {
+                email: createdUser.email,
+                role: createdUser.role,
+                departmentId: created.id,
+                source: 'DEPARTMENT_REGISTRATION',
+              },
+              ...meta,
+            });
+          }
+
+          return { department: created, nodalUser: createdUser };
+        }
+      );
+
+      apiSuccess(
+        res,
+        { department, ...(nodalUser ? { nodalUser } : {}) },
+        201
+      );
     } catch (err: unknown) {
       if (
         typeof err === 'object' &&

@@ -213,7 +213,7 @@ const account = z.object({
   departmentId: z.string().nullable(),
   cloudProviderId: z.string().nullable(),
   isActive: z.boolean(),
-  password: z.string().min(14).max(64).optional(),
+  password: z.string().min(6).max(64).optional(),
 });
 const manage = endpoint(async (req, res) => {
   const d = account.parse(req.body),

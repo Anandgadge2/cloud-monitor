@@ -71,8 +71,8 @@ export default function Users() {
             const emailErr = validateEmail(String(data.email ?? ""), true);
             const pwd = String(data.password ?? "");
             const pwdErr =
-              (!edit || pwd.length > 0) && (pwd.length < 14 || pwd.length > 64)
-                ? "Password must be between 14 and 64 characters."
+              (!edit || pwd.length > 0) && (pwd.length < 6 || pwd.length > 64)
+                ? "Password must be between 6 and 64 characters."
                 : null;
             if (nameErr || emailErr || pwdErr) {
               setMessage(nameErr || emailErr || pwdErr || "Invalid input.");
@@ -153,15 +153,15 @@ export default function Users() {
             )}
             <label>
               {tr(
-                "New password · 14–64 characters",
-                "नवीन पासवर्ड · १४–६४ अक्षरे",
+                "New password · 6–64 characters",
+                "नवीन पासवर्ड · ६–६४ अक्षरे",
               )}
               <input
                 type="password"
                 autoComplete="new-password"
                 name="password"
                 required={!edit}
-                minLength={14}
+                minLength={6}
                 maxLength={64}
               />
             </label>
