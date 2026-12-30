@@ -88,7 +88,13 @@ router.get(
           OR: [{ departmentId: user.departmentId! }, { departmentId: null }],
         }
       : isCspScoped
-        ? { scope: RoleScope.CSP }
+        ? {
+            scope: RoleScope.CSP,
+            OR: [
+              { cloudProviderId: user.cloudProviderId! },
+              { cloudProviderId: null },
+            ],
+          }
         : {
           ...(scopeParam && Object.values(RoleScope).includes(scopeParam)
             ? { scope: scopeParam }
@@ -174,9 +180,14 @@ router.post(
         ? null
         : user.departmentId;
 
+    const targetCspId =
+      isCspAdmin && data.scope === RoleScope.CSP
+        ? user.cloudProviderId
+        : null;
+
     if (isCspAdmin) {
       check(
-        data.scope === RoleScope.CSP && !!user.cloudProviderId,
+        data.scope === RoleScope.CSP && !!targetCspId,
         'CSP administrators can only create CSP-scoped roles.',
         403
       );
@@ -204,7 +215,11 @@ router.post(
       }
 
       const duplicate = await tx.dynamicRole.findFirst({
-        where: { code: data.code, departmentId: targetDeptId },
+        where: {
+          code: data.code,
+          departmentId: targetDeptId,
+          cloudProviderId: targetCspId,
+        },
         select: { id: true },
       });
       check(
@@ -240,6 +255,7 @@ router.post(
           description: data.description ?? null,
           scope: data.scope,
           departmentId: targetDeptId,
+          cloudProviderId: targetCspId,
           isSystem: false,
           isActive: true,
           createdById: user.sub,
@@ -312,8 +328,8 @@ router.patch(
       check(
         !existing.isSystem &&
           existing.scope === RoleScope.CSP &&
-          existing.createdById === user.sub,
-        'You can only modify custom roles created for your cloud provider.',
+          existing.cloudProviderId === user.cloudProviderId,
+        'You can only modify custom roles inside your own cloud provider.',
         403
       );
     } else if (!isPlatformAdmin) {

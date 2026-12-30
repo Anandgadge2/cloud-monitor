@@ -104,3 +104,49 @@ export function requirePermission(permissionKey: string): RequestHandler {
     }
   };
 }
+
+export function requireRoleOrPermission(
+  allowedRoles: Role[],
+  permissionKey: string
+): RequestHandler {
+  return async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const user = req.user ?? (await getSessionUser(req));
+      if (!user) {
+        apiError(res, 'Authentication required', 401);
+        return;
+      }
+      req.user = user;
+
+      const department =
+        user.role === Role.DEPT_NODAL_OFFICER ||
+        user.role === Role.DEPT_APPROVING_AUTH;
+      if (
+        (department && !user.departmentId) ||
+        (user.role === Role.CSP_PROVIDER && !user.cloudProviderId)
+      ) {
+        apiError(res, 'Missing organisation assignment', 403);
+        return;
+      }
+
+      if (user.role === Role.MAHAIT_ADMIN) {
+        next();
+        return;
+      }
+
+      const hasRole = allowedRoles.includes(user.role);
+      const hasPerm = (user.permissions ?? []).includes(permissionKey);
+      if (!hasRole && !hasPerm) {
+        apiError(
+          res,
+          `Forbidden: requires role or permission "${permissionKey}"`,
+          403
+        );
+        return;
+      }
+      next();
+    } catch (err) {
+      next(err);
+    }
+  };
+}

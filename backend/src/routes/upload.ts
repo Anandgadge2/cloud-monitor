@@ -102,7 +102,38 @@ router.get(
             where: { quotationDocUrl: url, ...quotationScope },
             select: { id: true },
           });
-      check(invoiceMatch || quotationMatch, 'File unavailable', 404);
+      const providerDocMatch =
+        invoiceMatch || quotationMatch || user.role !== 'CSP_PROVIDER'
+          ? null
+          : await prisma.cloudProvider.findFirst({
+              where: {
+                id: user.cloudProviderId!,
+                OR: [
+                  { meityCertUrl: url },
+                  { kycDocUrl: url },
+                  { agreement: url },
+                  { bankEvidence: url },
+                  { securityCertificate: url },
+                  { residencyDeclaration: url },
+                ],
+              },
+              select: { id: true },
+            });
+      const deptDocMatch =
+        invoiceMatch ||
+        quotationMatch ||
+        providerDocMatch ||
+        !user.role.startsWith('DEPT_')
+          ? null
+          : await prisma.department.findFirst({
+              where: { id: user.departmentId!, kycDocUrl: url },
+              select: { id: true },
+            });
+      check(
+        invoiceMatch || quotationMatch || providerDocMatch || deptDocMatch,
+        'File unavailable',
+        404
+      );
     }
     if (process.env.PORTAL_REQUIRE_SCAN === 'true') {
       const scanRecord = await prisma.auditLog.findFirst({
