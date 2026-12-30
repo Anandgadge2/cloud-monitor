@@ -385,9 +385,19 @@ html.dark .workspace .bg-gradient-to-br {
 
 /* Interactive hover states */
 html.dark .hover\:bg-slate-50:hover,
+html.dark .hover\:bg-slate-50\/40:hover,
+html.dark .hover\:bg-slate-50\/50:hover,
+html.dark .hover\:bg-slate-50\/60:hover,
+html.dark .hover\:bg-slate-50\/70:hover,
+html.dark .hover\:bg-slate-50\/80:hover,
 html.dark .hover\:bg-slate-100:hover,
+html.dark .hover\:bg-slate-100\/50:hover,
+html.dark .hover\:bg-slate-100\/70:hover,
 html.dark .hover\:bg-slate-100\/80:hover,
+html.dark .hover\:bg-slate-200\/50:hover,
+html.dark .hover\:bg-slate-200\/60:hover,
 html.dark .hover\:bg-slate-200\/70:hover,
+html.dark .hover\:bg-orange-50\/40:hover,
 html.dark .hover\:bg-\[\#faf9f7\]:hover,
 html.dark .hover\:bg-\[\#faf8f5\]:hover {
   background-color: var(--dm-surface-hover);

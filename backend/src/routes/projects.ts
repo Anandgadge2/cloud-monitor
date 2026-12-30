@@ -171,7 +171,14 @@ router.post(
       }
       const meta = getRequestMetadata(req);
 
-      const project = await prisma.$transaction(async (tx) => {
+      const { project, autoApproved } = await prisma.$transaction(async (tx) => {
+        // Single-user department: auto-approve project (budget_guard trigger still validates cap).
+        // Multi-user department: keep PENDING so an approving authority reviews independently.
+        const activeDeptUsers = await tx.user.count({
+          where: { departmentId: data.departmentId, isActive: true },
+        });
+        const shouldAutoApprove = activeDeptUsers <= 1;
+
         const created = await tx.project.create({
           data: {
             code: data.code,
@@ -185,7 +192,9 @@ router.post(
             departmentId: data.departmentId,
             sanctionedBudget: round2(data.sanctionedBudget).toFixed(2),
             utilizedBudget: '0.00',
-            status: OnboardingStatus.PENDING,
+            status: shouldAutoApprove
+              ? OnboardingStatus.APPROVED
+              : OnboardingStatus.PENDING,
           },
         });
 
@@ -193,7 +202,7 @@ router.post(
           actorId: user.sub,
           actorEmail: user.email,
           actorRole: user.role,
-          action: 'PROJECT_CREATED',
+          action: shouldAutoApprove ? 'PROJECT_AUTO_APPROVED' : 'PROJECT_CREATED',
           entityType: 'Project',
           entityId: created.id,
           newState: {
@@ -202,16 +211,20 @@ router.post(
             departmentId: created.departmentId,
             sanctionedBudget: created.sanctionedBudget.toString(),
             status: created.status,
+            ...(shouldAutoApprove
+              ? { reason: 'SINGLE_USER_DEPARTMENT', activeDeptUsers }
+              : { activeDeptUsers }),
           },
           ...meta,
         });
 
-        return created;
+        return { project: created, autoApproved: shouldAutoApprove };
       });
 
       apiSuccess(
         res,
         {
+          autoApproved,
           project: {
             ...project,
             availableBudget: calcAvailableBudget(

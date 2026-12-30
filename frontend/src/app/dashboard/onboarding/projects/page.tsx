@@ -292,13 +292,15 @@ export default function ProjectsOnboardingPage() {
           text: `Updated project "${form.name.trim()}" (${form.code.trim().toUpperCase()}).`,
         });
       } else {
-        await apiJson("/api/projects", {
+        const res = await apiJson<{ autoApproved?: boolean }>("/api/projects", {
           method: "POST",
           body: JSON.stringify(payload),
         });
         setFeedback({
           type: "success",
-          text: `Registered project "${form.name.trim()}" (${form.code.trim().toUpperCase()}).`,
+          text: res?.autoApproved
+            ? `Registered & auto-approved "${form.name.trim()}" (${form.code.trim().toUpperCase()}) — single-user department.`
+            : `Registered "${form.name.trim()}" (${form.code.trim().toUpperCase()}) — sent to Approvals Queue.`,
         });
       }
       closeModal();
