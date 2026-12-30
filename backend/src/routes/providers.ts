@@ -557,7 +557,7 @@ router.patch(
           orderBy: { createdAt: 'desc' },
           select: { actorId: true },
         });
-        if (latest?.actorId === user.sub) {
+        if (user.role !== Role.MAHAIT_ADMIN && latest?.actorId === user.sub) {
           apiError(res, 'Another officer must approve your submission.', 403);
           return;
         }
@@ -1058,7 +1058,7 @@ router.patch(
             orderBy: { createdAt: 'desc' },
             select: { actorId: true },
           });
-          if (author?.actorId === user.sub)
+          if (user.role !== Role.MAHAIT_ADMIN && author?.actorId === user.sub)
             throw new Error('Another officer must approve your rate card.');
         }
         const item = await tx.rateCardItem.update({
