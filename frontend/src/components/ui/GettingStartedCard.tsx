@@ -41,12 +41,12 @@ export function GettingStartedCard({
   const mr = locale === "mr";
   const guidance = ROLE_GUIDANCE[role];
 
-  const [dismissed, setDismissed] = useState(false);
+  const [dismissed, setDismissed] = useState(true);
 
   useEffect(() => {
     try {
-      if (window.localStorage.getItem(GETTING_STARTED_KEY) === "true") {
-        setDismissed(true);
+      if (window.localStorage.getItem(GETTING_STARTED_KEY) === "false") {
+        setDismissed(false);
       }
     } catch {
       // ignore
@@ -69,7 +69,7 @@ export function GettingStartedCard({
   const show = () => {
     setDismissed(false);
     try {
-      window.localStorage.removeItem(GETTING_STARTED_KEY);
+      window.localStorage.setItem(GETTING_STARTED_KEY, "false");
     } catch {
       // ignore
     }

@@ -430,57 +430,28 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             </div>
 
             <div className="flex items-center justify-end gap-2 sm:gap-3 min-w-0 flex-1">
-              <ThemeToggle compact className="lg:hidden shrink-0" />
-              <ThemeToggle className="hidden lg:inline-flex shrink-0" />
-
-              {/* Desktop controls */}
-              <button
-                type="button"
-                onClick={() => setHelpOpen(true)}
-                aria-label={mr ? "मदत व मार्गदर्शन उघडा" : "Open help and step guide"}
-                title={mr ? "मदत व मार्गदर्शन" : "Help & Step Guide"}
-                className="hidden lg:inline-flex h-8 items-center gap-1.5 rounded-[2px] border border-orange-300 bg-[#fff8f3] hover:bg-orange-100/80 px-2.5 text-xs font-semibold text-[#b94700] transition-colors cursor-pointer shrink-0"
-              >
-                <HelpCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span className="whitespace-nowrap">
-                  {mr ? "मदत" : "Help"}
-                </span>
-              </button>
-              <LanguageSwitcher variant="light" className="hidden lg:inline-flex shrink-0" />
-              <span className="hidden xl:inline-flex items-center text-xs font-medium text-slate-500 pl-3 border-l border-slate-200 whitespace-nowrap">
+              <span className="hidden xl:inline-flex items-center text-xs font-medium text-slate-500 pr-2 border-r border-slate-200 whitespace-nowrap">
                 {t(`roles.${user.role}`)}
               </span>
-              <Link
-                href="/dashboard/profile"
-                onClick={() => setMobileOpen(false)}
-                className="hidden lg:flex group items-center gap-2 rounded-lg hover:bg-slate-100/80 px-2 py-1.5 min-w-0 max-w-[260px] transition-colors cursor-pointer"
-                title={t("nav.profile")}
-                aria-label={`${user.name} — ${t("nav.profile")}`}
-              >
-                <UserCircle className="w-5 h-5 shrink-0 text-[#b94700]" />
-                <span className="flex flex-col items-start min-w-0 text-left">
-                  <span className="text-xs font-semibold text-[#190e09] group-hover:text-[#b94700] leading-snug whitespace-normal break-words transition-colors">
-                    {user.name}
-                  </span>
-                  <span className="text-[11px] text-slate-500 leading-tight whitespace-normal break-all">
-                    {user.email}
-                  </span>
-                </span>
-              </Link>
 
-              {/* Mobile: single profile dropdown housing Guide, Instructions, Language & Profile */}
-              <div ref={profileMenuRef} className="relative lg:hidden">
+              {/* Unified Profile Tray (Desktop & Mobile): Profile, Guide, Help, Theme, Language & Logout */}
+              <div ref={profileMenuRef} className="relative">
                 <button
                   type="button"
                   onClick={() => setProfileMenuOpen((v) => !v)}
                   aria-expanded={profileMenuOpen}
                   aria-haspopup="menu"
                   aria-label={mr ? "प्रोफाइल मेनू उघडा" : "Open profile menu"}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-2 py-1.5 min-h-[36px] max-w-[180px] transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-2.5 py-1.5 min-h-[38px] max-w-[260px] transition-colors cursor-pointer"
                 >
                   <UserCircle className="w-5 h-5 shrink-0 text-[#b94700]" aria-hidden="true" />
-                  <span className="text-xs font-semibold text-[#190e09] leading-tight whitespace-nowrap max-w-[100px] overflow-hidden text-ellipsis">
-                    {user.name}
+                  <span className="flex flex-col items-start min-w-0 text-left">
+                    <span className="text-xs font-semibold text-[#190e09] leading-snug whitespace-nowrap max-w-[130px] sm:max-w-[180px] overflow-hidden text-ellipsis">
+                      {user.name}
+                    </span>
+                    <span className="hidden sm:block text-[11px] text-slate-500 leading-tight whitespace-nowrap max-w-[180px] overflow-hidden text-ellipsis">
+                      {user.email}
+                    </span>
                   </span>
                   <ChevronDown
                     className={cn(
@@ -546,11 +517,19 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                         </button>
                       </div>
 
-                      <div className="px-3.5 py-2.5 border-t border-slate-200/80 flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-semibold text-slate-600">
-                          {mr ? "भाषा" : "Language"}
-                        </span>
-                        <LanguageSwitcher variant="light" />
+                      <div className="px-3.5 py-2.5 border-t border-slate-200/80 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-semibold text-slate-600">
+                            {mr ? "थीम" : "Theme"}
+                          </span>
+                          <ThemeToggle />
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-semibold text-slate-600">
+                            {mr ? "भाषा" : "Language"}
+                          </span>
+                          <LanguageSwitcher variant="light" />
+                        </div>
                       </div>
 
                       <div className="p-1.5 border-t border-slate-200/80">

@@ -44,18 +44,9 @@ export default function Users() {
     setRole(account?.role ?? roles[0]);
     window.document.querySelector("main")?.scrollTo(0, 0);
   }
-  const demo = user.id.startsWith("demo-");
   return (
     <div className="pilot space-y-5">
       <h1 className="text-2xl">{tr("Manage users", "वापरकर्ता व्यवस्थापन")}</h1>
-      {demo && (
-        <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-          {tr(
-            "Demo workspace: new or edited accounts stay active in this tab and reset on refresh or sign-out.",
-            "डेमो कार्यक्षेत्र: नवीन किंवा बदललेली खाती या टॅबमध्ये सक्रिय राहतील आणि रिफ्रेश केल्यावर रीसेट होतील.",
-          )}
-        </p>
-      )}
       <form
           key={edit?.id ?? "new"}
           onSubmit={async (e) => {

@@ -5,11 +5,8 @@ import { LandingNavbar, useCopy } from "@/components/layout/LandingNavbar";
 import { PortalFooter } from "@/components/layout/PortalFooter";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { Eye, EyeOff, ArrowRight, ChevronDown } from "lucide-react";
+import { Eye, EyeOff, ArrowRight } from "lucide-react";
 import { apiFetch, rememberLogin } from "@/lib/api";
-import { demoPassword, demoRole, startDemo } from "@/lib/demo";
-import { PRIMARY_DEMO_ROLES } from "@/lib/demoRbac";
-import { ROLE_GUIDANCE } from "@/lib/portalGuidance";
 import type { AuthUser } from "@/types/portal";
 
 function destination() {
@@ -30,7 +27,6 @@ export default function LoginPage() {
   const [otp, setOtp] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [demoEmail, setDemoEmail] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -65,19 +61,6 @@ export default function LoginPage() {
     setError(null);
     setLoading(true);
     try {
-      if (process.env.NEXT_PUBLIC_DISABLE_DEMO !== "true") {
-        const role = demoRole(email.trim());
-        if (role && password === demoPassword) {
-          startDemo(role);
-          router.replace(destination());
-          return;
-        }
-        if (demoEmail) {
-          setError(t("login.invalidCredentials"));
-          setLoading(false);
-          return;
-        }
-      }
       const res = await apiFetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -151,12 +134,7 @@ export default function LoginPage() {
                 "Enter the six-digit code for " + email,
                 email + " साठी सहा अंकी कोड भरा",
               )
-              : demoEmail
-                ? c(
-                  "Demo uses sample data in this tab. Changes reset on refresh or sign-out.",
-                  "डेमोमध्ये नमुना माहिती वापरली जाते. रिफ्रेश किंवा लॉगआउट केल्यावर बदल हटवले जातील.",
-                )
-                : t("login.subtitle")}
+              : t("login.subtitle")}
           </p>
           {error && (
             <div
@@ -169,57 +147,6 @@ export default function LoginPage() {
 
           {!verify && (
             <fieldset disabled={loading}>
-              {process.env.NEXT_PUBLIC_DISABLE_DEMO !== "true" && (
-                <>
-                  <label htmlFor="demo-role">
-                    {c("Demo role", "डेमो भूमिका")}
-                  </label>
-                  <div className="relative">
-                    <select
-                      id="demo-role"
-                      autoComplete="off"
-                      disabled={loading}
-                      value={demoEmail}
-                      onChange={(event) => {
-                        const account = event.target.value;
-                        setDemoEmail(account);
-                        setEmail(account);
-                        setPassword(account ? demoPassword : "");
-                        setShowPassword(false);
-                        setError(null);
-                      }}
-                    >
-                      <option value="">
-                        {c(
-                          "Choose a role to autofill",
-                          "तपशील भरण्यासाठी भूमिका निवडा",
-                        )}
-                      </option>
-                      {PRIMARY_DEMO_ROLES.map((item) => (
-                        <option key={item.scope} value={item.email}>
-                          {c(item.label, item.labelMr)}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown
-                      aria-hidden="true"
-                      className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2"
-                      size={18}
-                    />
-                  </div>
-                  {demoEmail && (() => {
-                    const selected = PRIMARY_DEMO_ROLES.find(
-                      (item) => item.email === demoEmail,
-                    );
-                    const info = selected ? ROLE_GUIDANCE[selected.role] : null;
-                    return info ? (
-                      <p className="mt-2 rounded-none bg-black/35 border border-white/20 border-l-2 border-l-[#fe6b02] px-3 py-2 text-xs text-white/90 leading-relaxed">
-                        {c(info.summaryEn, info.summaryMr)}
-                      </p>
-                    ) : null;
-                  })()}
-                </>
-              )}
               <label htmlFor="email">{t("login.emailLabel")}</label>
               <input
                 type="email"
@@ -227,11 +154,7 @@ export default function LoginPage() {
                 required
                 id="email"
                 value={email}
-                onChange={(e) => {
-                  if (demoEmail) setPassword("");
-                  setDemoEmail("");
-                  setEmail(e.target.value);
-                }}
+                onChange={(e) => setEmail(e.target.value)}
                 placeholder={t("login.emailPlaceholder")}
               />
               <label htmlFor="password">{t("login.passwordLabel")}</label>
@@ -240,7 +163,7 @@ export default function LoginPage() {
                   type={showPassword ? "text" : "password"}
                   id="password"
                   required
-                  autoComplete={demoEmail ? "off" : "current-password"}
+                  autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder={t("login.passwordPlaceholder")}

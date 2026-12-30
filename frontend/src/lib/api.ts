@@ -1,4 +1,3 @@
-import { currentDemo } from "./demo";
 import type { AuthUser } from "@/types/portal";
 function normalizeApiBase(rawInput: string | undefined): string {
   const raw = (rawInput || "")
@@ -70,7 +69,7 @@ const changes =
 if (changes)
   changes.onmessage = ({ data }) => {
     clearReads();
-    if (typeof data === "string" && data.startsWith("/api/") && !currentDemo())
+    if (typeof data === "string" && data.startsWith("/api/"))
       notifyWrite(data);
     if (data === "session" && location.pathname.startsWith("/dashboard"))
       location.reload();
@@ -80,12 +79,6 @@ export async function apiFetch(
   input: string,
   init: RequestInit = {},
 ): Promise<Response> {
-  const demo = currentDemo();
-  if (demo) {
-    const res = demo.respond(input, init);
-    if (res.ok && (init.method ?? "GET") !== "GET") notifyWrite(input);
-    return res;
-  }
   const get = (init.method ?? "GET").toUpperCase() === "GET";
   const session = input.startsWith("/api/auth/");
   const request = () =>
