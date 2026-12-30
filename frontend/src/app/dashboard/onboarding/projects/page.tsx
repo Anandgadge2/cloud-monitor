@@ -686,7 +686,7 @@ export default function ProjectsOnboardingPage() {
                 noValidate
                 className="flex min-h-0 flex-1 flex-col"
               >
-                <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
+                <div className="flex-1 overflow-y-auto overflow-x-hidden px-6 py-5 space-y-4">
                   {modalError && (
                     <div
                       role="alert"
@@ -886,7 +886,7 @@ export default function ProjectsOnboardingPage() {
                           aria-label="Treasury Head of Account breakdown"
                         >
                           <Info className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity absolute left-0 bottom-full mb-2 w-64 rounded-lg bg-[#140b07] text-white text-[11px] font-normal leading-relaxed p-2.5 shadow-lg z-30">
+                          <span className="hidden group-hover:block group-focus:block pointer-events-none absolute left-0 bottom-full mb-2 w-60 rounded-lg bg-[#140b07] text-white text-[11px] font-normal leading-relaxed p-2.5 shadow-lg z-30">
                             <span className="block font-semibold text-[#ffb37b] mb-1">
                               Treasury Head of Account
                             </span>
@@ -937,7 +937,7 @@ export default function ProjectsOnboardingPage() {
                           aria-label="DDO Code explanation"
                         >
                           <Info className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity absolute right-0 sm:left-0 bottom-full mb-2 w-60 rounded-lg bg-[#140b07] text-white text-[11px] font-normal leading-relaxed p-2.5 shadow-lg z-30">
+                          <span className="hidden group-hover:block group-focus:block pointer-events-none absolute right-0 sm:left-0 bottom-full mb-2 w-56 rounded-lg bg-[#140b07] text-white text-[11px] font-normal leading-relaxed p-2.5 shadow-lg z-30">
                             Drawing &amp; Disbursing Officer code issued by the treasury (e.g. <span className="font-mono">DDO-1029</span>).
                           </span>
                         </span>
