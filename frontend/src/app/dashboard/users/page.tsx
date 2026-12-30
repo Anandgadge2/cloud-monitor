@@ -1,30 +1,40 @@
 "use client";
 
-import { useState } from "react";
+import React, { useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
 import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   Building2,
   Loader2,
   Pencil,
+  Plus,
   Search,
+  Trash2,
   UserPlus,
   Users as UsersIcon,
+  X,
 } from "lucide-react";
 import { useDashboardUser } from "@/components/layout/DashboardShell";
-import { usePagedList } from "@/components/dashboard/PagedList";
 import {
   useOptions,
+  useResource,
   RowsPlaceholder,
   Retry,
 } from "@/components/dashboard/queries";
-import { useActions } from "@/components/dashboard/Actions";
 import { RoleBadge } from "@/components/ui/StatusBadge";
+import { toast } from "@/components/ui/ToastProvider";
+import { apiFetch } from "@/lib/api";
 import { validateEmail, validateText } from "@/lib/validation";
 import type { AuthUser, Role } from "@/types/portal";
 
 type Account = AuthUser & { isActive: boolean };
+type SortKey = "name" | "email" | "role" | "org" | "status";
+type SortDir = "asc" | "desc";
 
-const roles: Role[] = [
+const ALL_ROLES: Role[] = [
   "DEPT_NODAL_OFFICER",
   "DEPT_APPROVING_AUTH",
   "CSP_PROVIDER",
@@ -43,368 +53,773 @@ function initials(name: string) {
     .join("");
 }
 
-export default function Users() {
+export default function UsersPage() {
   const t = useTranslations("roles");
   const { user } = useDashboardUser();
-  const { tr, save, message, busy, setMessage } = useActions();
-  const [q, search] = useState("");
-  const [edit, choose] = useState<Account>();
+
   const isDeptAdmin = user.role === "DEPT_APPROVING_AUTH";
   const isCspAdmin = user.role === "CSP_PROVIDER";
   const allowedRoles: Role[] = isDeptAdmin
     ? ["DEPT_NODAL_OFFICER", "DEPT_APPROVING_AUTH"]
     : isCspAdmin
       ? ["CSP_PROVIDER"]
-      : roles;
-  const [role, setRole] = useState<Role>(allowedRoles[0]);
-  const dept = role.startsWith("DEPT_");
-  const provider = role === "CSP_PROVIDER";
+      : ALL_ROLES;
+
+  const usersQuery = useResource<{ users: Account[] }>("/api/users?limit=100&page=1");
+  const users = useMemo(() => usersQuery.data?.users ?? [], [usersQuery.data]);
+
+  const [search, setSearch] = useState("");
+  const [roleFilter, setRoleFilter] = useState<"ALL" | Role>("ALL");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | "ACTIVE" | "INACTIVE">("ALL");
+  const [sortKey, setSortKey] = useState<SortKey>("name");
+  const [sortDir, setSortDir] = useState<SortDir>("asc");
+
+  // Modal state
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingUser, setEditingUser] = useState<Account | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
+
+  const [form, setForm] = useState({
+    name: "",
+    email: "",
+    role: allowedRoles[0],
+    org: "",
+    password: "",
+    isActive: true,
+  });
+
+  // Delete confirmation state
+  const [deleteTarget, setDeleteTarget] = useState<Account | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const formIsDept = form.role.startsWith("DEPT_");
+  const formIsCsp = form.role === "CSP_PROVIDER";
 
   const choices = useOptions<{ id: string; name: string }>(
-    !isDeptAdmin && !isCspAdmin && dept
+    modalOpen && !isDeptAdmin && !isCspAdmin && formIsDept
       ? "/api/departments?view=options"
-      : !isDeptAdmin && !isCspAdmin && provider
+      : modalOpen && !isDeptAdmin && !isCspAdmin && formIsCsp
         ? "/api/providers?view=options"
         : null,
-    dept ? "departments" : "providers",
+    formIsDept ? "departments" : "providers",
   );
-  const accounts = usePagedList<Account>("/api/users", "users", q);
 
-  function select(account?: Account) {
-    choose(account);
-    setRole(account?.role ?? allowedRoles[0]);
-    window.document.querySelector("main")?.scrollTo({ top: 0, behavior: "smooth" });
-  }
+  const openAdd = () => {
+    setEditingUser(null);
+    setModalError(null);
+    setForm({
+      name: "",
+      email: "",
+      role: allowedRoles[0],
+      org: "",
+      password: "",
+      isActive: true,
+    });
+    setModalOpen(true);
+  };
+
+  const openEdit = (account: Account) => {
+    setEditingUser(account);
+    setModalError(null);
+    setForm({
+      name: account.name,
+      email: account.email,
+      role: account.role,
+      org: account.departmentId ?? account.cloudProviderId ?? "",
+      password: "",
+      isActive: account.isActive,
+    });
+    setModalOpen(true);
+  };
+
+  const closeModal = () => {
+    if (submitting) return;
+    setModalOpen(false);
+    setEditingUser(null);
+    setModalError(null);
+  };
+
+  const toggleSort = (key: SortKey) => {
+    if (sortKey === key) {
+      setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+    } else {
+      setSortKey(key);
+      setSortDir("asc");
+    }
+  };
+
+  const SortIcon = ({ col }: { col: SortKey }) => {
+    if (sortKey !== col) return <ArrowUpDown className="w-3 h-3 text-slate-300" />;
+    return sortDir === "asc" ? (
+      <ArrowUp className="w-3 h-3 text-[#b94700]" />
+    ) : (
+      <ArrowDown className="w-3 h-3 text-[#b94700]" />
+    );
+  };
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = users.filter((u) => {
+      if (roleFilter !== "ALL" && u.role !== roleFilter) return false;
+      if (statusFilter === "ACTIVE" && !u.isActive) return false;
+      if (statusFilter === "INACTIVE" && u.isActive) return false;
+      if (!q) return true;
+      const org = (u.department?.name ?? u.cloudProvider?.name ?? "MahaIT Core").toLowerCase();
+      return (
+        u.name.toLowerCase().includes(q) ||
+        u.email.toLowerCase().includes(q) ||
+        t(u.role).toLowerCase().includes(q) ||
+        org.includes(q)
+      );
+    });
+
+    return [...list].sort((a, b) => {
+      let av = "";
+      let bv = "";
+      switch (sortKey) {
+        case "name":
+          av = a.name.toLowerCase();
+          bv = b.name.toLowerCase();
+          break;
+        case "email":
+          av = a.email.toLowerCase();
+          bv = b.email.toLowerCase();
+          break;
+        case "role":
+          av = t(a.role).toLowerCase();
+          bv = t(b.role).toLowerCase();
+          break;
+        case "org":
+          av = (a.department?.name ?? a.cloudProvider?.name ?? "MahaIT Core").toLowerCase();
+          bv = (b.department?.name ?? b.cloudProvider?.name ?? "MahaIT Core").toLowerCase();
+          break;
+        case "status":
+          av = a.isActive ? "active" : "inactive";
+          bv = b.isActive ? "active" : "inactive";
+          break;
+      }
+      if (av < bv) return sortDir === "asc" ? -1 : 1;
+      if (av > bv) return sortDir === "asc" ? 1 : -1;
+      return 0;
+    });
+  }, [users, search, roleFilter, statusFilter, sortKey, sortDir, t]);
+
+  const activeCount = users.filter((u) => u.isActive).length;
+  const inactiveCount = users.length - activeCount;
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setModalError(null);
+
+    const nameErr = validateText(form.name, {
+      required: true,
+      label: "Full name",
+      minLen: 2,
+      maxLen: 120,
+    });
+    const emailErr = validateEmail(form.email, true);
+    const pwdErr =
+      (!editingUser || form.password.length > 0) &&
+      (form.password.length < 6 || form.password.length > 64)
+        ? "Password must be between 6 and 64 characters."
+        : null;
+    const orgErr =
+      !isDeptAdmin && !isCspAdmin && (formIsDept || formIsCsp) && !form.org
+        ? `Please select a ${formIsDept ? "department" : "cloud provider"}.`
+        : null;
+
+    if (nameErr || emailErr || pwdErr || orgErr) {
+      setModalError(nameErr || emailErr || pwdErr || orgErr || "Invalid input.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const payload = {
+        name: form.name.trim(),
+        email: form.email.trim().toLowerCase(),
+        role: form.role,
+        isActive: form.isActive,
+        departmentId: isDeptAdmin
+          ? user.departmentId
+          : formIsDept
+            ? form.org
+            : null,
+        cloudProviderId: isCspAdmin
+          ? user.cloudProviderId
+          : formIsCsp
+            ? form.org
+            : null,
+        ...(form.password ? { password: form.password } : {}),
+      };
+
+      const res = await apiFetch(
+        editingUser ? `/api/users/${editingUser.id}` : "/api/users",
+        {
+          method: editingUser ? "PATCH" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        },
+      );
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        setModalError(json?.error || `Failed to save user (${res.status}).`);
+        return;
+      }
+
+      toast({
+        type: "success",
+        text: editingUser
+          ? `Updated user "${payload.name}".`
+          : `Added user "${payload.name}" (${payload.email}).`,
+      });
+      closeModal();
+      await usersQuery.refetch();
+    } catch {
+      setModalError("Network error while saving user.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      const res = await apiFetch(`/api/users/${deleteTarget.id}`, {
+        method: "DELETE",
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        toast({
+          type: "error",
+          text: json?.error || `Unable to delete user (${res.status}).`,
+        });
+        return;
+      }
+
+      toast({
+        type: json.data?.deactivated ? "warning" : "success",
+        text: json.data?.deactivated
+          ? json.data?.message || `"${deleteTarget.name}" was deactivated.`
+          : `Deleted user "${deleteTarget.name}".`,
+      });
+      setDeleteTarget(null);
+      await usersQuery.refetch();
+    } catch {
+      toast({ type: "error", text: "Network error while deleting user." });
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   return (
-    <div className="w-full space-y-6">
+    <div className="w-full space-y-5">
       {/* Page Header */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-[#190e09] flex items-center gap-2.5">
             <UsersIcon className="w-6 h-6 text-[#b94700]" />
-            {tr("Manage Users", "वापरकर्ता व्यवस्थापन")}
+            Manage Users
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            {tr(
-              "Create officer accounts, assign organisations, and manage portal access.",
-              "अधिकारी खाती तयार करा, संस्था नेमा आणि पोर्टल प्रवेश व्यवस्थापित करा.",
-            )}
+            {isDeptAdmin
+              ? `Add and manage officers inside ${user.department?.name ?? "your department"}.`
+              : isCspAdmin
+                ? `Add and manage team members inside ${user.cloudProvider?.name ?? "your cloud provider"}.`
+                : "Create officer accounts, assign organisations, and manage portal access."}
           </p>
         </div>
-        <div className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 shadow-xs">
-          <span>{tr("Total shown", "एकूण")}</span>
-          <span className="font-bold text-[#190e09] tabular-nums">
-            {accounts.items.length}
-          </span>
+
+        <button
+          type="button"
+          onClick={openAdd}
+          className="inline-flex items-center gap-2 h-10 rounded-lg bg-[#140b07] hover:bg-[#3a2013] px-4 text-xs font-semibold text-white shadow-xs transition-colors cursor-pointer"
+        >
+          <Plus className="w-4 h-4" />
+          Add User
+        </button>
+      </div>
+
+      {/* Compact KPI Strip */}
+      <div className="grid grid-cols-3 gap-3">
+        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
+          <div className="text-[11px] font-medium text-slate-500">Total Users</div>
+          <div className="text-2xl font-bold text-[#190e09] tabular-nums mt-0.5">
+            {users.length}
+          </div>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
+          <div className="text-[11px] font-medium text-emerald-700">Active</div>
+          <div className="text-2xl font-bold text-emerald-700 tabular-nums mt-0.5">
+            {activeCount}
+          </div>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
+          <div className="text-[11px] font-medium text-slate-500">Inactive</div>
+          <div className="text-2xl font-bold text-slate-500 tabular-nums mt-0.5">
+            {inactiveCount}
+          </div>
         </div>
       </div>
 
-      {/* Create / Edit Account Card */}
-      <form
-        key={edit?.id ?? "new"}
-        onSubmit={async (e) => {
-          e.preventDefault();
-          const form = e.currentTarget;
-          const data = Object.fromEntries(new FormData(form));
-          const nameErr = validateText(String(data.name ?? ""), {
-            required: true,
-            label: "Full name",
-            minLen: 2,
-            maxLen: 120,
-          });
-          const emailErr = validateEmail(String(data.email ?? ""), true);
-          const pwd = String(data.password ?? "");
-          const pwdErr =
-            (!edit || pwd.length > 0) && (pwd.length < 6 || pwd.length > 64)
-              ? "Password must be between 6 and 64 characters."
-              : null;
-          if (nameErr || emailErr || pwdErr) {
-            setMessage(nameErr || emailErr || pwdErr || "Invalid input.");
-            return;
-          }
-          if (!data.password) delete data.password;
-          if (
-            await save(
-              "users" + (edit ? "/" + edit.id : ""),
-              {
-                ...data,
-                name: String(data.name ?? "").trim(),
-                email: String(data.email ?? "").trim().toLowerCase(),
-                isActive: data.isActive === "on",
-                departmentId: isDeptAdmin
-                  ? user.departmentId
-                  : dept
-                    ? data.org
-                    : null,
-                cloudProviderId: isCspAdmin
-                  ? user.cloudProviderId
-                  : provider
-                    ? data.org
-                    : null,
-              },
-              edit ? "PATCH" : "POST",
-            )
-          ) {
-            form.reset();
-            select();
-          }
-        }}
-        className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xs space-y-5"
-      >
-        <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-3">
-          <div className="flex items-center gap-2">
-            {edit ? (
-              <Pencil className="w-4 h-4 text-[#b94700]" />
-            ) : (
-              <UserPlus className="w-4 h-4 text-[#b94700]" />
-            )}
-            <h2 className="text-sm font-bold text-[#190e09]">
-              {edit
-                ? tr("Edit Account Access", "प्रवेश बदला")
-                : tr("Create New Account", "नवीन खाते तयार करा")}
-            </h2>
-          </div>
-          {edit && (
-            <button
-              type="button"
-              onClick={() => select()}
-              className="text-xs font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
-            >
-              {tr("Cancel", "रद्द करा")}
-            </button>
-          )}
-        </div>
-
-        <div className="grid gap-4 md:grid-cols-2">
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              {tr("Full Name *", "पूर्ण नाव *")}
-            </label>
-            <input
-              required
-              name="name"
-              defaultValue={edit?.name}
-              placeholder="e.g. Rajesh Kulkarni"
-              className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-[#190e09] focus:outline-none focus:ring-2 focus:ring-[#b94700]"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              {tr("Official Email *", "अधिकृत ईमेल *")}
-            </label>
-            <input
-              type="email"
-              required
-              name="email"
-              defaultValue={edit?.email}
-              placeholder="officer@mahait.gov.in"
-              className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-[#190e09] focus:outline-none focus:ring-2 focus:ring-[#b94700]"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              {tr("Role *", "भूमिका *")}
-            </label>
-            <select
-              value={role}
-              name="role"
-              onChange={(e) => setRole(e.target.value as Role)}
-              className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-[#190e09] focus:outline-none focus:ring-2 focus:ring-[#b94700]"
-            >
-              {allowedRoles.map((r) => (
-                <option key={r} value={r}>
-                  {t(r)}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {(dept || provider) && (
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                {tr("Organisation *", "संस्था *")}
-              </label>
-              {isDeptAdmin ? (
-                <input
-                  readOnly
-                  value={user.department?.name ?? "Your Department"}
-                  className="w-full h-10 rounded-lg border border-slate-200 bg-slate-100 px-3 text-sm text-slate-600 cursor-not-allowed"
-                />
-              ) : isCspAdmin ? (
-                <input
-                  readOnly
-                  value={user.cloudProvider?.name ?? "Your Cloud Provider"}
-                  className="w-full h-10 rounded-lg border border-slate-200 bg-slate-100 px-3 text-sm text-slate-600 cursor-not-allowed"
-                />
-              ) : (
-                <select
-                  required
-                  key={role + choices.items.length}
-                  name="org"
-                  defaultValue={edit?.departmentId ?? edit?.cloudProviderId ?? ""}
-                  className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-[#190e09] focus:outline-none focus:ring-2 focus:ring-[#b94700]"
-                >
-                  <option value="">
-                    {dept
-                      ? tr("Select Department", "विभाग निवडा")
-                      : tr("Select Cloud Provider", "प्रदाता निवडा")}
-                  </option>
-                  {choices.items.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </div>
-          )}
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              {edit
-                ? tr("New Password (optional)", "नवीन पासवर्ड (ऐच्छिक)")
-                : tr("Password (6–64 characters) *", "पासवर्ड (६–६४ अक्षरे) *")}
-            </label>
-            <input
-              type="password"
-              autoComplete="new-password"
-              name="password"
-              required={!edit}
-              minLength={6}
-              maxLength={64}
-              placeholder={
-                edit ? tr("Leave blank to keep current", "बदल नको असल्यास रिकामे ठेवा") : "••••••••"
-              }
-              className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-[#190e09] focus:outline-none focus:ring-2 focus:ring-[#b94700]"
-            />
-          </div>
-
-          <div className="flex items-end pb-2">
-            <label className="inline-flex items-center gap-2.5 text-sm font-medium text-slate-700 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                name="isActive"
-                defaultChecked={edit?.isActive ?? true}
-                className="h-4 w-4 rounded border-slate-300 text-[#b94700] focus:ring-[#b94700]"
-              />
-              <span>{tr("Active Account", "सक्रिय खाते")}</span>
-            </label>
-          </div>
-        </div>
-
-        {choices.isError && <Retry retry={choices.refetch} />}
-
-        {message && (
-          <div className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-medium text-slate-800">
-            {message}
-          </div>
-        )}
-
-        <div className="flex items-center gap-2.5 pt-2 border-t border-slate-100">
-          <button
-            disabled={busy}
-            className="inline-flex items-center gap-2 h-10 rounded-lg bg-[#140b07] hover:bg-[#3a2013] disabled:opacity-60 px-5 text-xs font-semibold text-white transition-colors cursor-pointer"
-          >
-            {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-            {edit
-              ? tr("Update Access", "प्रवेश अद्ययावत करा")
-              : tr("Create Account", "खाते तयार करा")}
-          </button>
-          {edit && (
-            <button
-              type="button"
-              onClick={() => select()}
-              className="h-10 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 px-4 text-xs font-semibold text-slate-700 cursor-pointer"
-            >
-              {tr("Cancel", "रद्द करा")}
-            </button>
-          )}
-        </div>
-      </form>
-
-      {/* Search & Directory */}
-      <div className="space-y-3">
-        <div className="relative max-w-md">
+      {/* Search & Filters */}
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="relative flex-1 min-w-[220px] max-w-md">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="search"
-            placeholder={tr("Search by name or email...", "नाव किंवा ईमेल शोधा...")}
-            value={q}
-            onChange={(e) => search(e.target.value)}
-            className="w-full h-10 pl-9 pr-3 rounded-lg border border-slate-200 bg-white text-sm text-[#190e09] shadow-xs focus:outline-none focus:ring-2 focus:ring-[#b94700]"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search name, email, role, or organisation..."
+            className="w-full h-10 pl-9 pr-3 rounded-lg border border-slate-200 bg-white text-xs text-[#190e09] shadow-xs focus:outline-none focus:ring-2 focus:ring-[#b94700]"
           />
         </div>
 
-        {accounts.loading ? (
-          <div className="rounded-xl border border-slate-200 bg-white p-5">
-            <RowsPlaceholder rows={4} />
+        <select
+          value={roleFilter}
+          onChange={(e) => setRoleFilter(e.target.value as "ALL" | Role)}
+          className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-700 shadow-xs"
+        >
+          <option value="ALL">All Roles</option>
+          {allowedRoles.map((r) => (
+            <option key={r} value={r}>
+              {t(r)}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={statusFilter}
+          onChange={(e) =>
+            setStatusFilter(e.target.value as "ALL" | "ACTIVE" | "INACTIVE")
+          }
+          className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-700 shadow-xs"
+        >
+          <option value="ALL">All Statuses</option>
+          <option value="ACTIVE">Active</option>
+          <option value="INACTIVE">Inactive</option>
+        </select>
+
+        <span className="ml-auto text-xs font-medium text-slate-500 tabular-nums">
+          Showing {filtered.length} of {users.length}
+        </span>
+      </div>
+
+      {/* Enterprise Users Table */}
+      <div className="rounded-xl border border-slate-200 bg-white shadow-xs overflow-hidden">
+        {usersQuery.isPending ? (
+          <div className="p-5">
+            <RowsPlaceholder rows={5} />
           </div>
-        ) : accounts.items.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
-            {tr("No users found.", "कोणतेही वापरकर्ते आढळले नाहीत.")}
+        ) : usersQuery.isError ? (
+          <div className="p-6 text-center">
+            <Retry retry={() => void usersQuery.refetch()} />
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="p-12 text-center space-y-2">
+            <UsersIcon className="w-8 h-8 text-slate-300 mx-auto" />
+            <div className="text-sm font-semibold text-slate-700">
+              No users found
+            </div>
+            <p className="text-xs text-slate-500">
+              Try adjusting your filters or click <strong>Add User</strong> to create one.
+            </p>
           </div>
         ) : (
-          <div className="grid gap-3 md:grid-cols-2">
-            {accounts.items.map((a) => (
-              <article
-                key={a.id}
-                className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs hover:border-orange-300 transition-colors flex items-start justify-between gap-3"
-              >
-                <div className="flex items-start gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-lg bg-[#140b07] text-white text-xs font-bold flex items-center justify-center shrink-0">
-                    {initials(a.name)}
-                  </div>
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-bold text-sm text-[#190e09] truncate">
-                        {a.name}
-                      </span>
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                          a.isActive
-                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                            : "bg-slate-100 text-slate-500 border border-slate-200"
-                        }`}
-                      >
-                        {a.isActive ? tr("Active", "सक्रिय") : tr("Inactive", "निष्क्रिय")}
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-500 truncate">{a.email}</p>
-                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                      <RoleBadge role={a.role} light />
-                      {(a.department?.name || a.cloudProvider?.name) && (
-                        <span className="inline-flex items-center gap-1 text-[11px] text-slate-600">
-                          <Building2 className="w-3 h-3 text-slate-400" />
-                          {a.department?.name ?? a.cloudProvider?.name}
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500 whitespace-nowrap">
+                <tr>
+                  <th className="px-4 py-3 w-16">Sr. No.</th>
+                  <th className="px-4 py-3">
+                    <button
+                      type="button"
+                      onClick={() => toggleSort("name")}
+                      className="inline-flex items-center gap-1 hover:text-[#190e09] cursor-pointer"
+                    >
+                      User <SortIcon col="name" />
+                    </button>
+                  </th>
+                  <th className="px-4 py-3">
+                    <button
+                      type="button"
+                      onClick={() => toggleSort("email")}
+                      className="inline-flex items-center gap-1 hover:text-[#190e09] cursor-pointer"
+                    >
+                      Email <SortIcon col="email" />
+                    </button>
+                  </th>
+                  <th className="px-4 py-3">
+                    <button
+                      type="button"
+                      onClick={() => toggleSort("role")}
+                      className="inline-flex items-center gap-1 hover:text-[#190e09] cursor-pointer"
+                    >
+                      Role <SortIcon col="role" />
+                    </button>
+                  </th>
+                  <th className="px-4 py-3">
+                    <button
+                      type="button"
+                      onClick={() => toggleSort("org")}
+                      className="inline-flex items-center gap-1 hover:text-[#190e09] cursor-pointer"
+                    >
+                      Organisation <SortIcon col="org" />
+                    </button>
+                  </th>
+                  <th className="px-4 py-3">
+                    <button
+                      type="button"
+                      onClick={() => toggleSort("status")}
+                      className="inline-flex items-center gap-1 hover:text-[#190e09] cursor-pointer"
+                    >
+                      Status <SortIcon col="status" />
+                    </button>
+                  </th>
+                  <th className="px-4 py-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filtered.map((a, idx) => {
+                  const isSelf = a.id === user.id;
+                  const orgName =
+                    a.department?.name ?? a.cloudProvider?.name ?? "MahaIT Core";
+                  return (
+                    <tr
+                      key={a.id}
+                      className="hover:bg-slate-50/70 transition-colors"
+                    >
+                      <td className="px-4 py-3 font-mono text-slate-500 tabular-nums">
+                        {idx + 1}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-8 h-8 rounded-lg bg-[#140b07] text-white text-[11px] font-bold flex items-center justify-center shrink-0">
+                            {initials(a.name)}
+                          </div>
+                          <div>
+                            <div className="font-semibold text-[#190e09] whitespace-nowrap">
+                              {a.name}
+                              {isSelf && (
+                                <span className="ml-1.5 text-[10px] font-bold text-[#b94700] bg-orange-50 border border-orange-200 px-1.5 py-0.5 rounded">
+                                  You
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-slate-600 font-mono whitespace-nowrap">
+                        {a.email}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <RoleBadge role={a.role} light />
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1.5 text-slate-700">
+                          <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          {orgName}
                         </span>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold border ${
+                            a.isActive
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                              : "bg-slate-100 text-slate-500 border-slate-200"
+                          }`}
+                        >
+                          {a.isActive ? "Active" : "Inactive"}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={isSelf}
+                            title={isSelf ? "Use My Profile to edit yourself" : "Edit user"}
+                            onClick={() => openEdit(a)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer"
+                          >
+                            <Pencil className="w-3 h-3" />
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isSelf}
+                            title={isSelf ? "You cannot delete your own account" : "Delete user"}
+                            onClick={() => setDeleteTarget(a)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 disabled:opacity-40 disabled:cursor-not-allowed px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 cursor-pointer"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            Delete
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Add / Edit User Dialog */}
+      {modalOpen &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+            onClick={closeModal}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="user-modal-title"
+              className="w-full max-w-lg rounded-2xl bg-white shadow-2xl border border-slate-200 overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-6 py-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-[#140b07] text-white flex items-center justify-center shrink-0">
+                    {editingUser ? (
+                      <Pencil className="w-4 h-4" />
+                    ) : (
+                      <UserPlus className="w-4 h-4" />
+                    )}
+                  </div>
+                  <div>
+                    <h2
+                      id="user-modal-title"
+                      className="text-base font-bold text-slate-900"
+                    >
+                      {editingUser ? "Edit User Access" : "Add New User"}
+                    </h2>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {editingUser
+                        ? `Update role, status, or reset password for ${editingUser.email}.`
+                        : "Create a new officer account with immediate login access."}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={closeModal}
+                  aria-label="Close dialog"
+                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <form onSubmit={handleSubmit} className="p-6 space-y-4">
+                {modalError && (
+                  <div
+                    role="alert"
+                    className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800"
+                  >
+                    {modalError}
+                  </div>
+                )}
+
+                <div className="grid sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Full Name <span className="text-rose-600">*</span>
+                    </label>
+                    <input
+                      required
+                      maxLength={120}
+                      value={form.name}
+                      onChange={(e) => setForm({ ...form, name: e.target.value })}
+                      placeholder="e.g. Rajesh Kulkarni"
+                      className="w-full h-10 rounded-lg border border-slate-300 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#b94700]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Official Email <span className="text-rose-600">*</span>
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      maxLength={254}
+                      value={form.email}
+                      onChange={(e) => setForm({ ...form, email: e.target.value })}
+                      placeholder="officer@mahait.gov.in"
+                      className="w-full h-10 rounded-lg border border-slate-300 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#b94700]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Role <span className="text-rose-600">*</span>
+                    </label>
+                    <select
+                      value={form.role}
+                      onChange={(e) =>
+                        setForm({ ...form, role: e.target.value as Role, org: "" })
+                      }
+                      className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#b94700]"
+                    >
+                      {allowedRoles.map((r) => (
+                        <option key={r} value={r}>
+                          {t(r)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {(formIsDept || formIsCsp) && (
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Organisation <span className="text-rose-600">*</span>
+                      </label>
+                      {isDeptAdmin ? (
+                        <input
+                          readOnly
+                          value={user.department?.name ?? "Your Department"}
+                          className="w-full h-10 rounded-lg border border-slate-200 bg-slate-100 px-3 text-sm text-slate-600 cursor-not-allowed"
+                        />
+                      ) : isCspAdmin ? (
+                        <input
+                          readOnly
+                          value={user.cloudProvider?.name ?? "Your Cloud Provider"}
+                          className="w-full h-10 rounded-lg border border-slate-200 bg-slate-100 px-3 text-sm text-slate-600 cursor-not-allowed"
+                        />
+                      ) : (
+                        <select
+                          required
+                          value={form.org}
+                          onChange={(e) => setForm({ ...form, org: e.target.value })}
+                          className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#b94700]"
+                        >
+                          <option value="">
+                            {formIsDept ? "Select Department" : "Select CSP"}
+                          </option>
+                          {choices.items.map((o) => (
+                            <option key={o.id} value={o.id}>
+                              {o.name}
+                            </option>
+                          ))}
+                        </select>
                       )}
                     </div>
+                  )}
+
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      {editingUser
+                        ? "New Password (optional)"
+                        : "Password (6–64 characters) *"}
+                    </label>
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      required={!editingUser}
+                      minLength={6}
+                      maxLength={64}
+                      value={form.password}
+                      onChange={(e) =>
+                        setForm({ ...form, password: e.target.value })
+                      }
+                      placeholder={
+                        editingUser
+                          ? "Leave blank to keep current password"
+                          : "Set 6–64 character password"
+                      }
+                      className="w-full h-10 rounded-lg border border-slate-300 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#b94700]"
+                    />
                   </div>
                 </div>
 
-                {a.id !== user.id && (
+                <label className="inline-flex items-center gap-2.5 text-sm font-medium text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={form.isActive}
+                    onChange={(e) =>
+                      setForm({ ...form, isActive: e.target.checked })
+                    }
+                    className="h-4 w-4 rounded border-slate-300 text-[#b94700] focus:ring-[#b94700]"
+                  />
+                  Active Account
+                </label>
+
+                <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
                   <button
                     type="button"
-                    onClick={() => {
-                      setMessage("");
-                      select(a);
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-3 py-1.5 text-xs font-semibold text-[#190e09] shrink-0 cursor-pointer"
+                    disabled={submitting}
+                    onClick={closeModal}
+                    className="h-10 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 px-4 text-xs font-semibold text-slate-700 cursor-pointer"
                   >
-                    <Pencil className="w-3 h-3" />
-                    {tr("Edit", "बदला")}
+                    Cancel
                   </button>
-                )}
-              </article>
-            ))}
-          </div>
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="inline-flex items-center gap-2 h-10 rounded-lg bg-[#140b07] hover:bg-[#3a2013] disabled:opacity-60 px-5 text-xs font-semibold text-white cursor-pointer"
+                  >
+                    {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    {editingUser ? "Save Changes" : "Create User"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>,
+          document.body,
         )}
 
-        {accounts.controls}
-      </div>
+      {/* Delete Confirmation Dialog */}
+      {deleteTarget &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+            onClick={() => !deleting && setDeleteTarget(null)}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              className="w-full max-w-md rounded-2xl bg-white shadow-2xl border border-slate-200 p-6 space-y-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="space-y-1">
+                <h2 className="text-base font-bold text-slate-900">
+                  Delete User Account?
+                </h2>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Are you sure you want to delete{" "}
+                  <strong>{deleteTarget.name}</strong> ({deleteTarget.email})?
+                  If this user has linked portal history, their account will be
+                  safely deactivated instead.
+                </p>
+              </div>
+              <div className="flex items-center justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={() => setDeleteTarget(null)}
+                  className="h-9 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 px-4 text-xs font-semibold text-slate-700 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={handleConfirmDelete}
+                  className="inline-flex items-center gap-1.5 h-9 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-60 px-4 text-xs font-semibold text-white cursor-pointer"
+                >
+                  {deleting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  Delete User
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

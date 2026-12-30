@@ -372,4 +372,95 @@ router.patch(
   requireRole([Role.MAHAIT_ADMIN, Role.DEPT_APPROVING_AUTH, Role.CSP_PROVIDER]),
   manage
 );
+
+router.delete(
+  '/:id',
+  requireAuth,
+  requireRole([Role.MAHAIT_ADMIN, Role.DEPT_APPROVING_AUTH, Role.CSP_PROVIDER]),
+  endpoint(async (req, res) => {
+    const actor = req.user!;
+    const id = String(req.params.id);
+    check(id !== actor.sub, 'You cannot delete your own account.', 403);
+
+    const isDeptAdmin = actor.role === Role.DEPT_APPROVING_AUTH;
+    const isCspAdmin = actor.role === Role.CSP_PROVIDER;
+
+    const existing = await prisma.user.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        role: true,
+        isActive: true,
+        departmentId: true,
+        cloudProviderId: true,
+      },
+    });
+    check(existing, 'User not found.', 404);
+
+    if (isDeptAdmin) {
+      check(
+        existing.departmentId === actor.departmentId &&
+          existing.role.startsWith('DEPT_'),
+        'Cannot delete users outside your department.',
+        403
+      );
+    } else if (isCspAdmin) {
+      check(
+        existing.cloudProviderId === actor.cloudProviderId &&
+          existing.role === Role.CSP_PROVIDER,
+        'Cannot delete users outside your cloud provider.',
+        403
+      );
+    }
+
+    if (existing.role === Role.MAHAIT_ADMIN && existing.isActive) {
+      const otherAdmins = await prisma.user.count({
+        where: {
+          id: { not: id },
+          role: Role.MAHAIT_ADMIN,
+          isActive: true,
+        },
+      });
+      check(
+        otherAdmins >= 1,
+        'Cannot delete the last active MahaIT administrator.',
+        409
+      );
+    }
+
+    try {
+      await serial(async (tx) => {
+        await tx.user.delete({ where: { id } });
+        await audit(tx, req, 'USER_DELETED', 'User', id, {
+          email: existing.email,
+          role: existing.role,
+          deleted: true,
+        }, existing);
+      });
+      apiSuccess(res, { deleted: true, deactivated: false });
+    } catch (err) {
+      const code = (err as { code?: string })?.code;
+      if (code === 'P2003') {
+        await serial(async (tx) => {
+          const updated = await tx.user.update({
+            where: { id },
+            data: { isActive: false, sessionVersion: { increment: 1 } },
+            select: { id: true, email: true, role: true, isActive: true },
+          });
+          await audit(tx, req, 'USER_DEACTIVATED', 'User', id, updated, existing);
+        });
+        apiSuccess(res, {
+          deleted: false,
+          deactivated: true,
+          message:
+            'User has linked portal history and was deactivated instead of permanently deleted.',
+        });
+        return;
+      }
+      throw err;
+    }
+  })
+);
 export default router;

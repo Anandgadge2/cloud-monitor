@@ -168,9 +168,9 @@ router.post(
             createdUser = await tx.user.create({
               data: {
                 email: nodalEmail,
-                name: `${created.name} Nodal Officer`.slice(0, 120),
+                name: `${created.name} Dept Admin`.slice(0, 120),
                 passwordHash,
-                role: Role.DEPT_NODAL_OFFICER,
+                role: Role.DEPT_APPROVING_AUTH,
                 departmentId: created.id,
                 isActive: true,
               },
