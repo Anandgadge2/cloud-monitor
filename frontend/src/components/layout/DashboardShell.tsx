@@ -291,6 +291,27 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   }, [mobileOpen]);
   const [pinned, setPinned] = useState(true);
   const [hovered, setHovered] = useState(false);
+  const hoverTimerRef = React.useRef<number | null>(null);
+  const clearHoverTimer = () => {
+    if (hoverTimerRef.current !== null) {
+      window.clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    }
+  };
+  const handleSidebarEnter = () => {
+    if (pinned) return;
+    clearHoverTimer();
+    hoverTimerRef.current = window.setTimeout(() => {
+      setHovered(true);
+    }, 110);
+  };
+  const handleSidebarLeave = () => {
+    clearHoverTimer();
+    hoverTimerRef.current = window.setTimeout(() => {
+      setHovered(false);
+    }, 200);
+  };
+  useEffect(() => () => clearHoverTimer(), []);
   const reduced = useReducedMotion();
   const mainRef = React.useRef<HTMLElement>(null);
   const [onboardingOpen, setOnboardingOpen] = useState(() =>
@@ -587,28 +608,26 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               )}
             </AnimatePresence>
 
-            {/* Desktop Liquid Glass Auto-Collapsible Sidebar (76px -> 296px on hover or pin) */}
+            {/* Desktop Smooth Auto-Collapsible Sidebar (68px -> 272px on hover or pin) */}
             <motion.aside
               initial={false}
-              animate={{ width: isExpanded ? 296 : 76 }}
-              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-              onMouseEnter={() => setHovered(true)}
-              onMouseLeave={() => setHovered(false)}
-              className="hidden lg:flex flex-col justify-between shrink-0 h-full bg-[#faf9f7] border-r border-slate-300 py-4 px-3 overflow-y-auto select-none z-20"
+              animate={{ width: isExpanded ? 272 : 68 }}
+              transition={{ duration: 0.36, ease: [0.25, 0.1, 0.25, 1] }}
+              onMouseEnter={handleSidebarEnter}
+              onMouseLeave={handleSidebarLeave}
+              className="hidden lg:flex flex-col justify-between shrink-0 h-full bg-[#faf9f7] border-r border-slate-200 py-3 px-2.5 overflow-y-auto overflow-x-hidden select-none z-20"
             >
-              <div className="space-y-4">
+              <div className="space-y-3">
                 {/* Pin Toggle Row */}
-                <div
-                  className={cn(
-                    "flex items-center",
-                    isExpanded ? "justify-between px-2" : "justify-center",
-                  )}
-                >
-                  {isExpanded && (
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 whitespace-nowrap">
-                      {t("common.dashboard")}
-                    </span>
-                  )}
+                <div className="flex h-8 items-center justify-between px-2">
+                  <span
+                    className={cn(
+                      "text-[10px] font-bold uppercase tracking-wider text-slate-400 whitespace-nowrap transition-opacity duration-200",
+                      isExpanded ? "opacity-100" : "opacity-0 pointer-events-none",
+                    )}
+                  >
+                    {t("common.dashboard")}
+                  </span>
                   <button
                     type="button"
                     onClick={togglePinned}
@@ -623,10 +642,10 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                         : t("common.expandSidebar")
                     }
                     className={cn(
-                      "p-1.5 rounded-lg transition-colors cursor-pointer",
+                      "p-1.5 rounded-lg transition-colors cursor-pointer shrink-0",
                       pinned
                         ? "bg-[#b94700]/15 text-[#b94700]"
-                        : "text-slate-400 hover:text-[#190e09] hover:bg-slate-100/80",
+                        : "text-slate-400 hover:text-[#190e09] hover:bg-slate-200/60",
                     )}
                   >
                     {pinned ? (
@@ -637,10 +656,10 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                   </button>
                 </div>
 
-                <nav className="space-y-1">
+                <nav className="space-y-0.5">
                   {visibleNav.map((item, idx) => {
                     const prevGroup = idx > 0 ? visibleNav[idx - 1].group : null;
-                    const showGroupHeader = isExpanded && item.group !== prevGroup;
+                    const isNewGroup = item.group !== prevGroup;
                     const Icon = item.icon;
                     const isOnboarding = item.href === "/dashboard/onboarding";
                     const itemLabel = item.labelFallback ?? t(`nav.${item.labelKey}`);
@@ -652,17 +671,29 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                       ? ONBOARDING_SUB_ITEMS.filter((s) => s.visible(user.role))
                       : [];
                     return (
-                      <div key={item.href} className="space-y-1">
-                        {showGroupHeader && (
-                          <div className="px-3 pt-3 pb-1 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
-                            {mr
-                              ? NAV_GROUP_LABELS[item.group].mr
-                              : NAV_GROUP_LABELS[item.group].en}
+                      <div key={item.href} className="space-y-0.5">
+                        {isNewGroup && (
+                          <div
+                            className={cn(
+                              "flex h-6 items-end px-3 pb-1 whitespace-nowrap",
+                              idx > 0 && "mt-2 border-t border-slate-200/70 pt-2",
+                            )}
+                          >
+                            <span
+                              className={cn(
+                                "text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400 transition-opacity duration-200",
+                                isExpanded ? "opacity-100" : "opacity-0",
+                              )}
+                            >
+                              {mr
+                                ? NAV_GROUP_LABELS[item.group].mr
+                                : NAV_GROUP_LABELS[item.group].en}
+                            </span>
                           </div>
                         )}
                         <div
                           className={cn(
-                            "relative flex items-center rounded-[2px] transition-colors",
+                            "relative flex h-10 items-center rounded-lg transition-colors overflow-hidden",
                             active
                               ? "text-white"
                               : "text-slate-700 hover:bg-slate-200/70 hover:text-[#140b07]",
@@ -672,39 +703,44 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                             <motion.span
                               layoutId="sidebarActivePill"
                               transition={{
-                                duration: 0.2,
+                                duration: 0.22,
                                 ease: [0.22, 1, 0.36, 1],
                               }}
-                              className="absolute inset-0 rounded-[2px] bg-[#140b07] border-l-[3px] border-l-[#fe6b02]"
+                              className="absolute inset-0 rounded-lg bg-[#140b07] border-l-[3px] border-l-[#fe6b02]"
                             />
                           )}
                           <Link
                             href={item.href}
                             prefetch={true}
                             title={!isExpanded ? itemLabel : undefined}
-                            className={cn(
-                              "relative z-10 flex-1 flex min-h-10 items-center gap-3 px-3 py-2 text-sm font-semibold min-w-0",
-                              !isExpanded && "justify-center px-0",
-                            )}
+                            className="relative z-10 flex-1 flex h-10 items-center gap-3 pl-3.5 pr-2 text-sm font-medium min-w-0 whitespace-nowrap overflow-hidden"
                           >
-                            <Icon className="w-4 h-4 shrink-0" />
-                            {isExpanded && (
-                              <span className="leading-snug break-words min-w-0">
-                                {itemLabel}
-                              </span>
-                            )}
+                            <Icon className="w-[18px] h-[18px] shrink-0" />
+                            <span
+                              className={cn(
+                                "truncate transition-opacity duration-200",
+                                isExpanded ? "opacity-100" : "opacity-0",
+                              )}
+                            >
+                              {itemLabel}
+                            </span>
                           </Link>
-                          {isOnboarding && isExpanded && (
+                          {isOnboarding && (
                             <button
                               type="button"
                               aria-label="Toggle onboarding submenu"
                               aria-expanded={onboardingOpen}
                               onClick={() => setOnboardingOpen((v) => !v)}
-                              className="relative z-10 mr-1.5 p-1.5 rounded-lg hover:bg-black/10 cursor-pointer shrink-0"
+                              className={cn(
+                                "relative z-10 mr-1.5 p-1 rounded-md hover:bg-black/10 cursor-pointer shrink-0 transition-opacity duration-200",
+                                isExpanded
+                                  ? "opacity-100"
+                                  : "opacity-0 pointer-events-none",
+                              )}
                             >
                               <ChevronDown
                                 className={cn(
-                                  "w-3.5 h-3.5 transition-transform",
+                                  "w-3.5 h-3.5 transition-transform duration-200",
                                   onboardingOpen && "rotate-180",
                                 )}
                               />
@@ -712,7 +748,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                           )}
                         </div>
                         {isOnboarding && isExpanded && onboardingOpen && (
-                          <div className="ml-4 pl-3 border-l border-slate-200 space-y-0.5 py-0.5">
+                          <div className="ml-5 pl-3 border-l border-slate-200 space-y-0.5 py-0.5 overflow-hidden">
                             {subItems.map((sub) => {
                               const SubIcon = sub.icon;
                               const subActive = pathname === sub.href;
@@ -722,14 +758,16 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                                   href={sub.href}
                                   prefetch={true}
                                   className={cn(
-                                    "flex min-h-9 items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors",
+                                    "flex h-8 items-center gap-2.5 px-2.5 rounded-md text-xs font-medium whitespace-nowrap overflow-hidden transition-colors",
                                     subActive
                                       ? "bg-orange-50 text-[#b94700] font-semibold"
-                                      : "text-slate-600 hover:bg-slate-100 hover:text-[#190e09]",
+                                      : "text-slate-600 hover:bg-slate-200/50 hover:text-[#190e09]",
                                   )}
                                 >
                                   <SubIcon className="w-3.5 h-3.5 shrink-0" />
-                                  <span className="leading-snug break-words min-w-0">{mr ? sub.labelMr : sub.label}</span>
+                                  <span className="truncate">
+                                    {mr ? sub.labelMr : sub.label}
+                                  </span>
                                 </Link>
                               );
                             })}

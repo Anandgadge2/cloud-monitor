@@ -7,6 +7,7 @@ import {
   Clock,
   FolderKanban,
   IndianRupee,
+  Info,
   Loader2,
   Pencil,
   Plus,
@@ -874,9 +875,32 @@ export default function ProjectsOnboardingPage() {
                     <div>
                       <label
                         htmlFor="proj-budget-head"
-                        className="block text-xs font-semibold text-slate-700 mb-1.5"
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 mb-1.5"
                       >
-                        Budget Head <span className="text-rose-600">*</span>
+                        <span>
+                          Budget Head <span className="text-rose-600">*</span>
+                        </span>
+                        <span
+                          className="group relative inline-flex items-center text-slate-400 hover:text-[#b94700] cursor-help"
+                          tabIndex={0}
+                          aria-label="Treasury Head of Account breakdown"
+                        >
+                          <Info className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity absolute left-0 bottom-full mb-2 w-64 rounded-lg bg-[#140b07] text-white text-[11px] font-normal leading-relaxed p-2.5 shadow-lg z-30">
+                            <span className="block font-semibold text-[#ffb37b] mb-1">
+                              Treasury Head of Account
+                            </span>
+                            <span className="block font-mono">
+                              2401 — Major Head (dept/sector)
+                            </span>
+                            <span className="block font-mono">
+                              00 — Sub-Major Head
+                            </span>
+                            <span className="block font-mono">
+                              101 — Minor Head (scheme/activity)
+                            </span>
+                          </span>
+                        </span>
                       </label>
                       <input
                         id="proj-budget-head"
@@ -902,9 +926,21 @@ export default function ProjectsOnboardingPage() {
                     <div>
                       <label
                         htmlFor="proj-ddo-code"
-                        className="block text-xs font-semibold text-slate-700 mb-1.5"
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 mb-1.5"
                       >
-                        DDO Code <span className="text-rose-600">*</span>
+                        <span>
+                          DDO Code <span className="text-rose-600">*</span>
+                        </span>
+                        <span
+                          className="group relative inline-flex items-center text-slate-400 hover:text-[#b94700] cursor-help"
+                          tabIndex={0}
+                          aria-label="DDO Code explanation"
+                        >
+                          <Info className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity absolute right-0 sm:left-0 bottom-full mb-2 w-60 rounded-lg bg-[#140b07] text-white text-[11px] font-normal leading-relaxed p-2.5 shadow-lg z-30">
+                            Drawing &amp; Disbursing Officer code issued by the treasury (e.g. <span className="font-mono">DDO-1029</span>).
+                          </span>
+                        </span>
                       </label>
                       <input
                         id="proj-ddo-code"
