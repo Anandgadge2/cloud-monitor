@@ -542,16 +542,6 @@ export default function RateCardsOnboardingPage() {
         </div>
       )}
 
-      {user.role === "MAHAIT_ADMIN" && (
-        <div className="flex items-start gap-2 rounded-xl border border-blue-200 bg-blue-50/80 px-4 py-3 text-xs text-blue-900">
-          <Info className="w-4 h-4 shrink-0 mt-0.5 text-blue-600" />
-          <span>
-            <strong>Maker-Checker Rule:</strong> SKUs uploaded by you must be
-            approved by a different officer (another Admin or MahaIT Reviewer).
-          </span>
-        </div>
-      )}
-
       {/* KPI Strip */}
       <KpiGrid label="Rate card metrics">
         <KpiCard

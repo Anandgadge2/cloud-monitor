@@ -12,6 +12,7 @@ import {
   Pencil,
   Plus,
   Search,
+  Trash2,
   X,
 } from "lucide-react";
 import { useToastFeedback } from "@/components/ui/ToastProvider";
@@ -80,6 +81,37 @@ export default function ProjectsOnboardingPage() {
   const [selectedProject, setSelectedProject] = useState<ProjectRecord | null>(
     null,
   );
+  const [deleteTarget, setDeleteTarget] = useState<ProjectRecord | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const canDelete =
+    user.role === "MAHAIT_ADMIN" || user.role === "DEPT_APPROVING_AUTH";
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      const data = await apiJson<{
+        deleted?: boolean;
+        archived?: boolean;
+        message?: string;
+      }>(`/api/projects/${deleteTarget.id}`, { method: "DELETE" });
+      setFeedback({
+        type: data?.archived ? "warning" : "success",
+        text: data?.archived
+          ? data?.message || `"${deleteTarget.name}" was archived.`
+          : `Deleted project "${deleteTarget.name}" (${deleteTarget.code}).`,
+      });
+      setDeleteTarget(null);
+      await loadData();
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Failed to delete project",
+      });
+    } finally {
+      setDeleting(false);
+    }
+  };
   const [modalError, setModalError] = useState<string | null>(null);
   const [submittedOnce, setSubmittedOnce] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -557,6 +589,17 @@ export default function ProjectsOnboardingPage() {
                           onClick={() => setSelectedProject(p)}
                           label={`View details for ${p.name}`}
                         />
+                        {canDelete && (
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(p)}
+                            aria-label={`Delete ${p.name}`}
+                            title={`Delete ${p.name}`}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -1023,6 +1066,53 @@ export default function ProjectsOnboardingPage() {
                   </button>
                 </div>
               </form>
+            </div>
+          </div>,
+          document.body,
+        )}
+      {deleteTarget &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+            onClick={() => !deleting && setDeleteTarget(null)}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              className="w-full max-w-md rounded-2xl bg-white shadow-2xl border border-slate-200 p-6 space-y-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="space-y-1">
+                <h2 className="text-base font-bold text-slate-900">
+                  Delete Project?
+                </h2>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Are you sure you want to delete{" "}
+                  <strong>{deleteTarget.name}</strong> ({deleteTarget.code})? If
+                  this project has linked requisitions, it will be safely
+                  archived (Suspended) to preserve audit history.
+                </p>
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={() => setDeleteTarget(null)}
+                  className="h-9 rounded-lg border border-slate-300 px-4 text-xs font-semibold text-slate-700 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={handleConfirmDelete}
+                  className="inline-flex items-center gap-1.5 h-9 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-60 px-4 text-xs font-semibold text-white cursor-pointer"
+                >
+                  {deleting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  Delete / Archive
+                </button>
+              </div>
             </div>
           </div>,
           document.body,

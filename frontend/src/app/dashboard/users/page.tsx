@@ -25,6 +25,7 @@ import {
   Retry,
 } from "@/components/dashboard/queries";
 import { RoleBadge } from "@/components/ui/StatusBadge";
+import { KpiCard, KpiGrid } from "@/components/ui/KpiCard";
 import { toast } from "@/components/ui/ToastProvider";
 import { apiFetch } from "@/lib/api";
 import { validateEmail, validateText } from "@/lib/validation";
@@ -207,6 +208,12 @@ export default function UsersPage() {
 
   const activeCount = users.filter((u) => u.isActive).length;
   const inactiveCount = users.length - activeCount;
+  const adminCount = users.filter(
+    (u) =>
+      u.role === "MAHAIT_ADMIN" ||
+      u.role === "DEPT_APPROVING_AUTH" ||
+      u.role === "CSP_PROVIDER",
+  ).length;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -342,27 +349,47 @@ export default function UsersPage() {
         </button>
       </div>
 
-      {/* Compact KPI Strip */}
-      <div className="grid grid-cols-3 gap-3">
-        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
-          <div className="text-[11px] font-medium text-slate-500">Total Users</div>
-          <div className="text-2xl font-bold text-[#190e09] tabular-nums mt-0.5">
-            {users.length}
-          </div>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
-          <div className="text-[11px] font-medium text-emerald-700">Active</div>
-          <div className="text-2xl font-bold text-emerald-700 tabular-nums mt-0.5">
-            {activeCount}
-          </div>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
-          <div className="text-[11px] font-medium text-slate-500">Inactive</div>
-          <div className="text-2xl font-bold text-slate-500 tabular-nums mt-0.5">
-            {inactiveCount}
-          </div>
-        </div>
-      </div>
+      {/* KPI Strip (shared KpiGrid/KpiCard component) */}
+      <KpiGrid label="User directory metrics" contained>
+        <KpiCard
+          label="Total Users"
+          value={users.length}
+          sub="Registered accounts"
+          dot="bg-[#b94700]"
+          icon={UsersIcon}
+          loading={usersQuery.isPending}
+          active={statusFilter === "ALL" && roleFilter === "ALL"}
+          onClick={() => {
+            setStatusFilter("ALL");
+            setRoleFilter("ALL");
+          }}
+        />
+        <KpiCard
+          label="Active Users"
+          value={activeCount}
+          sub="Enabled for login"
+          dot="bg-emerald-600"
+          loading={usersQuery.isPending}
+          active={statusFilter === "ACTIVE"}
+          onClick={() => setStatusFilter("ACTIVE")}
+        />
+        <KpiCard
+          label="Inactive Users"
+          value={inactiveCount}
+          sub="Disabled or archived"
+          dot="bg-slate-400"
+          loading={usersQuery.isPending}
+          active={statusFilter === "INACTIVE"}
+          onClick={() => setStatusFilter("INACTIVE")}
+        />
+        <KpiCard
+          label="Admins / Leads"
+          value={adminCount}
+          sub="Platform, Dept & CSP"
+          dot="bg-indigo-600"
+          loading={usersQuery.isPending}
+        />
+      </KpiGrid>
 
       {/* Search & Filters */}
       <div className="flex flex-wrap items-center gap-3">

@@ -40,7 +40,16 @@ router.get(
         user.departmentId;
 
       const where = isDeptScoped
-        ? { departmentId: user.departmentId! }
+        ? {
+            departmentId: user.departmentId!,
+            ...(user.role === Role.DEPT_NODAL_OFFICER
+              ? {
+                  assignments: {
+                    some: { userId: user.sub, status: 'ACTIVE' as const },
+                  },
+                }
+              : {}),
+          }
         : departmentIdParam
           ? { departmentId: departmentIdParam }
           : {};
@@ -519,6 +528,83 @@ router.patch(
         return;
       }
       apiError(res, 'Failed to verify project budget', 500);
+    }
+  }
+);
+
+router.delete(
+  '/:id',
+  requireAuth,
+  requireRole([Role.MAHAIT_ADMIN, Role.DEPT_APPROVING_AUTH]),
+  async (req, res) => {
+    try {
+      const user = req.user!;
+      const id = String(req.params.id);
+      const existing = await prisma.project.findUnique({
+        where: { id },
+        include: { _count: { select: { requisitions: true } } },
+      });
+      if (!existing) {
+        apiError(res, 'Project not found', 404);
+        return;
+      }
+      if (
+        user.role === Role.DEPT_APPROVING_AUTH &&
+        existing.departmentId !== user.departmentId
+      ) {
+        apiError(res, 'Cannot delete projects outside your department', 403);
+        return;
+      }
+
+      const meta = getRequestMetadata(req);
+      if (existing._count.requisitions > 0) {
+        const archived = await prisma.$transaction(async (tx) => {
+          const updated = await tx.project.update({
+            where: { id },
+            data: { status: OnboardingStatus.SUSPENDED },
+            select: { id: true, code: true, name: true, status: true },
+          });
+          await recordAuditLog(tx, {
+            actorId: user.sub,
+            actorEmail: user.email,
+            actorRole: user.role,
+            action: 'PROJECT_ARCHIVED',
+            entityType: 'Project',
+            entityId: id,
+            previousState: { status: existing.status },
+            newState: { status: updated.status },
+            ...meta,
+          });
+          return updated;
+        });
+        apiSuccess(res, {
+          deleted: false,
+          archived: true,
+          project: archived,
+          message:
+            'Project has linked requisitions and was archived (Suspended) instead of permanently deleted.',
+        });
+        return;
+      }
+
+      await prisma.$transaction(async (tx) => {
+        await tx.project.delete({ where: { id } });
+        await recordAuditLog(tx, {
+          actorId: user.sub,
+          actorEmail: user.email,
+          actorRole: user.role,
+          action: 'PROJECT_DELETED',
+          entityType: 'Project',
+          entityId: id,
+          previousState: { code: existing.code, name: existing.name },
+          newState: { deleted: true },
+          ...meta,
+        });
+      });
+
+      apiSuccess(res, { deleted: true, archived: false });
+    } catch {
+      apiError(res, 'Failed to delete project', 500);
     }
   }
 );

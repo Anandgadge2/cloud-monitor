@@ -150,6 +150,14 @@ const NAV_ITEMS: NavItem[] = [
     roles: ["MAHAIT_ADMIN", "DEPT_APPROVING_AUTH", "AUDITOR"],
   },
   {
+    href: "/dashboard/mapping",
+    labelKey: "mapping",
+    labelFallback: "Project Mapping",
+    group: "ADMIN",
+    icon: FolderKanban,
+    roles: ["MAHAIT_ADMIN", "DEPT_APPROVING_AUTH", "AUDITOR"],
+  },
+  {
     href: "/dashboard/audit",
     labelKey: "audit",
     group: "ADMIN",
