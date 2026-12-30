@@ -100,6 +100,13 @@ app.use((req, res, next) => {
       : randomUUID();
   res.locals.requestId = requestId;
   res.setHeader('X-Request-Id', requestId);
+  if (process.env.NODE_ENV !== 'production') {
+    const start = Date.now();
+    res.on('finish', () => {
+      const ms = Date.now() - start;
+      console.log(`${req.method} ${req.originalUrl} ${res.statusCode} ${ms}ms`);
+    });
+  }
   next();
 });
 app.use((req, res, next) => {
