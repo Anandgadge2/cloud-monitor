@@ -122,7 +122,11 @@ router.get(
 router.post(
   '/',
   requireAuth,
-  requireRole([Role.DEPT_NODAL_OFFICER, Role.MAHAIT_ADMIN]),
+  requireRole([
+    Role.DEPT_NODAL_OFFICER,
+    Role.DEPT_APPROVING_AUTH,
+    Role.MAHAIT_ADMIN,
+  ]),
   async (req, res) => {
     try {
       const user = req.user!;
@@ -244,7 +248,11 @@ router.post(
 router.patch(
   '/:id',
   requireAuth,
-  requireRole([Role.DEPT_NODAL_OFFICER, Role.MAHAIT_ADMIN]),
+  requireRole([
+    Role.DEPT_NODAL_OFFICER,
+    Role.DEPT_APPROVING_AUTH,
+    Role.MAHAIT_ADMIN,
+  ]),
   async (req, res) => {
     try {
       const user = req.user!;

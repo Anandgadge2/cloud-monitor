@@ -52,7 +52,9 @@ import type {
 export default function ProjectsOnboardingPage() {
   const { user } = useDashboardUser();
   const canCreate =
-    user.role === "MAHAIT_ADMIN" || user.role === "DEPT_NODAL_OFFICER";
+    user.role === "MAHAIT_ADMIN" ||
+    user.role === "DEPT_NODAL_OFFICER" ||
+    user.role === "DEPT_APPROVING_AUTH";
 
   const projQuery = useResource<{ projects: ProjectRecord[] }>("/api/projects");
   const deptQuery = useResource<{ departments: DepartmentRecord[] }>(
