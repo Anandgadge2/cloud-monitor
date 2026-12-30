@@ -4,7 +4,7 @@ import { prisma } from '../lib/prisma';
 import { apiError, apiSuccess } from '../lib/rbac';
 import { toSafeCsv } from '../lib/csv';
 import { getRequestMetadata, recordAuditLog } from '../lib/audit';
-import { requireAuth, requireRole } from '../middleware/auth';
+import { requireAuth, requireRoleOrPermission } from '../middleware/auth';
 
 const router = Router();
 const MAX_EXPORT_ROWS = 10000;
@@ -12,12 +12,16 @@ const MAX_EXPORT_ROWS = 10000;
 router.get(
   '/export',
   requireAuth,
-  requireRole([
-    Role.MAHAIT_ADMIN,
-    Role.AUDITOR,
-    Role.MAHAIT_FINANCE,
-    Role.MAHAIT_REVIEWER,
-  ]),
+  requireRoleOrPermission(
+    [
+      Role.MAHAIT_ADMIN,
+      Role.AUDITOR,
+      Role.MAHAIT_FINANCE,
+      Role.MAHAIT_REVIEWER,
+      Role.DEPT_APPROVING_AUTH,
+    ],
+    'audit:read'
+  ),
   async (req, res) => {
     try {
       const action =
@@ -128,12 +132,16 @@ router.get(
 router.get(
   '/',
   requireAuth,
-  requireRole([
-    Role.MAHAIT_ADMIN,
-    Role.AUDITOR,
-    Role.MAHAIT_FINANCE,
-    Role.MAHAIT_REVIEWER,
-  ]),
+  requireRoleOrPermission(
+    [
+      Role.MAHAIT_ADMIN,
+      Role.AUDITOR,
+      Role.MAHAIT_FINANCE,
+      Role.MAHAIT_REVIEWER,
+      Role.DEPT_APPROVING_AUTH,
+    ],
+    'audit:read'
+  ),
   async (req, res) => {
     try {
       const entityType =

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import Decimal from "decimal.js";
 import {
@@ -14,6 +15,7 @@ import {
   Layers,
   Loader2,
   Pencil,
+  Plus,
   Search,
   Upload,
   X,
@@ -91,6 +93,93 @@ export default function RateCardsOnboardingPage() {
   const [feedback, setFeedback] = useToastFeedback();
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [singleModalOpen, setSingleModalOpen] = useState(false);
+  const [singleError, setSingleError] = useState<string | null>(null);
+  const [singleSubmitting, setSingleSubmitting] = useState(false);
+  const [singleForm, setSingleForm] = useState({
+    skuCode: "",
+    serviceCategory: "Compute",
+    customCategory: "",
+    serviceName: "",
+    unit: "month",
+    customUnit: "",
+    unitRate: "",
+    gstPercent: "18.00",
+  });
+
+  const handleSingleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeId) return;
+    setSingleError(null);
+    const rate = Number(singleForm.unitRate);
+    const finalCategory =
+      singleForm.serviceCategory === "Other"
+        ? singleForm.customCategory.trim()
+        : singleForm.serviceCategory.trim();
+    const finalUnit =
+      singleForm.unit === "Other"
+        ? singleForm.customUnit.trim()
+        : singleForm.unit.trim();
+    if (!singleForm.skuCode.trim()) {
+      setSingleError("SKU Code is required.");
+      return;
+    }
+    if (!finalCategory) {
+      setSingleError("Enter a custom category name.");
+      return;
+    }
+    if (!singleForm.serviceName.trim()) {
+      setSingleError("Service Name is required.");
+      return;
+    }
+    if (!finalUnit) {
+      setSingleError("Enter a custom billing unit.");
+      return;
+    }
+    if (!rate || rate <= 0) {
+      setSingleError("Unit Rate must be greater than zero.");
+      return;
+    }
+    setSingleSubmitting(true);
+    try {
+      await apiJson(`/api/providers/${activeId}/rate-cards`, {
+        method: "POST",
+        body: JSON.stringify({
+          items: [
+            {
+              skuCode: singleForm.skuCode.trim().toUpperCase(),
+              serviceCategory: finalCategory,
+              serviceName: singleForm.serviceName.trim(),
+              unit: finalUnit,
+              unitRate: rate.toFixed(2),
+              currency: "INR",
+              gstPercent: Number(singleForm.gstPercent || 18).toFixed(2),
+            },
+          ],
+        }),
+      });
+      setFeedback({
+        type: "success",
+        text: `Added SKU "${singleForm.skuCode.trim().toUpperCase()}".`,
+      });
+      setSingleModalOpen(false);
+      setSingleForm({
+        skuCode: "",
+        serviceCategory: "Compute",
+        customCategory: "",
+        serviceName: "",
+        unit: "month",
+        customUnit: "",
+        unitRate: "",
+        gstPercent: "18.00",
+      });
+      await loadRateCards();
+    } catch (err) {
+      setSingleError(err instanceof Error ? err.message : "Failed to add SKU");
+    } finally {
+      setSingleSubmitting(false);
+    }
+  };
   const [selectedSku, setSelectedSku] = useState<RateCardItemRecord | null>(
     null,
   );
@@ -502,17 +591,30 @@ export default function RateCardsOnboardingPage() {
         actions={
           canUpload &&
           activeId && (
-            <button
-              type="button"
-              onClick={() => {
-                setModalError(null);
-                setModalOpen(true);
-              }}
-              className="inline-flex items-center gap-1.5 h-9 rounded-lg bg-[#0f295c] px-3.5 text-xs font-semibold text-white hover:bg-[#17397d] cursor-pointer"
-            >
-              <Upload className="w-3.5 h-3.5" />
-              Upload Rate Card CSV
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setSingleError(null);
+                  setSingleModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 h-9 rounded-lg bg-[#140b07] px-3.5 text-xs font-semibold text-white hover:bg-[#3a2013] cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Add Rate Card
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setModalError(null);
+                  setModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 h-9 rounded-lg border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                Upload Rate Card CSV
+              </button>
+            </div>
           )
         }
       />
@@ -1352,6 +1454,225 @@ export default function RateCardsOnboardingPage() {
           </div>
         </form>
       </Modal>
+      {singleModalOpen &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+            onClick={() => !singleSubmitting && setSingleModalOpen(false)}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              className="w-full max-w-lg rounded-2xl bg-white shadow-2xl border border-slate-200 overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-6 py-4">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">
+                    Add Rate Card SKU
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Add a single cloud service price directly without uploading a CSV.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSingleModalOpen(false)}
+                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <form onSubmit={handleSingleSubmit} className="p-6 space-y-4">
+                {singleError && (
+                  <div className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800">
+                    {singleError}
+                  </div>
+                )}
+                <div className="grid sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      SKU Code *
+                    </label>
+                    <input
+                      required
+                      maxLength={100}
+                      value={singleForm.skuCode}
+                      onChange={(e) =>
+                        setSingleForm({
+                          ...singleForm,
+                          skuCode: e.target.value.toUpperCase().replace(/[^A-Z0-9\-_/]/g, ""),
+                        })
+                      }
+                      placeholder="VM-STD-8C32G"
+                      className="w-full h-10 rounded-lg border border-slate-300 px-3 text-sm font-mono uppercase"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Category *
+                    </label>
+                    <select
+                      value={singleForm.serviceCategory}
+                      onChange={(e) =>
+                        setSingleForm({
+                          ...singleForm,
+                          serviceCategory: e.target.value,
+                        })
+                      }
+                      className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm"
+                    >
+                      <option value="Compute">Compute</option>
+                      <option value="Storage">Storage</option>
+                      <option value="Database">Database</option>
+                      <option value="Network">Network</option>
+                      <option value="Security">Security</option>
+                      <option value="Backup">Backup</option>
+                      <option value="Other">Other</option>
+                    </select>
+                  </div>
+                </div>
+                {singleForm.serviceCategory === "Other" && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Custom Category *
+                    </label>
+                    <input
+                      required
+                      maxLength={100}
+                      value={singleForm.customCategory}
+                      onChange={(e) =>
+                        setSingleForm({
+                          ...singleForm,
+                          customCategory: e.target.value,
+                        })
+                      }
+                      placeholder="e.g. AI / ML, Disaster Recovery, Monitoring"
+                      className="w-full h-10 rounded-lg border border-slate-300 px-3 text-sm"
+                    />
+                  </div>
+                )}
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Service Name *
+                  </label>
+                  <input
+                    required
+                    maxLength={300}
+                    value={singleForm.serviceName}
+                    onChange={(e) =>
+                      setSingleForm({
+                        ...singleForm,
+                        serviceName: e.target.value,
+                      })
+                    }
+                    placeholder="e.g. MeitY Cloud Standard VM (8 vCPU, 32 GB RAM)"
+                    className="w-full h-10 rounded-lg border border-slate-300 px-3 text-sm"
+                  />
+                </div>
+                <div className="grid sm:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Unit *
+                    </label>
+                    <select
+                      value={singleForm.unit}
+                      onChange={(e) =>
+                        setSingleForm({ ...singleForm, unit: e.target.value })
+                      }
+                      className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm"
+                    >
+                      <option value="month">month</option>
+                      <option value="hour">hour</option>
+                      <option value="GB">GB</option>
+                      <option value="TB">TB</option>
+                      <option value="unit">unit</option>
+                      <option value="Other">Other</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Unit Rate (INR) *
+                    </label>
+                    <input
+                      required
+                      type="text"
+                      inputMode="decimal"
+                      value={singleForm.unitRate}
+                      onChange={(e) =>
+                        setSingleForm({
+                          ...singleForm,
+                          unitRate: e.target.value.replace(/[^0-9.]/g, ""),
+                        })
+                      }
+                      placeholder="12000.00"
+                      className="w-full h-10 rounded-lg border border-slate-300 px-3 text-sm font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      GST %
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={singleForm.gstPercent}
+                      onChange={(e) =>
+                        setSingleForm({
+                          ...singleForm,
+                          gstPercent: e.target.value.replace(/[^0-9.]/g, ""),
+                        })
+                      }
+                      className="w-full h-10 rounded-lg border border-slate-300 px-3 text-sm font-mono"
+                    />
+                  </div>
+                </div>
+                {singleForm.unit === "Other" && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Custom Unit *
+                    </label>
+                    <input
+                      required
+                      maxLength={50}
+                      value={singleForm.customUnit}
+                      onChange={(e) =>
+                        setSingleForm({
+                          ...singleForm,
+                          customUnit: e.target.value,
+                        })
+                      }
+                      placeholder="e.g. license, node, Mbps"
+                      className="w-full h-10 rounded-lg border border-slate-300 px-3 text-sm"
+                    />
+                  </div>
+                )}
+                <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                  <button
+                    type="button"
+                    disabled={singleSubmitting}
+                    onClick={() => setSingleModalOpen(false)}
+                    className="h-9 rounded-lg border border-slate-300 px-4 text-xs font-semibold text-slate-700 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={singleSubmitting}
+                    className="inline-flex items-center gap-1.5 h-9 rounded-lg bg-[#140b07] hover:bg-[#3a2013] disabled:opacity-60 px-5 text-xs font-semibold text-white cursor-pointer"
+                  >
+                    {singleSubmitting && (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    )}
+                    Save Rate Card
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

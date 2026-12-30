@@ -244,6 +244,11 @@ export const createProviderSchema = z
     gstin: gstinSchema.optional(),
     pan: panSchema.optional(),
     contactEmail: emailSchema,
+    contactPassword: z
+      .string()
+      .min(6, 'Password must be at least 6 characters')
+      .max(64, 'Password must be at most 64 characters')
+      .optional(),
     contactPhone: phoneSchema.optional(),
     meityCertUrl: safeDocUrlSchema.optional(),
     kycDocUrl: safeDocUrlSchema.optional(),
@@ -277,6 +282,11 @@ export const onboardProviderSchema = z
     gstin: gstinSchema,
     pan: panSchema,
     contactEmail: emailSchema,
+    contactPassword: z
+      .string()
+      .min(6, 'Password must be at least 6 characters')
+      .max(64, 'Password must be at most 64 characters')
+      .optional(),
     contactPhone: phoneSchema.optional(),
     meityCertUrl: savedFile,
     kycDocUrl: savedFile,

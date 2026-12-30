@@ -20,6 +20,7 @@ import {
 import { parseRateCardCsv, ValidatedRateCardItem } from '../lib/csv';
 import { round2 } from '../lib/finance';
 import { getRequestMetadata, recordAuditLog } from '../lib/audit';
+import { hashPassword } from '../lib/auth';
 import { MAX_UPLOAD_SIZE_BYTES } from '../lib/cloudinary';
 import { requireAuth, requireRole } from '../middleware/auth';
 
@@ -229,6 +230,27 @@ router.post(
 
       const data = parsed.data;
       const meta = getRequestMetadata(req);
+      const cspEmail = data.contactEmail.trim().toLowerCase();
+
+      if (data.contactPassword && user.role === Role.MAHAIT_ADMIN) {
+        const existingUser = await prisma.user.findUnique({
+          where: { email: cspEmail },
+          select: { id: true },
+        });
+        if (existingUser) {
+          apiError(
+            res,
+            'An account with this CSP contact email already exists',
+            409
+          );
+          return;
+        }
+      }
+
+      const passwordHash =
+        data.contactPassword && user.role === Role.MAHAIT_ADMIN
+          ? await hashPassword(data.contactPassword)
+          : null;
 
       if (
         !data.pan ||
@@ -325,10 +347,42 @@ router.post(
           },
         });
 
-        await tx.user.update({
-          where: { id: user.sub },
-          data: { cloudProviderId: created.id },
-        });
+        if (user.role === Role.CSP_PROVIDER) {
+          await tx.user.update({
+            where: { id: user.sub },
+            data: { cloudProviderId: created.id },
+          });
+        }
+
+        if (passwordHash) {
+          const cspUser = await tx.user.create({
+            data: {
+              email: cspEmail,
+              name: `${created.name} Admin`.slice(0, 120),
+              passwordHash,
+              role: Role.CSP_PROVIDER,
+              cloudProviderId: created.id,
+              isActive: true,
+            },
+            select: { id: true, email: true, role: true },
+          });
+
+          await recordAuditLog(tx, {
+            actorId: user.sub,
+            actorEmail: user.email,
+            actorRole: user.role,
+            action: 'USER_CREATED',
+            entityType: 'User',
+            entityId: cspUser.id,
+            newState: {
+              email: cspUser.email,
+              role: cspUser.role,
+              cloudProviderId: created.id,
+              source: 'CSP_ONBOARDING',
+            },
+            ...meta,
+          });
+        }
 
         await recordAuditLog(tx, {
           actorId: user.sub,

@@ -132,7 +132,13 @@ const NAV_ITEMS: NavItem[] = [
     labelKey: "operations",
     group: "WORK",
     icon: Database,
-    roles: ["CSP_PROVIDER", "MAHAIT_REVIEWER", "MAHAIT_ADMIN"],
+    roles: [
+      "CSP_PROVIDER",
+      "DEPT_APPROVING_AUTH",
+      "MAHAIT_REVIEWER",
+      "MAHAIT_ADMIN",
+    ],
+    requiredPermission: "usage:submit",
   },
   // FINANCE
   {
@@ -147,7 +153,8 @@ const NAV_ITEMS: NavItem[] = [
     labelKey: "analytics",
     group: "FINANCE",
     icon: BarChart3,
-    roles: ["MAHAIT_FINANCE", "MAHAIT_ADMIN", "AUDITOR"],
+    roles: ["MAHAIT_FINANCE", "MAHAIT_ADMIN", "DEPT_APPROVING_AUTH", "AUDITOR"],
+    requiredPermission: "reports:read",
   },
   // ADMIN & OVERSIGHT
   {
@@ -156,6 +163,7 @@ const NAV_ITEMS: NavItem[] = [
     group: "ADMIN",
     icon: Briefcase,
     roles: ["MAHAIT_ADMIN", "DEPT_APPROVING_AUTH", "AUDITOR"],
+    requiredPermission: "office:read",
   },
   {
     href: "/dashboard/mapping",
@@ -170,7 +178,14 @@ const NAV_ITEMS: NavItem[] = [
     labelKey: "audit",
     group: "ADMIN",
     icon: ShieldAlert,
-    roles: ["MAHAIT_ADMIN", "MAHAIT_FINANCE", "AUDITOR", "MAHAIT_REVIEWER"],
+    roles: [
+      "MAHAIT_ADMIN",
+      "MAHAIT_FINANCE",
+      "DEPT_APPROVING_AUTH",
+      "AUDITOR",
+      "MAHAIT_REVIEWER",
+    ],
+    requiredPermission: "audit:read",
   },
   {
     href: "/dashboard/users",
