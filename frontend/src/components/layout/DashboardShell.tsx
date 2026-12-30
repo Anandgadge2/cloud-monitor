@@ -105,6 +105,14 @@ const NAV_ITEMS: NavItem[] = [
     roles: DEPT_ROLES,
   },
   {
+    href: "/dashboard/onboarding/verification",
+    labelKey: "approvals",
+    labelFallback: "Approvals Queue",
+    group: "WORK",
+    icon: ShieldCheck,
+    roles: ["DEPT_APPROVING_AUTH"],
+  },
+  {
     href: "/dashboard/onboarding/rate-cards",
     labelKey: "rateCards",
     labelFallback: "Rate Cards",
