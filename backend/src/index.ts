@@ -25,6 +25,7 @@ import mappingsRouter from './routes/mappings';
 import officeRouter from './routes/office';
 import rbacRouter from './routes/rbac';
 import invitesRouter from './routes/invites';
+import notificationsRouter from './routes/notifications';
 
 const app = express();
 const PORT = Number(process.env.PORT || 5000);
@@ -176,6 +177,7 @@ app.use('/api/mappings', mappingsRouter);
 app.use('/api/office', officeRouter);
 app.use('/api/rbac', rbacRouter);
 app.use('/api/invites', invitesRouter);
+app.use('/api/notifications', notificationsRouter);
 
 // 404 handler for unknown API routes
 app.use((_req: Request, res: Response) => {

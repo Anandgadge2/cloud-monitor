@@ -282,4 +282,200 @@ router.get(
   }
 );
 
+router.get(
+  '/tds-register/export',
+  requireAuth,
+  requirePermission('reports:read'),
+  async (req, res) => {
+    try {
+      const user = req.user!;
+      const department =
+        user.role === Role.DEPT_NODAL_OFFICER ||
+        user.role === Role.DEPT_APPROVING_AUTH;
+      const provider = user.role === Role.CSP_PROVIDER;
+      if ((department && !user.departmentId) || (provider && !user.cloudProviderId)) {
+        apiError(res, 'Missing organisation assignment', 403);
+        return;
+      }
+
+      const invoices = await prisma.invoice.findMany({
+        where: {
+          ...(department ? { workOrder: { requisition: { departmentId: user.departmentId! } } } : {}),
+          ...(provider ? { cloudProviderId: user.cloudProviderId! } : {}),
+        },
+        include: {
+          cloudProvider: { select: { code: true, name: true, pan: true, gstin: true } },
+          workOrder: {
+            select: {
+              workOrderNo: true,
+              requisition: {
+                select: {
+                  department: { select: { code: true, name: true, tan: true } },
+                  project: { select: { code: true, name: true } },
+                },
+              },
+            },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: MAX_EXPORT_ROWS,
+      });
+
+      const headers = [
+        'Invoice No',
+        'Created Date',
+        'Billing Period Start',
+        'Billing Period End',
+        'Department',
+        'Dept TAN',
+        'Project',
+        'CSP',
+        'CSP PAN',
+        'CSP GSTIN',
+        'Base Amount (INR)',
+        'GST Amount (INR)',
+        'Gross Amount (INR)',
+        'IT TDS 2% (INR)',
+        'GST TDS 2% (INR)',
+        'Net Payable to CSP (INR)',
+        'Status',
+        'Leg 1 Ref',
+        'Leg 2 Ref',
+      ];
+      const rows = invoices.map((inv) => [
+        inv.invoiceNo,
+        inv.createdAt.toISOString().slice(0, 10),
+        inv.billingPeriodStart.toISOString().slice(0, 10),
+        inv.billingPeriodEnd.toISOString().slice(0, 10),
+        `${inv.workOrder.requisition.department.code} - ${inv.workOrder.requisition.department.name}`,
+        inv.workOrder.requisition.department.tan ?? '',
+        `${inv.workOrder.requisition.project.code} - ${inv.workOrder.requisition.project.name}`,
+        `${inv.cloudProvider.code} - ${inv.cloudProvider.name}`,
+        inv.cloudProvider.pan ?? '',
+        inv.cloudProvider.gstin ?? '',
+        round2(inv.baseAmount.toString()).toFixed(2),
+        round2(inv.gstAmount.toString()).toFixed(2),
+        round2(inv.grossAmount.toString()).toFixed(2),
+        round2(inv.itTdsAmount.toString()).toFixed(2),
+        round2(inv.gstTdsAmount.toString()).toFixed(2),
+        round2(inv.netPayableToCsp.toString()).toFixed(2),
+        inv.status,
+        inv.deptPaymentRef ?? '',
+        inv.mahaitDisbursementRef ?? '',
+      ]);
+
+      const csv = toSafeCsv(headers, rows);
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', 'attachment; filename="mahait-tds-register.csv"');
+      res.send(csv);
+    } catch {
+      apiError(res, 'Failed to export TDS deduction register', 500);
+    }
+  }
+);
+
+router.get(
+  '/spend-summary/export',
+  requireAuth,
+  requirePermission('reports:read'),
+  async (req, res) => {
+    try {
+      const user = req.user!;
+      const department =
+        user.role === Role.DEPT_NODAL_OFFICER ||
+        user.role === Role.DEPT_APPROVING_AUTH;
+      const provider = user.role === Role.CSP_PROVIDER;
+      if ((department && !user.departmentId) || (provider && !user.cloudProviderId)) {
+        apiError(res, 'Missing organisation assignment', 403);
+        return;
+      }
+
+      const projects = await prisma.project.findMany({
+        where: department ? { departmentId: user.departmentId! } : {},
+        include: {
+          department: { select: { code: true, name: true } },
+          requisitions: {
+            where: provider ? { cloudProviderId: user.cloudProviderId! } : {},
+            select: {
+              workOrder: {
+                select: {
+                  invoices: {
+                    select: {
+                      grossAmount: true,
+                      mahaitDisbursedAmount: true,
+                      status: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        orderBy: [{ department: { name: 'asc' } }, { name: 'asc' }],
+        take: MAX_EXPORT_ROWS,
+      });
+
+      const headers = [
+        'Department Code',
+        'Department Name',
+        'Project Code',
+        'Project Name',
+        'Budget Head',
+        'DDO Code',
+        'Status',
+        'Sanctioned Budget (INR)',
+        'Utilized Budget (INR)',
+        'Utilization %',
+        'Total Invoiced (INR)',
+        'Total Disbursed (INR)',
+        'Pending Invoices',
+      ];
+      const rows = projects.map((p) => {
+        const sanctioned = round2(p.sanctionedBudget.toString());
+        const utilized = round2(p.utilizedBudget.toString());
+        const pct = sanctioned.gt(0)
+          ? utilized.div(sanctioned).mul(100).toFixed(2)
+          : '0.00';
+        let invoiced = new Decimal(0);
+        let disbursed = new Decimal(0);
+        let pending = 0;
+        for (const r of p.requisitions) {
+          for (const inv of r.workOrder?.invoices ?? []) {
+            invoiced = invoiced.add(inv.grossAmount.toString());
+            if (inv.status === PaymentLedgerStatus.MAHAIT_DISBURSED_TO_CSP) {
+              disbursed = disbursed.add(
+                (inv.mahaitDisbursedAmount ?? inv.grossAmount).toString()
+              );
+            } else {
+              pending++;
+            }
+          }
+        }
+        return [
+          p.department.code,
+          p.department.name,
+          p.code,
+          p.name,
+          p.budgetHead ?? '',
+          p.ddoCode ?? '',
+          p.status,
+          sanctioned.toFixed(2),
+          utilized.toFixed(2),
+          pct,
+          round2(invoiced).toFixed(2),
+          round2(disbursed).toFixed(2),
+          String(pending),
+        ];
+      });
+
+      const csv = toSafeCsv(headers, rows);
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', 'attachment; filename="mahait-cloud-spend-summary.csv"');
+      res.send(csv);
+    } catch {
+      apiError(res, 'Failed to export cloud spend summary', 500);
+    }
+  }
+);
+
 export default router;

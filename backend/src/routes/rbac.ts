@@ -562,4 +562,99 @@ router.post(
   })
 );
 
+const cloneRoleSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .min(3)
+    .max(60)
+    .regex(/^[A-Z0-9_]+$/, 'Code must contain only uppercase letters, numbers, and underscores'),
+  name: z.string().trim().min(3).max(120),
+  description: z.string().trim().max(400).optional(),
+});
+
+router.post(
+  '/roles/:id/clone',
+  requireAuth,
+  requirePermission('rbac:manage'),
+  endpoint(async (req, res) => {
+    const user = req.user!;
+    const sourceId = String(req.params.id);
+    const data = cloneRoleSchema.parse(req.body);
+    check(
+      !DEFAULT_ROLE_TEMPLATES.some((t) => t.code === data.code) &&
+        !RETIRED_ROLE_CODES.includes(data.code),
+      'This role code is reserved.',
+      400
+    );
+
+    const cloned = await serial(async (tx) => {
+      const source = await tx.dynamicRole.findUnique({
+        where: { id: sourceId },
+        include: { permissions: { select: { permissionId: true, permission: { select: { key: true } } } } },
+      });
+      check(source, 'Source role not found.', 404);
+      check(
+        source.scope !== RoleScope.PLATFORM && source.scope !== RoleScope.GLOBAL_AUDIT,
+        'Platform and global audit roles cannot be cloned.',
+        403
+      );
+      const isPlatformAdmin = user.role === Role.MAHAIT_ADMIN;
+      const targetDeptId = isPlatformAdmin ? source.departmentId : user.departmentId;
+      const targetCspId = isPlatformAdmin ? source.cloudProviderId : user.cloudProviderId;
+      checkTenant(user, { departmentId: targetDeptId, cloudProviderId: targetCspId }, source.scope);
+      const permKeys = source.permissions.map((p) => p.permission.key);
+      checkGrant(user, permKeys);
+
+      const created = await tx.dynamicRole.create({
+        data: {
+          code: data.code,
+          name: data.name,
+          description: data.description ?? source.description ?? `Cloned from ${source.name}`,
+          scope: source.scope,
+          departmentId: targetDeptId,
+          cloudProviderId: targetCspId,
+          isSystem: false,
+          isActive: true,
+          createdById: user.sub,
+          permissions: {
+            create: source.permissions.map((p) => ({ permissionId: p.permissionId })),
+          },
+        },
+        include: {
+          department: { select: { id: true, code: true, name: true } },
+          cloudProvider: { select: { id: true, code: true, name: true } },
+          permissions: { select: { permission: { select: { key: true } } } },
+        },
+      });
+
+      await audit(tx, req, 'ROLE_CLONED', 'DynamicRole', created.id, {
+        sourceRoleId: source.id,
+        sourceCode: source.code,
+        code: created.code,
+        name: created.name,
+        permissions: permKeys,
+      });
+
+      return {
+        id: created.id,
+        code: created.code,
+        name: created.name,
+        description: created.description,
+        scope: created.scope,
+        departmentId: created.departmentId,
+        cloudProviderId: created.cloudProviderId,
+        department: created.department,
+        cloudProvider: created.cloudProvider,
+        isSystem: false,
+        isActive: true,
+        activeUsersCount: 0,
+        permissions: created.permissions.map((p) => p.permission.key).sort(),
+      };
+    });
+
+    apiSuccess(res, { role: cloned }, 201);
+  })
+);
+
 export default router;

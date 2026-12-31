@@ -209,6 +209,79 @@ export async function sendTemporaryPasswordEmail(
   };
 }
 
+export interface NotificationEmailInput {
+  to: string;
+  recipientName?: string;
+  title: string;
+  message: string;
+  actionUrl?: string;
+  category?: 'SECURITY' | 'APPROVAL' | 'FINANCE' | 'ALERT' | 'INFO';
+}
+
+export async function sendNotificationEmail(
+  input: NotificationEmailInput
+): Promise<EmailSendResult> {
+  const smtp = getSmtpConfig();
+  if (!smtp) {
+    return { deliveredVia: 'PREVIEW' };
+  }
+  const safeName = escapeHtml(input.recipientName || 'Officer');
+  const safeTitle = escapeHtml(input.title);
+  const safeMessage = escapeHtml(input.message);
+  const targetUrl = input.actionUrl
+    ? input.actionUrl.startsWith('http')
+      ? input.actionUrl
+      : `${getPortalLoginUrl().replace(/\/login$/, '')}${input.actionUrl.startsWith('/') ? '' : '/'}${input.actionUrl}`
+    : getPortalLoginUrl();
+  const safeUrl = escapeHtml(targetUrl);
+  const accent =
+    input.category === 'SECURITY'
+      ? '#b91c1c'
+      : input.category === 'ALERT'
+        ? '#c2410c'
+        : input.category === 'FINANCE'
+          ? '#0f766e'
+          : '#b94700';
+
+  const transporter = createTransporter(smtp);
+  const info = await transporter.sendMail({
+    from: smtp.from,
+    to: input.to,
+    subject: `MahaIT Cloud Portal — ${input.title}`,
+    text: [
+      `Hello ${input.recipientName || 'Officer'},`,
+      '',
+      input.title,
+      input.message,
+      '',
+      `Open portal: ${targetUrl}`,
+      '',
+      'You can manage email notification preferences from your Profile page.',
+    ].join('\n'),
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #1e293b;">
+        <div style="background: #190e09; color: #ffffff; padding: 18px 24px; border-radius: 8px 8px 0 0;">
+          <div style="font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.85;">Government of Maharashtra • MahaIT</div>
+          <h2 style="margin: 6px 0 0; font-size: 17px;">${safeTitle}</h2>
+        </div>
+        <div style="border: 1px solid #e2e8f0; border-top: none; padding: 24px; border-radius: 0 0 8px 8px;">
+          <p style="margin-top: 0;">Hello <strong>${safeName}</strong>,</p>
+          <p style="font-size: 14px; line-height: 1.5; color: #334155;">${safeMessage}</p>
+          <p style="margin: 22px 0;">
+            <a href="${safeUrl}" style="background: ${accent}; color: #ffffff; text-decoration: none; padding: 10px 18px; border-radius: 6px; font-weight: 600; display: inline-block;">Open in Portal</a>
+          </p>
+          <p style="font-size: 11px; color: #64748b; margin-bottom: 0;">Manage email notification preferences in your Profile page.</p>
+        </div>
+      </div>
+    `,
+  });
+
+  return {
+    deliveredVia: 'SMTP',
+    messageId: info.messageId,
+  };
+}
+
 export async function sendResetCodeEmail(
   to: string,
   code: string

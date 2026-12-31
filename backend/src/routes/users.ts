@@ -112,14 +112,19 @@ const updateMeSchema = z
       .union([z.literal('').transform(() => null), phoneSchema])
       .nullable()
       .optional(),
-    designation: z.string().trim().max(150).nullable().optional(),
+    designation: z
+      .union([z.literal('').transform(() => null), z.string().trim().max(150)])
+      .nullable()
+      .optional(),
+    emailNotifications: z.boolean().optional(),
   })
   .refine(
     (data) =>
       data.name !== undefined ||
       data.phone !== undefined ||
-      data.designation !== undefined,
-    { message: 'At least one field (name, phone, or designation) is required' }
+      data.designation !== undefined ||
+      data.emailNotifications !== undefined,
+    { message: 'At least one field is required' }
   );
 
 router.get(
@@ -218,7 +223,7 @@ router.patch('/me', requireAuth, async (req, res) => {
     }
 
     const meta = getRequestMetadata(req);
-    const { name, phone, designation } = parsed.data;
+    const { name, phone, designation, emailNotifications } = parsed.data;
     const normalizedPhone = phone ? normalizeIndianMobile(phone) : null;
 
     const updatedUser = await prisma.$transaction(async (tx) => {
@@ -231,6 +236,7 @@ router.patch('/me', requireAuth, async (req, res) => {
           ...(name !== undefined ? { name } : {}),
           ...(phone !== undefined ? { phone: normalizedPhone } : {}),
           ...(designation !== undefined ? { designation } : {}),
+          ...(emailNotifications !== undefined ? { emailNotifications } : {}),
         },
         select: {
           id: true,
@@ -238,6 +244,9 @@ router.patch('/me', requireAuth, async (req, res) => {
           name: true,
           designation: true,
           phone: true,
+          employeeCode: true,
+          emailNotifications: true,
+          lastLoginAt: true,
           role: true,
           isActive: true,
           departmentId: true,
@@ -831,6 +840,172 @@ router.delete(
       }
       throw err;
     }
+  })
+);
+
+router.get('/me/activity', requireAuth, async (req, res) => {
+  try {
+    const userId = req.user!.sub;
+    const logs = await prisma.auditLog.findMany({
+      where: {
+        OR: [{ actorId: userId }, { entityType: 'User', entityId: userId }],
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+      select: {
+        id: true,
+        action: true,
+        entityType: true,
+        ipAddress: true,
+        createdAt: true,
+      },
+    });
+    apiSuccess(res, { activity: logs });
+  } catch {
+    apiError(res, 'Failed to load account activity', 500);
+  }
+});
+
+const bulkImportSchema = z.object({
+  rows: z
+    .array(
+      z.object({
+        name: z.string().trim().min(2).max(120),
+        email: z.email().trim().toLowerCase(),
+        phone: z.string().trim().optional(),
+        designation: z.string().trim().max(150).optional(),
+        roleCode: z.string().trim().min(2).max(60),
+        sendInvitation: z.boolean().default(true),
+        password: z.string().min(6).max(64).optional(),
+      })
+    )
+    .min(1)
+    .max(100),
+});
+
+router.post(
+  '/bulk-import',
+  requireAuth,
+  requirePermission('users:invite'),
+  endpoint(async (req, res) => {
+    const actor = req.user!;
+    const { rows } = bulkImportSchema.parse(req.body);
+    const results: Array<{
+      row: number;
+      email: string;
+      status: 'CREATED' | 'INVITED' | 'FAILED';
+      message: string;
+    }> = [];
+
+    const allRoles = await prisma.dynamicRole.findMany({
+      where: { isActive: true },
+      select: { id: true, code: true, name: true, scope: true, departmentId: true, cloudProviderId: true },
+    });
+
+    for (let i = 0; i < rows.length; i++) {
+      const item = rows[i];
+      try {
+        const normalizedPhone = item.phone ? normalizeIndianMobile(item.phone) : null;
+        if (item.phone && !normalizedPhone) {
+          results.push({ row: i + 1, email: item.email, status: 'FAILED', message: 'Invalid mobile number' });
+          continue;
+        }
+        const matchedRole = allRoles.find(
+          (r) =>
+            r.code === item.roleCode &&
+            (actor.role === Role.MAHAIT_ADMIN ||
+              (actor.departmentId && (!r.departmentId || r.departmentId === actor.departmentId)) ||
+              (actor.cloudProviderId && (!r.cloudProviderId || r.cloudProviderId === actor.cloudProviderId)))
+        );
+        if (!matchedRole) {
+          results.push({ row: i + 1, email: item.email, status: 'FAILED', message: `Role code "${item.roleCode}" not found or out of scope` });
+          continue;
+        }
+        const tenant = {
+          departmentId: matchedRole.scope === RoleScope.DEPARTMENT ? actor.departmentId : null,
+          cloudProviderId: matchedRole.scope === RoleScope.CSP ? actor.cloudProviderId : null,
+        };
+        if (matchedRole.scope === RoleScope.DEPARTMENT && !tenant.departmentId) {
+          results.push({ row: i + 1, email: item.email, status: 'FAILED', message: 'Department context required for department role' });
+          continue;
+        }
+        if (matchedRole.scope === RoleScope.CSP && !tenant.cloudProviderId) {
+          results.push({ row: i + 1, email: item.email, status: 'FAILED', message: 'CSP context required for CSP role' });
+          continue;
+        }
+        const existingEmail = await prisma.user.findUnique({ where: { email: item.email }, select: { id: true } });
+        if (existingEmail) {
+          results.push({ row: i + 1, email: item.email, status: 'FAILED', message: 'Email already exists' });
+          continue;
+        }
+
+        const tempPass = item.sendInvitation ? generateTemporaryPassword() : null;
+        const rawPass = tempPass ?? item.password;
+        if (!rawPass || rawPass.length < 6) {
+          results.push({ row: i + 1, email: item.email, status: 'FAILED', message: 'Password (6–64 chars) required when sendInvitation is false' });
+          continue;
+        }
+        const passwordHash = await hashPassword(rawPass);
+        const expiresAt = item.sendInvitation ? new Date(Date.now() + TEMP_PASSWORD_TTL_MS) : null;
+        const legacyRole = deriveLegacyRoleFromDynamicRoles(matchedRole.scope, [matchedRole.code]);
+
+        const created = await serial(async (tx) => {
+          if (normalizedPhone) await assertUniquePhone(tx, normalizedPhone);
+          const allowed = await grantableRoles(tx, actor, tenant, matchedRole.scope, [matchedRole.id]);
+          const u = await tx.user.create({
+            data: {
+              name: item.name,
+              email: item.email,
+              phone: normalizedPhone,
+              designation: item.designation ?? null,
+              role: legacyRole,
+              departmentId: tenant.departmentId,
+              cloudProviderId: tenant.cloudProviderId,
+              isActive: true,
+              passwordHash,
+              temporaryPasswordExpiresAt: expiresAt,
+            },
+            select: { id: true, email: true, name: true, phone: true },
+          });
+          await tx.userDynamicRole.createMany({
+            data: allowed.map((r) => ({ userId: u.id, roleId: r.id, assignedById: actor.sub, isActive: true })),
+          });
+          await audit(tx, req, 'USER_BULK_IMPORTED', 'User', u.id, { email: u.email, role: matchedRole.code });
+          return { u, allowed };
+        });
+
+        if (item.sendInvitation && tempPass && expiresAt) {
+          await sendTemporaryPasswordEmail({
+            to: created.u.email,
+            recipientName: created.u.name,
+            organizationName: 'MahaIT Cloud Portal',
+            roleNames: created.allowed.map((r) => r.name),
+            loginUrl: getLoginUrl(req.get('origin')),
+            temporaryPassword: tempPass,
+            expiresAt,
+            phone: created.u.phone,
+          }).catch(() => undefined);
+          results.push({ row: i + 1, email: item.email, status: 'INVITED', message: 'Created & invitation emailed' });
+        } else {
+          results.push({ row: i + 1, email: item.email, status: 'CREATED', message: 'Created with manual password' });
+        }
+      } catch (err) {
+        results.push({
+          row: i + 1,
+          email: item.email,
+          status: 'FAILED',
+          message: err instanceof Error ? err.message : 'Failed to create user',
+        });
+      }
+    }
+
+    const summary = {
+      total: results.length,
+      created: results.filter((r) => r.status === 'CREATED').length,
+      invited: results.filter((r) => r.status === 'INVITED').length,
+      failed: results.filter((r) => r.status === 'FAILED').length,
+    };
+    apiSuccess(res, { summary, results });
   })
 );
 

@@ -10,7 +10,11 @@ import { resolveUserAccess } from '../lib/permissions';
 import { apiError, apiSuccess } from '../lib/rbac';
 import { changePasswordSchema, firstPasswordSchema, forgotPasswordSchema, resetPasswordSchema, formatZodError, loginSchema } from '../lib/validations';
 import { auditTenant, getRequestMetadata, recordAuditLog } from '../lib/audit';
+import { notifyUsers } from '../lib/notifications';
 import { requireAuth } from '../middleware/auth';
+
+const MAX_FAILED_LOGINS = 5;
+const LOCKOUT_MS = 15 * 60 * 1000;
 
 // Helper function to update password hash
 function passwordUpdate(newHash: string): Prisma.UserUpdateInput {
@@ -89,7 +93,7 @@ router.post('/login', loginLimiter, async (req, res) => {
           select: { id: true, code: true, name: true, status: true },
         },
       },
-    );
+    });
 
     if (!user || !user.isActive) {
       await recordAuditLog(prisma, {
@@ -105,19 +109,48 @@ router.post('/login', loginLimiter, async (req, res) => {
       return;
     }
 
+    if (user.lockedUntil && user.lockedUntil > new Date()) {
+      const minutesLeft = Math.max(1, Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60000));
+      apiError(
+        res,
+        `Account is temporarily locked due to repeated failed attempts. Try again in ${minutesLeft} minute(s) or reset your password.`,
+        423
+      );
+      return;
+    }
+
     const passwordValid = await verifyPassword(password, user.passwordHash);
     if (!passwordValid) {
+      const nextAttempts = (user.failedLoginAttempts ?? 0) + 1;
+      const shouldLock = nextAttempts >= MAX_FAILED_LOGINS;
+      await prisma.user.update({
+        where: { id: user.id },
+        data: shouldLock
+          ? { failedLoginAttempts: nextAttempts, lockedUntil: new Date(Date.now() + LOCKOUT_MS) }
+          : { failedLoginAttempts: nextAttempts },
+      });
       await recordAuditLog(prisma, {
         actorId: user.id,
         actorEmail: user.email,
         actorRole: user.role,
-        action: 'LOGIN_FAILED',
+        action: shouldLock ? 'ACCOUNT_LOCKED' : 'LOGIN_FAILED',
         entityType: 'User',
         entityId: user.id,
-        newState: { reason: 'INVALID_PASSWORD' },
+        newState: { reason: 'INVALID_PASSWORD', attempts: nextAttempts },
         ...meta,
         actorTenant: auditTenant(user),
       });
+      if (shouldLock) {
+        void notifyUsers([{
+          userId: user.id,
+          type: 'SECURITY',
+          title: 'Account Temporarily Locked',
+          message: 'Your account was locked for 15 minutes after 5 consecutive failed sign-in attempts. If this was not you, reset your password immediately.',
+          link: '/login',
+        }]);
+        apiError(res, 'Too many failed attempts. Your account is temporarily locked for 15 minutes.', 423);
+        return;
+      }
       apiError(res, 'Invalid email, mobile number or password', 401);
       return;
     }
@@ -192,6 +225,10 @@ router.post('/login', loginLimiter, async (req, res) => {
         cloudProviderId: user.cloudProviderId, 
       }),
       resolveUserAccess(user.id, user.role, user),
+      prisma.user.update({
+        where: { id: user.id },
+        data: { failedLoginAttempts: 0, lockedUntil: null, lastLoginAt: new Date() },
+      }),
       recordAuditLog(prisma, {
         actorId: user.id,
         actorEmail: user.email,
@@ -299,11 +336,11 @@ router.post('/change-password', loginLimiter, requireAuth, async (req, res) => {
     const updated = await prisma.$transaction(async (tx) => {
       const next = await tx.user.update({
         where: {
-          ...approvedAccount,
           id: user.id,
           sessionVersion: sessionUser.version,
           temporaryPasswordExpiresAt: null,
           passwordHash: user.passwordHash,
+          AND: [approvedAccount],
         },
         data: passwordUpdate(passwordHash),
         select: { sessionVersion: true },
@@ -332,6 +369,13 @@ router.post('/change-password', loginLimiter, requireAuth, async (req, res) => {
       cloudProviderId: user.cloudProviderId,
     });
     attachSessionCookie(res, token);
+    void notifyUsers([{
+      userId: user.id,
+      type: 'SECURITY',
+      title: 'Password Changed',
+      message: 'Your portal password was changed successfully. All other active sessions were signed out.',
+      link: '/dashboard/profile',
+    }]);
     apiSuccess(res, { passwordChanged: true });
   } catch {
     apiError(res, 'Failed to change password', 500);
@@ -375,6 +419,9 @@ router.get('/me', requireAuth, async (req, res) => {
         name: true,
         designation: true,
         phone: true,
+        employeeCode: true,
+        emailNotifications: true,
+        lastLoginAt: true,
         role: true,
         isActive: true,
         departmentId: true,
@@ -399,16 +446,18 @@ router.get('/me', requireAuth, async (req, res) => {
         },
         createdAt: true,
       },
-    );
+    });
 
     if (!user || !user.isActive) {
       apiError(res, 'User account not found or inactive', 401);
       return;
     }
 
+    const { secret } = enrolment(user.id);
     apiSuccess(res, {
       user: {
         ...user,
+        mfaEnabled: Boolean(secret),
         permissions: sessionUser.permissions ?? [],
         dynamicRoles: sessionUser.dynamicRoles ?? [],
       },

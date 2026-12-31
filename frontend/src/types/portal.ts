@@ -123,6 +123,10 @@ export interface AuthUser {
   name: string;
   designation?: string | null;
   phone?: string | null;
+  employeeCode?: string | null;
+  emailNotifications?: boolean;
+  lastLoginAt?: string | null;
+  mfaEnabled?: boolean;
   role: Role;
   departmentId?: string | null;
   cloudProviderId?: string | null;

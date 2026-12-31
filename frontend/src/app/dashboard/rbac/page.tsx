@@ -187,6 +187,22 @@ export default function RbacPage() {
     setRoleModalOpen(true);
   };
 
+  const openCloneRole = (role: DynamicRoleItem) => {
+    setEditingRole(null);
+    setRoleForm({
+      code: `${role.code}_COPY`.slice(0, 60),
+      name: `${role.name} Copy`.slice(0, 120),
+      description: role.description ?? `Cloned from ${role.name}`,
+      scope: role.scope,
+      departmentId: isPlatformAdmin ? (role.departmentId ?? "") : (user.departmentId ?? ""),
+      cloudProviderId: isPlatformAdmin ? (role.cloudProviderId ?? "") : (user.cloudProviderId ?? ""),
+      permissionKeys: role.permissions.filter((k) => can(user, k)),
+      isActive: true,
+    });
+    setError(null);
+    setRoleModalOpen(true);
+  };
+
   const openEditRole = (role: DynamicRoleItem) => {
     setEditingRole(role);
     setRoleForm({
@@ -520,16 +536,28 @@ export default function RbacPage() {
                       )}
                     </div>
                   </div>
-                  {canManage && role.scope !== "PLATFORM" && !role.isSystem &&
-                    !user.dynamicRoles?.some(r => r.id === role.id) && role.permissions.every(key => can(user, key)) && (
-                    <div className="pt-2 border-t border-slate-100 flex justify-end">
-                      <button
-                        type="button"
-                        onClick={() => openEditRole(role)}
-                        className="text-xs font-semibold text-[#0f295c] hover:underline cursor-pointer"
-                      >
-                        Edit Permissions
-                      </button>
+                  {canManage && role.scope !== "PLATFORM" && role.scope !== "GLOBAL_AUDIT" && (
+                    <div className="pt-2 border-t border-slate-100 flex items-center justify-end gap-3">
+                      {role.permissions.every(key => can(user, key)) && (
+                        <button
+                          type="button"
+                          onClick={() => openCloneRole(role)}
+                          className="text-xs font-semibold text-slate-600 hover:text-[#b94700] hover:underline cursor-pointer"
+                        >
+                          Clone Role
+                        </button>
+                      )}
+                      {!role.isSystem &&
+                        !user.dynamicRoles?.some(r => r.id === role.id) &&
+                        role.permissions.every(key => can(user, key)) && (
+                        <button
+                          type="button"
+                          onClick={() => openEditRole(role)}
+                          className="text-xs font-semibold text-[#0f295c] hover:underline cursor-pointer"
+                        >
+                          Edit Permissions
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>

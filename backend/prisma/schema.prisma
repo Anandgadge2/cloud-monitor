@@ -76,6 +76,11 @@ model User {
   resetCodeHash       String?
   resetCodeExpiresAt  DateTime?
   resetAttempts       Int                 @default(0)
+  failedLoginAttempts Int                 @default(0)
+  lockedUntil         DateTime?
+  lastLoginAt         DateTime?
+  emailNotifications  Boolean             @default(true)
+  notifications       Notification[]
   name                String
   designation         String?
   phone               String?
@@ -674,4 +679,20 @@ model HandoverItem {
   updatedAt     DateTime         @updatedAt
 
   @@index([category, status])
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String    @default("INFO")
+  title     String
+  message   String
+  link      String?
+  isRead    Boolean   @default(false)
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, isRead, createdAt])
+  @@index([createdAt])
 }

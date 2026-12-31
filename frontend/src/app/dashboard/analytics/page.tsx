@@ -42,6 +42,21 @@ import {
   ViewEyeButton,
 } from "@/components/ui/RecordDetailsModal";
 import { formatINR } from "@/lib/utils";
+import { apiFetch } from "@/lib/api";
+
+async function downloadServerCsv(path: string, filename: string) {
+  const res = await apiFetch(path, { cache: "no-store" });
+  if (!res.ok) return;
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
 import { useAppLocale } from "@/i18n/LocaleProvider";
 
 type Row = {
@@ -350,6 +365,22 @@ export default function Analytics() {
           >
             <Download className="w-3.5 h-3.5" />
             {mr ? "CSV डाउनलोड" : "Export Filtered CSV"}
+          </button>
+          <button
+            type="button"
+            onClick={() => void downloadServerCsv("/api/reports/tds-register/export", "mahait-tds-register.csv")}
+            className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer transition-colors"
+          >
+            <Download className="w-3.5 h-3.5" />
+            {mr ? "TDS नोंदवही" : "TDS Register"}
+          </button>
+          <button
+            type="button"
+            onClick={() => void downloadServerCsv("/api/reports/spend-summary/export", "mahait-cloud-spend-summary.csv")}
+            className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer transition-colors"
+          >
+            <Download className="w-3.5 h-3.5" />
+            {mr ? "खर्च अहवाल" : "Spend Summary"}
           </button>
         </div>
       </div>

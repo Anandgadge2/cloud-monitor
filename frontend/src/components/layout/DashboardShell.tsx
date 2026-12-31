@@ -34,6 +34,7 @@ import {
 import { LanguageSwitcher } from "@/components/ui/LanguageSwitcher";
 import { PortalHelpDrawer } from "@/components/ui/PortalHelpDrawer";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { NotificationBell } from "@/components/layout/NotificationBell";
 import { Toaster } from "@/components/ui/ToastProvider";
 import { useAppLocale } from "@/i18n/LocaleProvider";
 
@@ -459,6 +460,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               </span>
 
               {/* Unified Profile Tray (Desktop & Mobile): Profile, Guide, Help, Theme, Language & Logout */}
+              <NotificationBell role={user.role} />
               <div ref={profileMenuRef} className="relative">
                 <button
                   type="button"
