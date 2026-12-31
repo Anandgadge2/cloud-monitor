@@ -119,7 +119,7 @@ test('safeDocUrlSchema accepts internal upload UUIDs and HTTPS only', () => {
   );
 });
 
-test('changePasswordSchema enforces 14+ chars and rejects unchanged password', () => {
+test('changePasswordSchema enforces 6+ chars and rejects unchanged password', () => {
   assert.equal(
     changePasswordSchema.safeParse({
       currentPassword: 'old-password-1234',

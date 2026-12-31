@@ -1,36 +1,29 @@
 "use client";
 
+import Link from "next/link";
+import { useAccounts, useDirectoryRoles, eligibleRoles, roleScope, type DirectoryRole as DynamicRoleItem } from "../users/directory";
 import React, { useMemo, useState } from "react";
 import {
-  Check,
-  Copy,
   KeyRound,
   MailPlus,
   Plus,
   RefreshCw,
   ShieldCheck,
-  Trash2,
   Users,
   X,
 } from "lucide-react";
 import { useDashboardUser } from "@/components/layout/DashboardShell";
 import { useResource } from "@/components/dashboard/queries";
 import { RbacContentSkeleton } from "@/components/ui/Skeleton";
+import { can } from "@/lib/access";
 import { apiFetch } from "@/lib/api";
 import {
   inputErrorClass,
   sanitizeRoleCode,
-  validateEmail,
   validateRoleCode,
   validateText,
 } from "@/lib/validation";
 import { SmoothTabs, SmoothTabPanel } from "@/components/ui/SmoothTabs";
-import {
-  formatRecordId,
-  RecordDetailsModal,
-  RecordIdButton,
-  ViewEyeButton,
-} from "@/components/ui/RecordDetailsModal";
 
 async function apiJson<T>(input: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
@@ -47,26 +40,11 @@ async function apiJson<T>(input: string, init: RequestInit = {}): Promise<T> {
 import type {
   CloudProviderRecord,
   DepartmentRecord,
-  DynamicRoleItem,
-  InviteItem,
   PermissionItem,
   RoleScope,
 } from "@/types/portal";
 
-type TabKey = "roles" | "invites" | "permissions";
-
-interface UserWithRoles {
-  id: string;
-  name: string;
-  email: string;
-  role: string;
-  departmentId?: string | null;
-  cloudProviderId?: string | null;
-  department?: { id: string; code: string; name: string } | null;
-  dynamicRoles?: Array<{
-    role: { id: string; code: string; name: string; scope: RoleScope; departmentId: string | null };
-  }>;
-}
+type TabKey = "roles" | "permissions";
 
 const SCOPE_LABELS: Record<RoleScope, string> = {
   PLATFORM: "Platform Admin",
@@ -87,10 +65,10 @@ const SCOPE_BADGE: Record<RoleScope, string> = {
 export default function RbacPage() {
   const { user } = useDashboardUser();
   const isPlatformAdmin = user.role === "MAHAIT_ADMIN";
-  const perms = user.permissions ?? [];
-  const canManage = isPlatformAdmin || perms.includes("rbac:manage");
-  const canAssign = isPlatformAdmin || perms.includes("rbac:assign");
-  const canInvite = isPlatformAdmin || perms.includes("users:invite");
+  const canManage = can(user, "rbac:manage");
+  const canAssign = can(user, "rbac:assign");
+  const canInvite = can(user, "users:invite");
+  const initialScope = isPlatformAdmin ? "DEPARTMENT" : roleScope(user.role);
 
   const [tab, setTab] = useState<TabKey>("roles");
   const [error, setError] = useState<string | null>(null);
@@ -99,37 +77,24 @@ export default function RbacPage() {
   const permQuery = useResource<{ permissions: PermissionItem[] }>(
     "/api/rbac/permissions",
   );
-  const roleQuery = useResource<{ roles: DynamicRoleItem[] }>(
-    "/api/rbac/roles",
-  );
-  const invQuery = useResource<{ invites: InviteItem[] }>("/api/invites");
+  const roleQuery = useDirectoryRoles();
   const deptQuery = useResource<{ departments: DepartmentRecord[] }>(
-    "/api/departments",
+    isPlatformAdmin ? "/api/departments" : null,
   );
   const cspQuery = useResource<{ providers: CloudProviderRecord[] }>(
     isPlatformAdmin ? "/api/providers" : null,
   );
-  const userQuery = useResource<{ users: UserWithRoles[] }>(
-    isPlatformAdmin || canAssign ? "/api/users" : null,
-  );
+  const userQuery = useAccounts(canAssign);
 
   const permissions = useMemo(
     () => permQuery.data?.permissions ?? [],
     [permQuery.data],
   );
-  const roles = useMemo(() => roleQuery.data?.roles ?? [], [roleQuery.data]);
-  const invites = useMemo(() => invQuery.data?.invites ?? [], [invQuery.data]);
-  const departments = useMemo(
-    () => deptQuery.data?.departments ?? [],
-    [deptQuery.data],
-  );
-  const providers = useMemo(
-    () => cspQuery.data?.providers ?? [],
-    [cspQuery.data],
-  );
-  const users = useMemo(() => userQuery.data?.users ?? [], [userQuery.data]);
-  const loading =
-    permQuery.isPending || roleQuery.isPending || invQuery.isPending;
+  const roles = useMemo(() => roleQuery.data ?? [], [roleQuery.data]);
+  const departments = deptQuery.data?.departments ?? (user.department ? [user.department] : []);
+  const providers = cspQuery.data?.providers ?? (user.cloudProvider ? [user.cloudProvider] : []);
+  const users = userQuery.data ?? [];
+  const loading = permQuery.isPending || roleQuery.isPending;
 
   const [scopeFilter, setScopeFilter] = useState<string>("ALL");
   const [deptFilter, setDeptFilter] = useState<string>("ALL");
@@ -143,45 +108,24 @@ export default function RbacPage() {
     description: string;
     scope: RoleScope;
     departmentId: string;
+    cloudProviderId: string;
     permissionKeys: string[];
     isActive: boolean;
   }>({
     code: "",
     name: "",
     description: "",
-    scope: "DEPARTMENT",
+    scope: initialScope,
     departmentId: user.departmentId ?? "",
+    cloudProviderId: user.cloudProviderId ?? "",
     permissionKeys: [],
     isActive: true,
   });
-
-  // Invite modal state
-  const [inviteModalOpen, setInviteModalOpen] = useState(false);
-  const [inviteForm, setInviteForm] = useState<{
-    name: string;
-    email: string;
-    designation: string;
-    scope: RoleScope;
-    departmentId: string;
-    cloudProviderId: string;
-    roleIds: string[];
-  }>({
-    name: "",
-    email: "",
-    designation: "",
-    scope: "DEPARTMENT",
-    departmentId: user.departmentId ?? "",
-    cloudProviderId: "",
-    roleIds: [],
-  });
-  const [previewInviteUrl, setPreviewInviteUrl] = useState<string | null>(null);
-  const [copiedUrl, setCopiedUrl] = useState(false);
 
   // Assign roles modal state
   const [assignModalOpen, setAssignModalOpen] = useState(false);
   const [assignUserId, setAssignUserId] = useState("");
   const [assignRoleIds, setAssignRoleIds] = useState<string[]>([]);
-  const [selectedInvite, setSelectedInvite] = useState<InviteItem | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
 
@@ -190,10 +134,9 @@ export default function RbacPage() {
     await Promise.all([
       permQuery.refetch(),
       roleQuery.refetch(),
-      invQuery.refetch(),
-      deptQuery.refetch(),
+      isPlatformAdmin ? deptQuery.refetch() : Promise.resolve(),
       isPlatformAdmin ? cspQuery.refetch() : Promise.resolve(),
-      isPlatformAdmin || canAssign ? userQuery.refetch() : Promise.resolve(),
+      canAssign ? userQuery.refetch() : Promise.resolve(),
     ]);
   };
 
@@ -221,17 +164,12 @@ export default function RbacPage() {
     });
   }, [roles, scopeFilter, deptFilter]);
 
-  const inviteEligibleRoles = useMemo(() => {
-    return roles.filter((r) => {
-      if (!r.isActive || r.scope !== inviteForm.scope) return false;
-      if (inviteForm.scope === "DEPARTMENT") {
-        return (
-          r.departmentId === null || r.departmentId === inviteForm.departmentId
-        );
-      }
-      return true;
-    });
-  }, [roles, inviteForm.scope, inviteForm.departmentId]);
+  const targetUser = users.find(u => u.id === assignUserId);
+  const assignmentRoles = targetUser ? eligibleRoles(
+    roles, user, roleScope(targetUser.role),
+    targetUser.departmentId, targetUser.cloudProviderId,
+  ) : [];
+  const revoking = !assignRoleIds.length && !!targetUser?.dynamicRoles?.length;
 
   const openCreateRole = () => {
     setEditingRole(null);
@@ -239,11 +177,13 @@ export default function RbacPage() {
       code: "",
       name: "",
       description: "",
-      scope: "DEPARTMENT",
-      departmentId: user.departmentId ?? departments[0]?.id ?? "",
+      scope: initialScope,
+      departmentId: user.departmentId ?? "",
+      cloudProviderId: user.cloudProviderId ?? "",
       permissionKeys: [],
       isActive: true,
     });
+    setError(null);
     setRoleModalOpen(true);
   };
 
@@ -255,9 +195,11 @@ export default function RbacPage() {
       description: role.description ?? "",
       scope: role.scope,
       departmentId: role.departmentId ?? "",
+      cloudProviderId: role.cloudProviderId ?? "",
       permissionKeys: [...role.permissions],
       isActive: role.isActive,
     });
+    setError(null);
     setRoleModalOpen(true);
   };
 
@@ -276,7 +218,7 @@ export default function RbacPage() {
       required: false,
       label: "Description",
       minLen: 2,
-      maxLen: 500,
+      maxLen: 400,
     });
     if (codeErr || nameErr || descErr) {
       setError(codeErr || nameErr || descErr);
@@ -303,6 +245,7 @@ export default function RbacPage() {
             name: roleForm.name,
             description: roleForm.description || undefined,
             scope: roleForm.scope,
+            cloudProviderId: roleForm.scope === "CSP" ? roleForm.cloudProviderId : null,
             departmentId:
               roleForm.scope === "DEPARTMENT"
                 ? roleForm.departmentId || null
@@ -341,94 +284,9 @@ export default function RbacPage() {
     }
   };
 
-  const handleSendInvite = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setNotice(null);
-    setPreviewInviteUrl(null);
-    setCopiedUrl(false);
-    const nameErr = validateText(inviteForm.name, {
-      required: true,
-      label: "Full name",
-      minLen: 2,
-      maxLen: 120,
-    });
-    const emailErr = validateEmail(inviteForm.email, true);
-    const desigErr = validateText(inviteForm.designation, {
-      required: false,
-      label: "Designation",
-      minLen: 2,
-      maxLen: 150,
-    });
-    if (nameErr || emailErr || desigErr) {
-      setError(nameErr || emailErr || desigErr);
-      return;
-    }
-    if (inviteForm.scope === "DEPARTMENT" && !inviteForm.departmentId) {
-      setError("Please select a department.");
-      return;
-    }
-    if (inviteForm.scope === "CSP" && !inviteForm.cloudProviderId) {
-      setError("Please select a cloud provider.");
-      return;
-    }
-    setSubmitting(true);
-    try {
-      const res = await apiJson<{
-        invite: { email: string; organizationName: string };
-        deliveredVia: "SMTP" | "PREVIEW";
-        inviteUrl?: string;
-      }>("/api/invites", {
-        method: "POST",
-        body: JSON.stringify({
-          name: inviteForm.name,
-          email: inviteForm.email,
-          designation: inviteForm.designation || undefined,
-          scope: inviteForm.scope,
-          departmentId:
-            inviteForm.scope === "DEPARTMENT"
-              ? inviteForm.departmentId || null
-              : null,
-          cloudProviderId:
-            inviteForm.scope === "CSP"
-              ? inviteForm.cloudProviderId || null
-              : null,
-          roleIds: inviteForm.roleIds,
-        }),
-      });
-      if (res.deliveredVia === "SMTP") {
-        setNotice(
-          `Invitation email sent to ${res.invite.email} for ${res.invite.organizationName}.`
-        );
-        setInviteModalOpen(false);
-      } else {
-        setPreviewInviteUrl(res.inviteUrl ?? null);
-        setNotice(
-          `SMTP is not configured on this server. Share the one-time setup link below securely with ${res.invite.email}.`
-        );
-      }
-      await loadAll();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to send invite");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleRevokeInvite = async (id: string) => {
-    setError(null);
-    try {
-      await apiJson(`/api/invites/${id}`, { method: "DELETE" });
-      setNotice("Invitation revoked.");
-      await loadAll();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to revoke invite");
-    }
-  };
-
   const handleAssignRoles = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!assignUserId || assignRoleIds.length === 0) return;
+    if (!targetUser?.manageable || (!assignRoleIds.length && !revoking)) return;
     setSubmitting(true);
     setError(null);
     setNotice(null);
@@ -448,19 +306,19 @@ export default function RbacPage() {
   };
 
   const toggleRolePermission = (key: string) => {
-    setRoleForm((prev) => ({
-      ...prev,
-      permissionKeys: prev.permissionKeys.includes(key)
-        ? prev.permissionKeys.filter((k) => k !== key)
-        : [...prev.permissionKeys, key],
-    }));
-  };
-
-  const copyPreviewUrl = async () => {
-    if (!previewInviteUrl) return;
-    await navigator.clipboard.writeText(previewInviteUrl);
-    setCopiedUrl(true);
-    setTimeout(() => setCopiedUrl(false), 2000);
+    setRoleForm((prev) => {
+      const selected = new Set(prev.permissionKeys);
+      if (selected.has(key)) {
+        selected.delete(key);
+        if (key === "office:read") {
+          for (const k of selected) if (k.startsWith("office:")) selected.delete(k);
+        }
+      } else {
+        selected.add(key);
+        if (key.startsWith("office:")) selected.add("office:read");
+      }
+      return { ...prev, permissionKeys: [...selected] };
+    });
   };
 
   return (
@@ -472,9 +330,7 @@ export default function RbacPage() {
             Dynamic Roles &amp; Access Control (RBAC)
           </h1>
           <p className="text-sm text-slate-600 mt-1">
-            Map granular permissions to system templates or department-specific
-            sub-roles (Authority, Reviewer, Auditor, DDO) and invite officers via
-            one-time credential links.
+            Review role permissions and manage access within your organisation.
           </p>
         </div>
 
@@ -493,9 +349,11 @@ export default function RbacPage() {
           {canAssign && (
             <button
               type="button"
+              disabled={userQuery.isPending || userQuery.isError}
               onClick={() => {
-                setAssignUserId(users[0]?.id ?? "");
+                setAssignUserId("");
                 setAssignRoleIds([]);
+                setError(null);
                 setAssignModalOpen(true);
               }}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
@@ -505,33 +363,13 @@ export default function RbacPage() {
             </button>
           )}
           {canInvite && (
-            <button
-              type="button"
-              onClick={() => {
-                setPreviewInviteUrl(null);
-                void deptQuery.refetch();
-                if (isPlatformAdmin) void cspQuery.refetch();
-                const defaultDept =
-                  user.departmentId ??
-                  departments.find((d) => d.status === "APPROVED")?.id ??
-                  departments[0]?.id ??
-                  "";
-                setInviteForm({
-                  name: "",
-                  email: "",
-                  designation: "",
-                  scope: "DEPARTMENT",
-                  departmentId: defaultDept,
-                  cloudProviderId: providers[0]?.id ?? "",
-                  roleIds: [],
-                });
-                setInviteModalOpen(true);
-              }}
+            <Link
+              href="/dashboard/users?invite=1"
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#0f295c] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#17397d] cursor-pointer"
             >
               <MailPlus className="w-3.5 h-3.5" />
               Invite Officer
-            </button>
+            </Link>
           )}
           {canManage && (
             <button
@@ -546,9 +384,9 @@ export default function RbacPage() {
         </div>
       </div>
 
-      {error && (
+      {(error || roleQuery.isError || permQuery.isError || userQuery.isError) && (
         <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
-          {error}
+          {error ?? "Unable to load access settings. Please refresh and try again."}
         </div>
       )}
       {notice && (
@@ -565,7 +403,6 @@ export default function RbacPage() {
         onChange={setTab}
         tabs={[
           { key: "roles" as TabKey, label: `Roles & Sub-Roles (${roles.length})` },
-          { key: "invites" as TabKey, label: `Invitations (${invites.length})` },
           {
             key: "permissions" as TabKey,
             label: `Permission Catalog (${permissions.length})`,
@@ -615,8 +452,7 @@ export default function RbacPage() {
               {isPlatformAdmin && (
                 <span>
                   {" "}
-                  Click <strong>Bootstrap Defaults</strong> to seed the 12
-                  recommended role templates and 26 canonical permissions.
+                  Click <strong>Bootstrap Defaults</strong> to seed the recommended role templates and permissions.
                 </span>
               )}
             </div>
@@ -635,6 +471,7 @@ export default function RbacPage() {
                         >
                           {SCOPE_LABELS[role.scope]}
                         </span>
+                        {!role.isActive && <span className="ml-2 text-xs text-rose-700">Inactive</span>}
                         <h3 className="text-base font-bold text-slate-900 mt-1.5">
                           {role.name}
                         </h3>
@@ -660,7 +497,7 @@ export default function RbacPage() {
                     <div className="text-xs text-slate-500 mt-2">
                       Scope:{" "}
                       <strong className="text-slate-700">
-                        {role.department ? role.department.name : "Global Template"}
+                        {role.department?.name ?? role.cloudProvider?.name ?? "Global Template"}
                       </strong>{" "}
                       • Users:{" "}
                       <strong className="text-slate-700">
@@ -683,7 +520,8 @@ export default function RbacPage() {
                       )}
                     </div>
                   </div>
-                  {canManage && (isPlatformAdmin || !role.isSystem) && (
+                  {canManage && role.scope !== "PLATFORM" && !role.isSystem &&
+                    !user.dynamicRoles?.some(r => r.id === role.id) && role.permissions.every(key => can(user, key)) && (
                     <div className="pt-2 border-t border-slate-100 flex justify-end">
                       <button
                         type="button"
@@ -698,119 +536,6 @@ export default function RbacPage() {
               ))}
             </div>
           )}
-        </div>
-      ) : tab === "invites" ? (
-        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
-          <table className="min-w-full divide-y divide-slate-200 text-sm">
-            <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-600">
-              <tr>
-                <th className="px-4 py-3 text-center w-16">Sr. No.</th>
-                <th className="px-4 py-3 text-left">Invite ID</th>
-                <th className="px-4 py-3 text-left">Officer</th>
-                <th className="px-4 py-3 text-left">Scope / Department</th>
-                <th className="px-4 py-3 text-left">Assigned Sub-Roles</th>
-                <th className="px-4 py-3 text-left">Status</th>
-                <th className="px-4 py-3 text-left">Expires</th>
-                <th className="px-4 py-3 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {invites.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={8}
-                    className="px-4 py-10 text-center text-slate-500"
-                  >
-                    No invitations sent yet.
-                  </td>
-                </tr>
-              ) : (
-                invites.map((inv, idx) => {
-                  const status = inv.acceptedAt
-                    ? "ACCEPTED"
-                    : inv.revokedAt
-                      ? "REVOKED"
-                      : new Date(inv.expiresAt).getTime() <= Date.now()
-                        ? "EXPIRED"
-                        : "PENDING";
-                  const invCode = formatRecordId("INV", inv.id, idx);
-                  return (
-                    <tr key={inv.id} className="hover:bg-slate-50">
-                      <td className="px-4 py-3 text-center font-mono text-xs font-semibold text-slate-500 tabular-nums">
-                        {idx + 1}
-                      </td>
-                      <td className="px-4 py-3 text-xs">
-                        <RecordIdButton
-                          idLabel={invCode}
-                          onClick={() => setSelectedInvite(inv)}
-                        />
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="font-semibold text-slate-900">
-                          {inv.name}
-                        </div>
-                        <div className="text-xs text-slate-500">{inv.email}</div>
-                      </td>
-                      <td className="px-4 py-3 text-xs">
-                        <div>{SCOPE_LABELS[inv.scope]}</div>
-                        {inv.department && (
-                          <div className="text-slate-500">
-                            {inv.department.name}
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex flex-wrap gap-1">
-                          {inv.roles.map((r) => (
-                            <span
-                              key={r.id}
-                              className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700"
-                            >
-                              {r.name}
-                            </span>
-                          ))}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-xs font-semibold">
-                        <span
-                          className={
-                            status === "ACCEPTED"
-                              ? "text-emerald-700"
-                              : status === "PENDING"
-                                ? "text-amber-700"
-                                : "text-rose-700"
-                          }
-                        >
-                          {status}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-xs text-slate-600">
-                        {new Date(inv.expiresAt).toLocaleString()}
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center justify-end gap-2">
-                          <ViewEyeButton
-                            onClick={() => setSelectedInvite(inv)}
-                            label={`View invite ${invCode}`}
-                          />
-                          {canInvite && status === "PENDING" && (
-                            <button
-                              type="button"
-                              onClick={() => handleRevokeInvite(inv.id)}
-                              className="inline-flex items-center gap-1 text-xs font-semibold text-rose-700 hover:underline cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                              Revoke
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
         </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
@@ -937,28 +662,41 @@ export default function RbacPage() {
                     }
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white disabled:bg-slate-100"
                   >
-                    {Object.entries(SCOPE_LABELS).map(([k, v]) => (
+                    {Object.entries(SCOPE_LABELS).filter(([k]) => k !== "PLATFORM" && k !== "GLOBAL_AUDIT").map(([k, v]) => (
                       <option key={k} value={k}>
                         {v}
                       </option>
                     ))}
                   </select>
                 </div>
+                {roleForm.scope === "CSP" && (
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Cloud Provider
+                    <select required disabled={!!editingRole || !isPlatformAdmin}
+                      value={roleForm.cloudProviderId}
+                      onChange={e => setRoleForm({ ...roleForm, cloudProviderId: e.target.value })}
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white">
+                      <option value="">Select CSP</option>
+                      {providers.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                    </select>
+                  </label>
+                )}
                 {roleForm.scope === "DEPARTMENT" && (
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Department (leave empty for reusable template)
+                      Department
                     </label>
                     <select
                       disabled={!!editingRole || !isPlatformAdmin}
-                      value={roleForm.departmentId}
+                      required
+                    value={roleForm.departmentId}
                       onChange={(e) =>
                         setRoleForm({ ...roleForm, departmentId: e.target.value })
                       }
                       className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white disabled:bg-slate-100"
                     >
                       {isPlatformAdmin && (
-                        <option value="">All Departments (Template)</option>
+                        <option value="">Select Department</option>
                       )}
                       {departments.map((d) => (
                         <option key={d.id} value={d.id}>
@@ -990,7 +728,7 @@ export default function RbacPage() {
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2 max-h-64 overflow-y-auto rounded-lg border border-slate-200 p-3 bg-slate-50">
                   {permissions
-                    .filter((p) => p.allowedScopes.includes(roleForm.scope))
+                    .filter((p) => p.allowedScopes.includes(roleForm.scope) && can(user, p.key))
                     .map((p) => {
                       const checked = roleForm.permissionKeys.includes(p.key);
                       return (
@@ -1018,6 +756,14 @@ export default function RbacPage() {
                 </div>
               </div>
 
+              {editingRole && (
+                <label className="flex gap-2 items-center text-sm text-slate-700">
+                  <input type="checkbox" checked={roleForm.isActive}
+                    onChange={e => setRoleForm({ ...roleForm, isActive: e.target.checked })} />
+                  Active (uncheck to suspend this role for all assigned users)
+                </label>
+              )}
+              {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
@@ -1035,285 +781,6 @@ export default function RbacPage() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
-
-      {/* Invite Officer Modal */}
-      {inviteModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-bold text-slate-900">
-                Invite Officer &amp; Generate Credentials
-              </h2>
-              <button
-                type="button"
-                onClick={() => setInviteModalOpen(false)}
-                className="p-1 rounded hover:bg-slate-100 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            {previewInviteUrl ? (
-              <div className="space-y-4">
-                <p className="text-sm text-slate-700">
-                  SMTP is not configured on this server. Share this secure
-                  one-time 48-hour setup link directly with the officer so they
-                  can set their password:
-                </p>
-                <div className="flex items-center gap-2 rounded-lg border border-slate-300 bg-slate-50 p-2">
-                  <input
-                    readOnly
-                    value={previewInviteUrl}
-                    className="w-full bg-transparent text-xs font-mono text-slate-800 outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={copyPreviewUrl}
-                    className="shrink-0 inline-flex items-center gap-1 rounded bg-[#0f295c] px-2.5 py-1.5 text-xs font-semibold text-white cursor-pointer"
-                  >
-                    {copiedUrl ? (
-                      <>
-                        <Check className="w-3.5 h-3.5" /> Copied
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5" /> Copy
-                      </>
-                    )}
-                  </button>
-                </div>
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    onClick={() => setInviteModalOpen(false)}
-                    className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 cursor-pointer"
-                  >
-                    Done
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <form onSubmit={handleSendInvite} noValidate className="space-y-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Full Name
-                  </label>
-                  <input
-                    required
-                    maxLength={120}
-                    value={inviteForm.name}
-                    aria-invalid={Boolean(
-                      inviteForm.name &&
-                        validateText(inviteForm.name, {
-                          required: true,
-                          label: "Full name",
-                          minLen: 2,
-                          maxLen: 120,
-                        }),
-                    )}
-                    onChange={(e) =>
-                      setInviteForm({ ...inviteForm, name: e.target.value })
-                    }
-                    className={inputErrorClass(
-                      Boolean(
-                        inviteForm.name &&
-                          validateText(inviteForm.name, {
-                            required: true,
-                            label: "Full name",
-                            minLen: 2,
-                            maxLen: 120,
-                          }),
-                      ),
-                      "w-full rounded-lg border px-3 py-2 text-sm",
-                    )}
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Official Email
-                  </label>
-                  <input
-                    required
-                    type="email"
-                    maxLength={254}
-                    value={inviteForm.email}
-                    aria-invalid={Boolean(
-                      inviteForm.email &&
-                        validateEmail(inviteForm.email, true),
-                    )}
-                    onChange={(e) =>
-                      setInviteForm({ ...inviteForm, email: e.target.value })
-                    }
-                    placeholder="officer@maharashtra.gov.in"
-                    className={inputErrorClass(
-                      Boolean(
-                        inviteForm.email &&
-                          validateEmail(inviteForm.email, true),
-                      ),
-                      "w-full rounded-lg border px-3 py-2 text-sm",
-                    )}
-                  />
-                  {inviteForm.email &&
-                    validateEmail(inviteForm.email, true) && (
-                      <p className="mt-1 text-[11px] font-medium text-rose-600">
-                        {validateEmail(inviteForm.email, true)}
-                      </p>
-                    )}
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Designation
-                  </label>
-                  <input
-                    value={inviteForm.designation}
-                    onChange={(e) =>
-                      setInviteForm({
-                        ...inviteForm,
-                        designation: e.target.value,
-                      })
-                    }
-                    placeholder="Deputy Director (IT)"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Scope
-                    </label>
-                    <select
-                      disabled={!isPlatformAdmin}
-                      value={inviteForm.scope}
-                      onChange={(e) =>
-                        setInviteForm({
-                          ...inviteForm,
-                          scope: e.target.value as RoleScope,
-                          roleIds: [],
-                        })
-                      }
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white disabled:bg-slate-100"
-                    >
-                      {Object.entries(SCOPE_LABELS).map(([k, v]) => (
-                        <option key={k} value={k}>
-                          {v}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  {inviteForm.scope === "DEPARTMENT" && (
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Department
-                      </label>
-                      <select
-                        required
-                        disabled={!isPlatformAdmin}
-                        value={inviteForm.departmentId}
-                        onChange={(e) =>
-                          setInviteForm({
-                            ...inviteForm,
-                            departmentId: e.target.value,
-                            roleIds: [],
-                          })
-                        }
-                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white disabled:bg-slate-100"
-                      >
-                        <option value="">Select Department</option>
-                        {departments.map((d) => (
-                          <option key={d.id} value={d.id}>
-                            {d.name}
-                            {d.status && d.status !== "APPROVED"
-                              ? ` (${d.status.replaceAll("_", " ")})`
-                              : ""}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-                  {inviteForm.scope === "CSP" && (
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Cloud Provider
-                      </label>
-                      <select
-                        required
-                        value={inviteForm.cloudProviderId}
-                        onChange={(e) =>
-                          setInviteForm({
-                            ...inviteForm,
-                            cloudProviderId: e.target.value,
-                          })
-                        }
-                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
-                      >
-                        <option value="">Select CSP</option>
-                        {providers.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-                </div>
-                <div>
-                  <div className="text-xs font-semibold text-slate-700 mb-1.5">
-                    Assign Sub-Roles (multi-select allowed)
-                  </div>
-                  <div className="max-h-40 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 p-2.5 space-y-1.5">
-                    {inviteEligibleRoles.length === 0 ? (
-                      <div className="text-xs text-slate-500">
-                        No active roles available for this scope.
-                      </div>
-                    ) : (
-                      inviteEligibleRoles.map((r) => (
-                        <label
-                          key={r.id}
-                          className="flex items-center gap-2 text-xs cursor-pointer"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={inviteForm.roleIds.includes(r.id)}
-                            onChange={() =>
-                              setInviteForm((prev) => ({
-                                ...prev,
-                                roleIds: prev.roleIds.includes(r.id)
-                                  ? prev.roleIds.filter((id) => id !== r.id)
-                                  : [...prev.roleIds, r.id],
-                              }))
-                            }
-                          />
-                          <span className="font-semibold text-slate-800">
-                            {r.name}
-                          </span>
-                          <span className="text-slate-500 font-mono">
-                            ({r.code})
-                          </span>
-                        </label>
-                      ))
-                    )}
-                  </div>
-                </div>
-                <div className="flex justify-end gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setInviteModalOpen(false)}
-                    className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={submitting || inviteForm.roleIds.length === 0}
-                    className="rounded-lg bg-[#0f295c] px-4 py-2 text-xs font-semibold text-white hover:bg-[#17397d] disabled:opacity-50 cursor-pointer"
-                  >
-                    {submitting ? "Sending..." : "Send Invite Link"}
-                  </button>
-                </div>
-              </form>
-            )}
           </div>
         </div>
       )}
@@ -1352,8 +819,9 @@ export default function RbacPage() {
                   }}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
                 >
+                  <option value="">Select a user</option>
                   {users
-                    .filter((u) => u.id !== user.id)
+                    .filter((u) => u.manageable)
                     .map((u) => (
                       <option key={u.id} value={u.id}>
                         {u.name} ({u.email}) — {u.role}
@@ -1363,11 +831,11 @@ export default function RbacPage() {
               </div>
               <div>
                 <div className="text-xs font-semibold text-slate-700 mb-1.5">
-                  Roles (select one or more)
+                  {revoking ? "Saving will revoke all dynamic permissions." : "Roles for this user’s organisation"}
                 </div>
                 <div className="max-h-56 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 p-2.5 space-y-1.5">
-                  {roles
-                    .filter((r) => r.isActive)
+                  {targetUser && !assignmentRoles.length && <p className="p-2 text-xs text-slate-600">No compatible roles available.</p>}
+                  {assignmentRoles
                     .map((r) => (
                       <label
                         key={r.id}
@@ -1395,6 +863,7 @@ export default function RbacPage() {
                     ))}
                 </div>
               </div>
+              {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
@@ -1405,73 +874,16 @@ export default function RbacPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={submitting || assignRoleIds.length === 0}
+                  disabled={submitting || (!assignRoleIds.length && !revoking)}
                   className="rounded-lg bg-[#0f295c] px-4 py-2 text-xs font-semibold text-white hover:bg-[#17397d] disabled:opacity-50 cursor-pointer"
                 >
-                  {submitting ? "Assigning..." : "Save Role Assignments"}
+                  {submitting ? "Assigning..." : revoking ? "Revoke all permissions" : "Save Role Assignments"}
                 </button>
               </div>
             </form>
           </div>
         </div>
       )}
-
-      <RecordDetailsModal
-        open={!!selectedInvite}
-        onClose={() => setSelectedInvite(null)}
-        icon={MailPlus}
-        title={selectedInvite?.name ?? "Invitation Details"}
-        subtitle={
-          selectedInvite
-            ? `Invite ID: ${formatRecordId("INV", selectedInvite.id)} · ${selectedInvite.email}`
-            : undefined
-        }
-        sections={
-          selectedInvite
-            ? [
-                {
-                  title: "Invitation Summary",
-                  icon: MailPlus,
-                  fields: [
-                    { label: "Invite ID", value: formatRecordId("INV", selectedInvite.id), mono: true },
-                    { label: "Full Name", value: selectedInvite.name },
-                    { label: "Email", value: selectedInvite.email },
-                    { label: "Scope", value: SCOPE_LABELS[selectedInvite.scope] },
-                    {
-                      label: "Department",
-                      value: selectedInvite.department?.name || "Platform / Global",
-                    },
-                    {
-                      label: "Status",
-                      value: selectedInvite.acceptedAt
-                        ? "ACCEPTED"
-                        : selectedInvite.revokedAt
-                          ? "REVOKED"
-                          : new Date(selectedInvite.expiresAt).getTime() <=
-                              Date.now()
-                            ? "EXPIRED"
-                            : "PENDING",
-                    },
-                    {
-                      label: "Assigned Sub-Roles",
-                      value:
-                        selectedInvite.roles.map((r) => r.name).join(", ") || "—",
-                      fullWidth: true,
-                    },
-                    {
-                      label: "Expires At",
-                      value: new Date(selectedInvite.expiresAt).toLocaleString(),
-                    },
-                    {
-                      label: "Created At",
-                      value: new Date(selectedInvite.createdAt).toLocaleString(),
-                    },
-                  ],
-                },
-              ]
-            : []
-        }
-      />
     </div>
   );
 }

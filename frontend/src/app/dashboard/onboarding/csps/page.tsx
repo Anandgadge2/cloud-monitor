@@ -1,5 +1,7 @@
 "use client";
 
+import { can, canVisit } from "@/lib/access";
+
 import React, { useMemo, useState } from "react";
 import {
   AlertTriangle,
@@ -112,13 +114,14 @@ const INITIAL_DOCS: Record<DocFieldKey, string> = {
 
 export default function CspsOnboardingPage() {
   const { user } = useDashboardUser();
-  const canCreate =
-    user.role === "MAHAIT_ADMIN" || user.role === "CSP_PROVIDER";
-  const canSeeDocs =
-    user.role === "MAHAIT_ADMIN" || user.role === "MAHAIT_REVIEWER";
+  const canView = canVisit(user, "/dashboard/onboarding/csps");
+  const canCreate = can(user, "providers:create");
+  const canEdit = can(user, "providers:manage");
+  const canSeeDocs = canCreate || canEdit || can(user, "providers:approve") ||
+    (user.role === "CSP_PROVIDER" && can(user, "providers:read"));
 
   const cspQuery = useResource<{ providers: CloudProviderRecord[] }>(
-    "/api/providers?page=1&limit=100",
+    canView ? "/api/providers?page=1&limit=100" : null,
   );
   const providers = useMemo(
     () => cspQuery.data?.providers ?? [],
@@ -231,7 +234,7 @@ export default function CspsOnboardingPage() {
     key: DocFieldKey,
     file: File | undefined,
   ) => {
-    if (!file) return;
+    if (!(editingCsp ? canEdit : canCreate) || !file) return;
     setUploadingKey(key);
     setModalError(null);
     try {
@@ -326,6 +329,7 @@ export default function CspsOnboardingPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!(editingCsp ? canEdit : canCreate)) return;
     setSubmittedOnce(true);
     setModalError(null);
 
@@ -423,6 +427,8 @@ export default function CspsOnboardingPage() {
       Date.now() + 30 * 24 * 60 * 60 * 1000
     );
   }).length;
+
+  if (!canView) return null;
 
   return (
     <div className="space-y-6">
@@ -669,7 +675,7 @@ export default function CspsOnboardingPage() {
                     </td>
                     <td className="px-4 py-3 text-center">
                       <div className="inline-flex items-center gap-1.5">
-                        {canCreate && (
+                        {canEdit && (
                           <button
                             type="button"
                             onClick={() => openEdit(p)}
@@ -743,7 +749,7 @@ export default function CspsOnboardingPage() {
             : []
         }
         footer={
-          selectedCsp && canCreate ? (
+          selectedCsp && canEdit ? (
             <button
               type="button"
               onClick={() => openEdit(selectedCsp)}
@@ -757,7 +763,7 @@ export default function CspsOnboardingPage() {
       />
 
       <Modal
-        open={modalOpen}
+        open={modalOpen && (editingCsp ? canEdit : canCreate)}
         onClose={() => {
           setModalOpen(false);
           setEditingCsp(null);
@@ -1023,7 +1029,7 @@ export default function CspsOnboardingPage() {
                         </p>
                       )}
                     </div>
-                    {!editingCsp && user.role === "MAHAIT_ADMIN" && (
+                    {!editingCsp && canCreate && (
                       <div>
                         <label className="block text-xs font-semibold text-slate-700 mb-1">
                           CSP Login Password (optional)

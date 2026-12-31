@@ -1,5 +1,5 @@
 import { listWindow } from '../lib/pagination';
-import { Router } from 'express';
+import { Router, type RequestHandler } from 'express';
 import { OnboardingStatus, Role } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { apiError, apiSuccess } from '../lib/rbac';
@@ -11,21 +11,46 @@ import {
 } from '../lib/validations';
 import { calcAvailableBudget, round2 } from '../lib/finance';
 import { getRequestMetadata, recordAuditLog } from '../lib/audit';
-import { requireAuth, requireRole } from '../middleware/auth';
+import { hasPermission, requireAuth, requireAnyPermission, requirePermission } from '../middleware/auth';
 
 const router = Router();
+
+// Nodal officers may only operate on projects currently assigned to them.
+function projectScope(user: NonNullable<Express.Request['user']>) {
+  if (user.role === Role.DEPT_NODAL_OFFICER) {
+    return {
+      departmentId: user.departmentId!,
+      assignments: { some: { userId: user.sub, status: 'ACTIVE' as const } },
+    };
+  }
+  return user.role === Role.DEPT_APPROVING_AUTH
+    ? { departmentId: user.departmentId! }
+    : {};
+}
+
+const registerPermissions = [
+  'projects:read',
+  'projects:manage',
+  'projects:delete',
+  'projects:approve',
+];
+const readRegister = requireAnyPermission(...registerPermissions);
+const readOptions = requireAnyPermission(
+  ...registerPermissions,
+  'requisitions:create',
+  'mappings:manage',
+);
+const listAccess: RequestHandler = (req, res, next) =>
+  req.user?.role === Role.CSP_PROVIDER
+    ? apiError(res, 'Forbidden', 403)
+    : req.query.view === 'options'
+      ? readOptions(req, res, next)
+      : readRegister(req, res, next);
 
 router.get(
   '/',
   requireAuth,
-  requireRole([
-    Role.DEPT_NODAL_OFFICER,
-    Role.DEPT_APPROVING_AUTH,
-    Role.MAHAIT_REVIEWER,
-    Role.MAHAIT_FINANCE,
-    Role.MAHAIT_ADMIN,
-    Role.AUDITOR,
-  ]),
+  listAccess,
   async (req, res) => {
     try {
       const user = req.user!;
@@ -34,25 +59,10 @@ router.get(
           ? req.query.departmentId
           : undefined;
 
-      const isDeptScoped =
-        (user.role === Role.DEPT_NODAL_OFFICER ||
-          user.role === Role.DEPT_APPROVING_AUTH) &&
-        user.departmentId;
-
-      const where = isDeptScoped
-        ? {
-            departmentId: user.departmentId!,
-            ...(user.role === Role.DEPT_NODAL_OFFICER
-              ? {
-                  assignments: {
-                    some: { userId: user.sub, status: 'ACTIVE' as const },
-                  },
-                }
-              : {}),
-          }
-        : departmentIdParam
-          ? { departmentId: departmentIdParam }
-          : {};
+      const where = {
+        ...(departmentIdParam ? { departmentId: departmentIdParam } : {}),
+        ...projectScope(user),
+      };
 
       // Page table rows, but keep form choices complete and lightweight.
       if (
@@ -62,6 +72,8 @@ router.get(
       ) {
         const { match, window, result } = listWindow(req);
         const status = req.query.status as OnboardingStatus;
+        const details = req.query.view !== 'options';
+        const budget = details || hasPermission(user, 'requisitions:create');
         const rows = await prisma.project.findMany({
           where: {
             ...where,
@@ -77,12 +89,12 @@ router.get(
             status: true,
             updatedAt: true,
             departmentId: true,
-            sanctionedBudget: true,
-            ddoCode: true,
-            budgetHead: true,
-            legacyAccount: true,
-            validUntil: true,
-            utilizedBudget: true,
+            sanctionedBudget: budget,
+            ddoCode: details,
+            budgetHead: details,
+            legacyAccount: details,
+            validUntil: details,
+            utilizedBudget: budget,
           },
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           ...window,
@@ -122,11 +134,7 @@ router.get(
 router.post(
   '/',
   requireAuth,
-  requireRole([
-    Role.DEPT_NODAL_OFFICER,
-    Role.DEPT_APPROVING_AUTH,
-    Role.MAHAIT_ADMIN,
-  ]),
+  requirePermission('projects:manage'),
   async (req, res) => {
     try {
       const user = req.user!;
@@ -261,11 +269,7 @@ router.post(
 router.patch(
   '/:id',
   requireAuth,
-  requireRole([
-    Role.DEPT_NODAL_OFFICER,
-    Role.DEPT_APPROVING_AUTH,
-    Role.MAHAIT_ADMIN,
-  ]),
+  requirePermission('projects:manage'),
   async (req, res) => {
     try {
       const user = req.user!;
@@ -281,27 +285,15 @@ router.patch(
         return;
       }
 
-      const existing = await prisma.project.findUnique({ where: { id } });
+      const existing = await prisma.project.findUnique({ where: { id, ...projectScope(user) } });
       if (!existing) {
         apiError(res, 'Project not found', 404);
         return;
       }
 
       const data = parsed.data;
-      const isDeptScoped =
-        user.role === Role.DEPT_NODAL_OFFICER && Boolean(user.departmentId);
-
-      if (isDeptScoped && existing.departmentId !== user.departmentId) {
-        apiError(
-          res,
-          'Forbidden: cannot edit a project belonging to another department',
-          403
-        );
-        return;
-      }
-
       if (
-        isDeptScoped &&
+        (user.role === Role.DEPT_NODAL_OFFICER || user.role === Role.DEPT_APPROVING_AUTH) &&
         data.departmentId &&
         data.departmentId !== user.departmentId
       ) {
@@ -345,7 +337,7 @@ router.patch(
 
       const updated = await prisma.$transaction(async (tx) => {
         const saved = await tx.project.update({
-          where: { id: existing.id },
+          where: { id: existing.id, ...projectScope(user) },
           data: {
             ...(data.code !== undefined ? { code: data.code.toUpperCase() } : {}),
             ...(data.name !== undefined ? { name: data.name } : {}),
@@ -445,11 +437,7 @@ router.patch(
 router.patch(
   '/:id/verify',
   requireAuth,
-  requireRole([
-    Role.DEPT_APPROVING_AUTH,
-    Role.MAHAIT_ADMIN,
-    Role.MAHAIT_REVIEWER,
-  ]),
+  requirePermission('projects:approve'),
   async (req, res) => {
     try {
       const user = req.user!;
@@ -465,22 +453,9 @@ router.patch(
         return;
       }
 
-      const existing = await prisma.project.findUnique({ where: { id } });
+      const existing = await prisma.project.findUnique({ where: { id, ...projectScope(user) } });
       if (!existing) {
         apiError(res, 'Project not found', 404);
-        return;
-      }
-
-      if (
-        user.role === Role.DEPT_APPROVING_AUTH &&
-        user.departmentId &&
-        existing.departmentId !== user.departmentId
-      ) {
-        apiError(
-          res,
-          'Forbidden: cannot approve budget for another department project',
-          403
-        );
         return;
       }
 
@@ -507,7 +482,7 @@ router.patch(
 
       const updated = await prisma.$transaction(async (tx) => {
         const project = await tx.project.update({
-          where: { id, updatedAt: existing.updatedAt },
+          where: { id, updatedAt: existing.updatedAt, ...projectScope(user) },
           data: { status: parsed.data.status },
         });
 
@@ -556,24 +531,17 @@ router.patch(
 router.delete(
   '/:id',
   requireAuth,
-  requireRole([Role.MAHAIT_ADMIN, Role.DEPT_APPROVING_AUTH]),
+  requirePermission('projects:delete'),
   async (req, res) => {
     try {
       const user = req.user!;
       const id = String(req.params.id);
       const existing = await prisma.project.findUnique({
-        where: { id },
+        where: { id, ...projectScope(user) },
         include: { _count: { select: { requisitions: true } } },
       });
       if (!existing) {
         apiError(res, 'Project not found', 404);
-        return;
-      }
-      if (
-        user.role === Role.DEPT_APPROVING_AUTH &&
-        existing.departmentId !== user.departmentId
-      ) {
-        apiError(res, 'Cannot delete projects outside your department', 403);
         return;
       }
 
@@ -581,7 +549,7 @@ router.delete(
       if (existing._count.requisitions > 0) {
         const archived = await prisma.$transaction(async (tx) => {
           const updated = await tx.project.update({
-            where: { id },
+            where: { id, ...projectScope(user) },
             data: { status: OnboardingStatus.SUSPENDED },
             select: { id: true, code: true, name: true, status: true },
           });
@@ -609,7 +577,7 @@ router.delete(
       }
 
       await prisma.$transaction(async (tx) => {
-        await tx.project.delete({ where: { id } });
+        await tx.project.delete({ where: { id, ...projectScope(user) } });
         await recordAuditLog(tx, {
           actorId: user.sub,
           actorEmail: user.email,

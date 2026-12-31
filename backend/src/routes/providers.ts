@@ -1,11 +1,11 @@
 import { endpoint, check } from '../lib/workflow';
 import { ownsFiles } from '../lib/workflow';
 import { listWindow } from '../lib/pagination';
-import { Router } from 'express';
+import { Router, type RequestHandler } from 'express';
 import multer from 'multer';
 import { OnboardingStatus, Role } from '@prisma/client';
 import { prisma } from '../lib/prisma';
-import { ALL_ROLES, apiError, apiSuccess } from '../lib/rbac';
+import { apiError, apiSuccess } from '../lib/rbac';
 import {
   bulkRateCardSchema,
   createProviderSchema,
@@ -22,16 +22,40 @@ import { round2 } from '../lib/finance';
 import { getRequestMetadata, recordAuditLog } from '../lib/audit';
 import { hashPassword } from '../lib/auth';
 import { MAX_UPLOAD_SIZE_BYTES } from '../lib/cloudinary';
-import { requireAuth, requireRole } from '../middleware/auth';
+import { requireAuth, requireAnyPermission, requirePermission, hasPermission } from '../middleware/auth';
 
 const router = Router();
+
+const registerPermissions = [
+  'providers:read',
+  'providers:create',
+  'providers:manage',
+  'providers:approve',
+];
+const readRegister = requireAnyPermission(...registerPermissions);
+const readOptions = requireAnyPermission(
+  ...registerPermissions,
+  'rates:read',
+  'rates:manage',
+  'rates:approve',
+  'requisitions:create',
+  'requisitions:tech_review',
+);
+const listAccess: RequestHandler = (req, res, next) =>
+  req.query.view === 'options'
+    ? readOptions(req, res, next)
+    : readRegister(req, res, next);
+
+const ratePermissions = ['rates:read', 'rates:manage', 'rates:approve'];
+const readRates = requireAnyPermission(...ratePermissions);
+const readApprovedRates = requireAnyPermission(...ratePermissions, 'requisitions:create');
 
 const csvUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: MAX_UPLOAD_SIZE_BYTES },
 });
 
-router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
+router.get('/', requireAuth, listAccess, async (req, res) => {
   try {
     const user = req.user!;
     const statusParam = req.query.status as OnboardingStatus | undefined;
@@ -74,10 +98,9 @@ router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
           status: true,
           updatedAt: true,
           platform: true,
-          agreementExpiry: true,
-          ...((user.role === Role.MAHAIT_REVIEWER ||
-            user.role === Role.MAHAIT_ADMIN ||
-            (user.role === Role.CSP_PROVIDER && !!user.cloudProviderId)) &&
+          agreementExpiry: req.query.view !== 'options',
+          ...((hasPermission(user, 'providers:approve', 'providers:manage', 'providers:create') ||
+            (user.role === Role.CSP_PROVIDER && hasPermission(user, 'providers:read'))) &&
           req.query.view !== 'options'
             ? {
                 bankEvidence: true,
@@ -90,9 +113,9 @@ router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
                 gstin: true,
                 contactPhone: true,
               }
-            : { contactPhone: true }),
+            : { contactPhone: req.query.view !== 'options' }),
           meityEmpanelmentNo: true,
-          contactEmail: true,
+          contactEmail: req.query.view !== 'options',
         },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         ...window,
@@ -130,7 +153,7 @@ router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
 router.post(
   '/',
   requireAuth,
-  requireRole([Role.MAHAIT_ADMIN]),
+  requirePermission('providers:create'),
   async (req, res) => {
     try {
       const user = req.user!;
@@ -163,13 +186,6 @@ router.post(
             status: OnboardingStatus.PENDING,
           },
         });
-
-        if (user.role === Role.CSP_PROVIDER && !user.cloudProviderId) {
-          await tx.user.update({
-            where: { id: user.sub },
-            data: { cloudProviderId: created.id },
-          });
-        }
 
         await recordAuditLog(tx, {
           actorId: user.sub,
@@ -213,7 +229,7 @@ router.post(
 router.post(
   '/onboard',
   requireAuth,
-  requireRole([Role.CSP_PROVIDER, Role.MAHAIT_ADMIN]),
+  requirePermission('providers:create'),
   async (req, res) => {
     try {
       const user = req.user!;
@@ -232,7 +248,7 @@ router.post(
       const meta = getRequestMetadata(req);
       const cspEmail = data.contactEmail.trim().toLowerCase();
 
-      if (data.contactPassword && user.role === Role.MAHAIT_ADMIN) {
+      if (data.contactPassword) {
         const existingUser = await prisma.user.findUnique({
           where: { email: cspEmail },
           select: { id: true },
@@ -248,7 +264,7 @@ router.post(
       }
 
       const passwordHash =
-        data.contactPassword && user.role === Role.MAHAIT_ADMIN
+        data.contactPassword
           ? await hashPassword(data.contactPassword)
           : null;
 
@@ -280,50 +296,7 @@ router.post(
         securityCertificate: data.securityCertificate,
         residencyDeclaration: data.residencyDeclaration,
       };
-      const result = await prisma.$transaction(async (tx) => {
-        if (user.cloudProviderId) {
-          const existing = await tx.cloudProvider.findUnique({
-            where: { id: user.cloudProviderId },
-          });
-          if (existing) {
-            const updated = await tx.cloudProvider.update({
-              where: { id: existing.id },
-              data: {
-                name: data.name,
-                meityEmpanelmentNo: data.meityEmpanelmentNo,
-                gstin: data.gstin ?? existing.gstin,
-                pan: data.pan ?? existing.pan,
-                contactEmail: data.contactEmail,
-                contactPhone: data.contactPhone ?? existing.contactPhone,
-                meityCertUrl: data.meityCertUrl ?? existing.meityCertUrl,
-                kycDocUrl: data.kycDocUrl ?? existing.kycDocUrl,
-                ...evidence,
-                status: OnboardingStatus.UNDER_REVIEW,
-              },
-            });
-
-            await recordAuditLog(tx, {
-              actorId: user.sub,
-              actorEmail: user.email,
-              actorRole: user.role,
-              action: 'CSP_ONBOARDING_UPDATED',
-              entityType: 'CloudProvider',
-              entityId: updated.id,
-              previousState: {
-                status: existing.status,
-                meityCertUrl: existing.meityCertUrl,
-              },
-              newState: {
-                status: updated.status,
-                meityCertUrl: updated.meityCertUrl,
-              },
-              ...meta,
-            });
-
-            return { provider: updated, isNew: false };
-          }
-        }
-
+      const provider = await prisma.$transaction(async (tx) => {
         const generatedCode =
           data.code ||
           `CSP-${data.name
@@ -346,13 +319,6 @@ router.post(
             status: OnboardingStatus.UNDER_REVIEW,
           },
         });
-
-        if (user.role === Role.CSP_PROVIDER) {
-          await tx.user.update({
-            where: { id: user.sub },
-            data: { cloudProviderId: created.id },
-          });
-        }
 
         if (passwordHash) {
           const cspUser = await tx.user.create({
@@ -400,10 +366,10 @@ router.post(
           ...meta,
         });
 
-        return { provider: created, isNew: true };
+        return created;
       });
 
-      apiSuccess(res, { provider: result.provider }, result.isNew ? 201 : 200);
+      apiSuccess(res, { provider }, 201);
     } catch (err: unknown) {
       if (
         typeof err === 'object' &&
@@ -426,7 +392,7 @@ router.post(
 router.patch(
   '/:id',
   requireAuth,
-  requireRole([Role.CSP_PROVIDER, Role.MAHAIT_ADMIN]),
+  requirePermission('providers:manage'),
   async (req, res) => {
     try {
       const user = req.user!;
@@ -573,7 +539,7 @@ router.patch(
 router.patch(
   '/:id/verify',
   requireAuth,
-  requireRole([Role.MAHAIT_REVIEWER, Role.MAHAIT_ADMIN]),
+  requirePermission('providers:approve'),
   async (req, res) => {
     try {
       const user = req.user!;
@@ -674,7 +640,10 @@ router.patch(
 router.get(
   '/:id/rate-cards',
   requireAuth,
-  requireRole(ALL_ROLES),
+  (req, res, next) =>
+    req.query.approvedOnly === 'true'
+      ? readApprovedRates(req, res, next)
+      : readRates(req, res, next),
   async (req, res) => {
     try {
       const id = String(req.params.id);
@@ -728,7 +697,7 @@ router.get(
 router.post(
   '/:id/rate-cards',
   requireAuth,
-  requireRole([Role.CSP_PROVIDER, Role.MAHAIT_ADMIN]),
+  requirePermission('rates:manage'),
   csvUpload.single('file'),
   async (req, res) => {
     try {
@@ -911,7 +880,7 @@ router.post(
 router.patch(
   '/:id/rate-cards/:itemId',
   requireAuth,
-  requireRole([Role.CSP_PROVIDER, Role.MAHAIT_ADMIN]),
+  requirePermission('rates:manage'),
   async (req, res) => {
     try {
       const user = req.user!;
@@ -1054,7 +1023,7 @@ router.patch(
 router.patch(
   '/:id/rate-cards/:itemId/verify',
   requireAuth,
-  requireRole([Role.MAHAIT_REVIEWER, Role.MAHAIT_ADMIN]),
+  requirePermission('rates:approve'),
   async (req, res) => {
     try {
       const user = req.user!;
@@ -1158,17 +1127,13 @@ router.patch(
 router.get(
   '/:id/history',
   requireAuth,
-  requireRole([
-    Role.MAHAIT_REVIEWER,
-    Role.MAHAIT_ADMIN,
-    Role.AUDITOR,
-    Role.CSP_PROVIDER,
-  ]),
+  readRates,
   endpoint(async (req, res) => {
     const id = String(req.params.id),
       sku = String(req.query.sku);
     check(
-      req.user!.role !== 'CSP_PROVIDER' || req.user!.cloudProviderId === id,
+      !req.user!.role.startsWith('DEPT_') &&
+        (req.user!.role !== 'CSP_PROVIDER' || req.user!.cloudProviderId === id),
       'Forbidden',
       403
     );

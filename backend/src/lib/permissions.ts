@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Role, RoleScope } from '@prisma/client';
 import { prisma } from './prisma';
 
@@ -18,11 +19,131 @@ export interface DefaultRoleTemplate {
 }
 
 export const PERMISSION_CATALOG: PermissionDefinition[] = [
+  {
+    key: 'projects:read',
+    module: 'projects',
+    description: 'View projects and budgets',
+    allowedScopes: [RoleScope.PLATFORM, RoleScope.MAHAIT, RoleScope.DEPARTMENT, RoleScope.GLOBAL_AUDIT],
+  },
+  {
+    key: 'projects:manage',
+    module: 'projects',
+    description: 'Create and edit department projects',
+    allowedScopes: [RoleScope.PLATFORM, RoleScope.DEPARTMENT],
+  },
+  {
+    key: 'projects:delete',
+    module: 'projects',
+    description: 'Delete or archive department projects',
+    allowedScopes: [RoleScope.PLATFORM, RoleScope.DEPARTMENT],
+  },
+  {
+    key: 'projects:approve',
+    module: 'projects',
+    description: 'Approve or reject projects',
+    allowedScopes: [RoleScope.PLATFORM, RoleScope.MAHAIT, RoleScope.DEPARTMENT],
+  },
+  {
+    key: 'providers:create',
+    module: 'providers',
+    description: 'Register a new cloud provider',
+    allowedScopes: [RoleScope.PLATFORM],
+  },
+  {
+    key: 'rates:read',
+    module: 'rates',
+    description: 'View service rate cards',
+    allowedScopes: [RoleScope.PLATFORM, RoleScope.MAHAIT, RoleScope.DEPARTMENT, RoleScope.CSP, RoleScope.GLOBAL_AUDIT],
+  },
+  {
+    key: 'rates:manage',
+    module: 'rates',
+    description: 'Add and upload service rates',
+    allowedScopes: [RoleScope.PLATFORM, RoleScope.CSP],
+  },
+  {
+    key: 'rates:approve',
+    module: 'rates',
+    description: 'Approve or reject service rates',
+    allowedScopes: [RoleScope.PLATFORM, RoleScope.MAHAIT],
+  },
+  {
+    key: 'quotations:submit',
+    module: 'quotations',
+    description: 'Submit a quotation for a recommended service',
+    allowedScopes: [RoleScope.PLATFORM, RoleScope.CSP],
+  },
+  {
+    key: 'quotations:approve',
+    module: 'quotations',
+    description: 'Accept or return a provider quotation',
+    allowedScopes: [RoleScope.PLATFORM, RoleScope.DEPARTMENT],
+  },
+  {
+    key: 'usage:read',
+    module: 'usage',
+    description: 'View service usage',
+    allowedScopes: [RoleScope.PLATFORM, RoleScope.MAHAIT, RoleScope.DEPARTMENT, RoleScope.CSP, RoleScope.GLOBAL_AUDIT],
+  },
+  {
+    key: 'support:read',
+    module: 'support',
+    description: 'View support tickets',
+    allowedScopes: [RoleScope.PLATFORM, RoleScope.MAHAIT, RoleScope.DEPARTMENT, RoleScope.CSP, RoleScope.GLOBAL_AUDIT],
+  },
+  {
+    key: 'support:create',
+    module: 'support',
+    description: 'Open support tickets',
+    allowedScopes: [RoleScope.PLATFORM, RoleScope.MAHAIT, RoleScope.DEPARTMENT, RoleScope.CSP],
+  },
+  {
+    key: 'support:manage',
+    module: 'support',
+    description: 'Resolve support tickets',
+    allowedScopes: [RoleScope.PLATFORM, RoleScope.MAHAIT],
+  },
+  {
+    key: 'mappings:read',
+    module: 'mappings',
+    description: 'View project assignments',
+    allowedScopes: [RoleScope.PLATFORM, RoleScope.MAHAIT, RoleScope.DEPARTMENT, RoleScope.GLOBAL_AUDIT],
+  },
+  {
+    key: 'mappings:manage',
+    module: 'mappings',
+    description: 'Assign and remove project members',
+    allowedScopes: [RoleScope.PLATFORM, RoleScope.DEPARTMENT],
+  },
+  {
+    key: 'office:manage',
+    module: 'office',
+    description: 'Maintain office structure and staffing',
+    allowedScopes: [RoleScope.PLATFORM, RoleScope.DEPARTMENT],
+  },
+  {
+    key: 'office:update',
+    module: 'office',
+    description: 'Update assigned work',
+    allowedScopes: [RoleScope.PLATFORM, RoleScope.MAHAIT, RoleScope.DEPARTMENT],
+  },
+  {
+    key: 'office:configure',
+    module: 'office',
+    description: 'Configure platform office workflows',
+    allowedScopes: [RoleScope.PLATFORM, RoleScope.MAHAIT],
+  },
+  {
+    key: 'users:read',
+    module: 'users',
+    description: 'View the organisation user directory',
+    allowedScopes: [RoleScope.PLATFORM, RoleScope.DEPARTMENT, RoleScope.CSP],
+  },
   // Departments & Projects
   {
     key: 'departments:read',
     module: 'departments',
-    description: 'View departments and project registers within allowed scope',
+    description: 'View departments within allowed scope',
     allowedScopes: [
       RoleScope.PLATFORM,
       RoleScope.MAHAIT,
@@ -33,13 +154,13 @@ export const PERMISSION_CATALOG: PermissionDefinition[] = [
   {
     key: 'departments:create',
     module: 'departments',
-    description: 'Register departments and projects',
-    allowedScopes: [RoleScope.PLATFORM, RoleScope.DEPARTMENT],
+    description: 'Register and update departments',
+    allowedScopes: [RoleScope.PLATFORM],
   },
   {
     key: 'departments:approve',
     module: 'departments',
-    description: 'Approve or reject department and project onboarding',
+    description: 'Approve or reject department onboarding',
     allowedScopes: [RoleScope.PLATFORM, RoleScope.MAHAIT],
   },
 
@@ -47,7 +168,7 @@ export const PERMISSION_CATALOG: PermissionDefinition[] = [
   {
     key: 'providers:read',
     module: 'providers',
-    description: 'View CSP profiles, KYC metadata, and rate cards',
+    description: 'View CSP profiles and permitted KYC metadata',
     allowedScopes: [
       RoleScope.PLATFORM,
       RoleScope.MAHAIT,
@@ -59,13 +180,13 @@ export const PERMISSION_CATALOG: PermissionDefinition[] = [
   {
     key: 'providers:manage',
     module: 'providers',
-    description: 'Submit CSP onboarding KYC, rate cards, and compliance docs',
+    description: 'Update provider KYC and compliance documents',
     allowedScopes: [RoleScope.PLATFORM, RoleScope.CSP],
   },
   {
     key: 'providers:approve',
     module: 'providers',
-    description: 'Verify and approve CSP onboarding and rate-card SKUs',
+    description: 'Verify and approve CSP onboarding',
     allowedScopes: [RoleScope.PLATFORM, RoleScope.MAHAIT],
   },
 
@@ -110,7 +231,7 @@ export const PERMISSION_CATALOG: PermissionDefinition[] = [
     key: 'workorders:issue',
     module: 'requisitions',
     description: 'Sanction and issue official Work Order PDFs',
-    allowedScopes: [RoleScope.PLATFORM, RoleScope.MAHAIT],
+    allowedScopes: [RoleScope.PLATFORM, RoleScope.MAHAIT, RoleScope.DEPARTMENT],
   },
 
   // Usage, Invoices & Two-Leg Payments
@@ -228,7 +349,7 @@ export const PERMISSION_CATALOG: PermissionDefinition[] = [
   {
     key: 'users:invite',
     module: 'rbac',
-    description: 'Generate credential onboarding invite links and send email invitations',
+    description: 'Manage user accounts and send onboarding invitations',
     allowedScopes: [RoleScope.PLATFORM, RoleScope.DEPARTMENT, RoleScope.CSP],
   },
 ];
@@ -248,11 +369,23 @@ export const DEFAULT_ROLE_TEMPLATES: DefaultRoleTemplate[] = [
   },
   {
     code: 'MAHAIT_REVIEWER',
-    name: 'MahaIT Technical Reviewer',
+    name: 'MahaIT Technical Officer',
     description: 'Scrutinizes requisitions, CSP KYC, rate cards, and invoice rate compliance',
     scope: RoleScope.MAHAIT,
     legacyRole: Role.MAHAIT_REVIEWER,
     permissions: [
+      'projects:read',
+      'rates:read',
+      'usage:read',
+      'support:read',
+      'departments:approve',
+      'projects:approve',
+      'rates:approve',
+      'office:update',
+      'office:configure',
+      'support:create',
+      'support:manage',
+      'mappings:read',
       'departments:read',
       'providers:read',
       'providers:approve',
@@ -271,6 +404,11 @@ export const DEFAULT_ROLE_TEMPLATES: DefaultRoleTemplate[] = [
     scope: RoleScope.MAHAIT,
     legacyRole: Role.MAHAIT_FINANCE,
     permissions: [
+      'projects:read',
+      'rates:read',
+      'usage:read',
+      'support:read',
+      'office:update',
       'departments:read',
       'providers:read',
       'requisitions:read',
@@ -290,8 +428,27 @@ export const DEFAULT_ROLE_TEMPLATES: DefaultRoleTemplate[] = [
     scope: RoleScope.DEPARTMENT,
     legacyRole: Role.DEPT_APPROVING_AUTH,
     permissions: [
+      'projects:read',
+      'rates:read',
+      'usage:read',
+      'support:read',
+      'support:create',
+      'projects:manage',
+      'projects:delete',
+      'projects:approve',
+      'mappings:read',
+      'mappings:manage',
+      'office:manage',
+      'office:update',
+      'users:read',
+      'requisitions:create',
+      'requisitions:dept_review',
+      'quotations:approve',
+      'workorders:issue',
+      'requisitions:dept_approve',
+      'invoices:verify',
+      'invoices:leg1_remit',
       'departments:read',
-      'departments:create',
       'providers:read',
       'requisitions:read',
       'invoices:read',
@@ -307,13 +464,19 @@ export const DEFAULT_ROLE_TEMPLATES: DefaultRoleTemplate[] = [
   },
   {
     code: 'DEPT_NODAL_OFFICER',
-    name: 'Department Nodal Officer',
+    name: 'Department Officer',
     description: 'Registers projects, drafts requisitions, and confirms monthly delivery',
     scope: RoleScope.DEPARTMENT,
     legacyRole: Role.DEPT_NODAL_OFFICER,
     permissions: [
+      'projects:read',
+      'rates:read',
+      'usage:read',
+      'support:read',
+      'projects:manage',
+      'office:update',
+      'support:create',
       'departments:read',
-      'departments:create',
       'providers:read',
       'requisitions:read',
       'requisitions:create',
@@ -324,97 +487,36 @@ export const DEFAULT_ROLE_TEMPLATES: DefaultRoleTemplate[] = [
     ],
   },
   {
-    code: 'DEPT_APPROVING_AUTH',
-    name: 'Department Approving Authority',
-    description: 'Grants departmental administrative & budget sanction for requisitions and bills',
-    scope: RoleScope.DEPARTMENT,
-    legacyRole: Role.DEPT_APPROVING_AUTH,
-    permissions: [
-      'departments:read',
-      'providers:read',
-      'requisitions:read',
-      'requisitions:dept_approve',
-      'invoices:read',
-      'invoices:verify',
-      'invoices:leg1_remit',
-      'office:read',
-      'reports:read',
-      'rbac:read',
-      'rbac:manage',
-      'rbac:assign',
-      'users:invite',
-    ],
-  },
-  {
     code: 'DEPT_FINANCE_DDO',
-    name: 'Department Finance / DDO',
+    name: 'Department Finance Officer',
     description: 'Authorizes payment advice and records Leg 1 Treasury remittance references',
     scope: RoleScope.DEPARTMENT,
     legacyRole: Role.DEPT_APPROVING_AUTH,
     permissions: [
+      'projects:read',
+      'usage:read',
       'departments:read',
       'requisitions:read',
       'invoices:read',
       'invoices:verify',
       'invoices:leg1_remit',
-      'reports:read',
-    ],
-  },
-  {
-    code: 'DEPT_REVIEWER',
-    name: 'Department Reviewer',
-    description: 'Performs internal departmental technical and budget checks on requisitions',
-    scope: RoleScope.DEPARTMENT,
-    legacyRole: Role.DEPT_NODAL_OFFICER,
-    permissions: [
-      'departments:read',
-      'providers:read',
-      'requisitions:read',
-      'requisitions:dept_review',
-      'invoices:read',
-      'office:read',
-      'reports:read',
-    ],
-  },
-  {
-    code: 'DEPT_AUDITOR',
-    name: 'Department Auditor',
-    description: 'Read-only access to a single department’s requisitions, ledger, and audit logs',
-    scope: RoleScope.DEPARTMENT,
-    legacyRole: Role.DEPT_NODAL_OFFICER,
-    permissions: [
-      'departments:read',
-      'providers:read',
-      'requisitions:read',
-      'invoices:read',
-      'office:read',
-      'reports:read',
-      'audit:read',
-      'rbac:read',
-    ],
-  },
-  {
-    code: 'DEPT_SUPERVISOR',
-    name: 'Department Supervisor',
-    description: 'Monitors department officer workloads and reassigns pending tasks',
-    scope: RoleScope.DEPARTMENT,
-    legacyRole: Role.DEPT_APPROVING_AUTH,
-    permissions: [
-      'departments:read',
-      'requisitions:read',
-      'invoices:read',
-      'office:read',
-      'office:reassign',
       'reports:read',
     ],
   },
   {
     code: 'CSP_MANAGER',
-    name: 'CSP Billing & Catalogue Manager',
+    name: 'CSP Admin',
     description: 'Manages CSP KYC, rate cards, monthly usage uploads, and GST invoices',
     scope: RoleScope.CSP,
     legacyRole: Role.CSP_PROVIDER,
     permissions: [
+      'rates:read',
+      'rates:manage',
+      'usage:read',
+      'support:read',
+      'support:create',
+      'users:read',
+      'quotations:submit',
       'providers:read',
       'providers:manage',
       'requisitions:read',
@@ -428,24 +530,15 @@ export const DEFAULT_ROLE_TEMPLATES: DefaultRoleTemplate[] = [
       'users:invite',
     ],
   },
-  {
-    code: 'EXTERNAL_AUDITOR',
-    name: 'Statutory / CAG Auditor',
-    description: 'Read-only cross-department visibility across ledgers, reports, and audit trail',
-    scope: RoleScope.GLOBAL_AUDIT,
-    legacyRole: Role.AUDITOR,
-    permissions: [
-      'departments:read',
-      'providers:read',
-      'requisitions:read',
-      'invoices:read',
-      'office:read',
-      'reports:read',
-      'audit:read',
-      'rbac:read',
-    ],
-  },
 ];
+
+export const RETIRED_ROLE_CODES: string[] = [
+  'DEPT_APPROVING_AUTH', 'DEPT_REVIEWER', 'DEPT_AUDITOR', 'DEPT_SUPERVISOR', 'EXTERNAL_AUDITOR',
+];
+
+export function systemTemplate(code: string, scope: RoleScope) {
+  return DEFAULT_ROLE_TEMPLATES.find(t => t.code === code && t.scope === scope);
+}
 
 export function legacyRoleToScope(role: Role): RoleScope {
   switch (role) {
@@ -480,14 +573,19 @@ export function defaultLegacyRoleForScope(scope: RoleScope): Role {
 }
 
 export function getLegacyDefaultPermissions(role: Role): string[] {
-  const byLegacy: Record<Role, string> = {
+  // Existing auditors retain only their original read grants, not a delegable template.
+  if (role === Role.AUDITOR) return [
+    'projects:read', 'rates:read', 'usage:read', 'support:read', 'mappings:read',
+    'departments:read', 'providers:read', 'requisitions:read', 'invoices:read',
+    'office:read', 'reports:read', 'audit:read', 'rbac:read',
+  ];
+  const byLegacy: Record<Exclude<Role, 'AUDITOR'>, string> = {
     [Role.MAHAIT_ADMIN]: 'PLATFORM_ADMIN',
     [Role.MAHAIT_REVIEWER]: 'MAHAIT_REVIEWER',
     [Role.MAHAIT_FINANCE]: 'MAHAIT_FINANCE',
     [Role.DEPT_NODAL_OFFICER]: 'DEPT_NODAL_OFFICER',
-    [Role.DEPT_APPROVING_AUTH]: 'DEPT_APPROVING_AUTH',
+    [Role.DEPT_APPROVING_AUTH]: 'DEPT_ADMIN',
     [Role.CSP_PROVIDER]: 'CSP_MANAGER',
-    [Role.AUDITOR]: 'EXTERNAL_AUDITOR',
   };
   const tpl = DEFAULT_ROLE_TEMPLATES.find((t) => t.code === byLegacy[role]);
   return tpl ? [...tpl.permissions] : [];
@@ -519,6 +617,7 @@ export interface DynamicRoleSummary {
   name: string;
   scope: RoleScope;
   departmentId: string | null;
+  cloudProviderId: string | null;
 }
 
 export interface ResolvedAccess {
@@ -526,129 +625,63 @@ export interface ResolvedAccess {
   dynamicRoles: DynamicRoleSummary[];
 }
 
-const ACCESS_CACHE_TTL_MS = 5 * 60_000;
-const MISSING_TABLE_BACKOFF_MS = 5 * 60_000;
-let rbacTableUnavailableUntil = 0;
-const accessCache = new Map<
-  string,
-  { expiresAt: number; access: ResolvedAccess }
->();
+type Tenant = { departmentId: string | null; cloudProviderId: string | null };
+type Assignment = {
+  isActive: boolean;
+  role: DynamicRoleSummary & {
+    isSystem: boolean;
+    isActive: boolean;
+    permissions: { permission: { key: string } }[];
+  };
+};
 
-export function invalidateAccessCache(userId?: string): void {
-  rbacTableUnavailableUntil = 0;
-  if (!userId) {
-    accessCache.clear();
-    return;
+// An inactive, revoked or out-of-scope assignment must not restore legacy privileges.
+export function effectiveAccess(legacyRole: Role, tenant: Tenant, assignments: Assignment[]): ResolvedAccess {
+  const scope = legacyRoleToScope(legacyRole);
+  if (legacyRole === Role.MAHAIT_ADMIN || !assignments.length) {
+    return { permissions: getLegacyDefaultPermissions(legacyRole), dynamicRoles: [] };
   }
-  const prefix = `${userId}:`;
-  for (const key of accessCache.keys()) {
-    if (key.startsWith(prefix)) {
-      accessCache.delete(key);
+  const keys = new Set<string>();
+  const dynamicRoles: DynamicRoleSummary[] = [];
+  for (const { isActive, role } of assignments) {
+    if (!isActive || !role.isActive || role.scope !== scope) continue;
+    const { id, code, name, departmentId, cloudProviderId } = role;
+    if (departmentId && departmentId !== tenant.departmentId) continue;
+    if (cloudProviderId && cloudProviderId !== tenant.cloudProviderId) continue;
+    if (!role.isSystem && ((scope === RoleScope.DEPARTMENT && !departmentId) ||
+        (scope === RoleScope.CSP && !cloudProviderId))) continue;
+    const template = role.isSystem ? systemTemplate(code, scope) : undefined;
+    dynamicRoles.push({ id, code, name: template?.name ?? name, scope, departmentId, cloudProviderId });
+    for (const { permission: { key } } of role.permissions) {
+      if (template && !template.permissions.includes(key)) continue;
+      if (PERMISSION_BY_KEY.get(key)?.allowedScopes.includes(scope)) keys.add(key);
     }
   }
+  return { permissions: [...keys].sort(), dynamicRoles };
 }
 
-export async function resolveUserAccess(
-  userId: string,
-  sessionVersion: number,
-  legacyRole: Role
-): Promise<ResolvedAccess> {
-  const cacheKey = `${userId}:${sessionVersion}`;
-  const cached = accessCache.get(cacheKey);
-  if (cached && cached.expiresAt > Date.now()) {
-    return cached.access;
-  }
-
-  // If the optional RBAC tables are not yet created on this DB, skip failing queries temporarily.
-  if (rbacTableUnavailableUntil > Date.now()) {
-    return {
-      permissions: getLegacyDefaultPermissions(legacyRole),
-      dynamicRoles: [],
-    };
-  }
-
-  let access: ResolvedAccess;
-  try {
-    const assignments = await prisma.userDynamicRole.findMany({
-      where: {
-        userId,
-        isActive: true,
-        role: { isActive: true },
-      },
-      select: {
-        role: {
-          select: {
-            id: true,
-            code: true,
-            name: true,
-            scope: true,
-            departmentId: true,
-            permissions: {
-              select: {
-                permission: { select: { key: true } },
-              },
-            },
-          },
-        },
-      },
-    });
-
-    if (assignments.length === 0) {
-      access = {
-        permissions: getLegacyDefaultPermissions(legacyRole),
-        dynamicRoles: [],
-      };
-    } else {
-      const permSet = new Set<string>();
-      const dynamicRoles: DynamicRoleSummary[] = [];
-      for (const a of assignments) {
-        dynamicRoles.push({
-          id: a.role.id,
-          code: a.role.code,
-          name: a.role.name,
-          scope: a.role.scope,
-          departmentId: a.role.departmentId,
-        });
-        for (const p of a.role.permissions) {
-          permSet.add(p.permission.key);
-        }
-      }
-      // Guarantee legacy platform admin always retains access to avoid lockouts.
-      if (legacyRole === Role.MAHAIT_ADMIN) {
-        for (const def of PERMISSION_CATALOG) {
-          permSet.add(def.key);
-        }
-      }
-      access = {
-        permissions: [...permSet].sort(),
-        dynamicRoles,
-      };
-    }
-  } catch (err) {
-    // Graceful fallback if additive rbac.sql tables have not yet been applied.
-    const code =
-      typeof err === 'object' && err !== null && 'code' in err
-        ? String((err as { code?: unknown }).code)
-        : '';
-    if (code === 'P2021' || code === 'P2022') {
-      rbacTableUnavailableUntil = Date.now() + MISSING_TABLE_BACKOFF_MS;
-    }
-    access = {
-      permissions: getLegacyDefaultPermissions(legacyRole),
-      dynamicRoles: [],
-    };
-  }
-
-  accessCache.set(cacheKey, {
-    expiresAt: Date.now() + ACCESS_CACHE_TTL_MS,
-    access,
+// Read live assignments on every authenticated request, even across server instances.
+// Errors deliberately propagate: a failed role lookup must never widen access.
+export async function resolveUserAccess(userId: string, legacyRole: Role, tenant: Tenant): Promise<ResolvedAccess> {
+  if (legacyRole === Role.MAHAIT_ADMIN) return effectiveAccess(legacyRole, tenant, []);
+  const assignments = await prisma.userDynamicRole.findMany({
+    where: { userId },
+    select: {
+      isActive: true,
+      role: { select: {
+        id: true, code: true, name: true, scope: true, isSystem: true, isActive: true,
+        departmentId: true, cloudProviderId: true,
+        permissions: { select: { permission: { select: { key: true } } } },
+      } },
+    },
   });
-  return access;
+  return effectiveAccess(legacyRole, tenant, assignments);
 }
 
 export async function ensureRbacSeeded(): Promise<{
   permissionsCount: number;
   rolesCount: number;
+  retiredAssignments: { preserved: number; blocked: number };
 }> {
   for (const perm of PERMISSION_CATALOG) {
     await prisma.permission.upsert({
@@ -674,7 +707,7 @@ export async function ensureRbacSeeded(): Promise<{
 
   for (const tpl of DEFAULT_ROLE_TEMPLATES) {
     const existing = await prisma.dynamicRole.findFirst({
-      where: { code: tpl.code, departmentId: null },
+      where: { code: tpl.code, departmentId: null, cloudProviderId: null, isSystem: true },
       select: { id: true },
     });
 
@@ -703,6 +736,9 @@ export async function ensureRbacSeeded(): Promise<{
           select: { id: true },
         });
 
+    await prisma.dynamicRolePermission.deleteMany({
+      where: { roleId: role.id, permission: { key: { notIn: tpl.permissions } } },
+    });
     for (const permKey of tpl.permissions) {
       const permId = permIdByKey.get(permKey);
       if (!permId) continue;
@@ -722,7 +758,61 @@ export async function ensureRbacSeeded(): Promise<{
     }
   }
 
+  // Never delete assignment history: an empty assignment list restores legacy defaults.
+  const retiredAssignments = await prisma.$transaction(async tx => {
+    const counts = { preserved: 0, blocked: 0 };
+    const retired = await tx.dynamicRole.findMany({
+      where: { isSystem: true, isActive: true, code: { in: RETIRED_ROLE_CODES } },
+      include: {
+        permissions: { include: { permission: { select: { key: true } } } },
+        assignments: { where: { isActive: true }, include: {
+          user: { select: { role: true, departmentId: true, cloudProviderId: true } },
+        } },
+      },
+    });
+    for (const role of retired) {
+      if (role.code === 'EXTERNAL_AUDITOR' && role.scope === RoleScope.GLOBAL_AUDIT && role.assignments.length) {
+        // Preserve the original read-only link. This scope cannot be created, edited or assigned.
+        await tx.dynamicRole.update({ where: { id: role.id }, data: { isSystem: false } });
+        counts.preserved += role.assignments.length;
+        continue;
+      }
+      const copies = new Map<string, string>();
+      for (const { user, userId, assignedAt, assignedById } of role.assignments) {
+        const { departmentId } = user;
+        if (role.scope !== RoleScope.DEPARTMENT || legacyRoleToScope(user.role) !== role.scope ||
+            !departmentId || user.cloudProviderId || role.cloudProviderId ||
+            (role.departmentId && role.departmentId !== departmentId)) {
+          counts.blocked++;
+          continue;
+        }
+        let roleId = copies.get(departmentId);
+        if (!roleId) {
+          // Never link a legacy user to an existing (possibly broader) custom role by code.
+          const copy = await tx.dynamicRole.create({
+            data: {
+              code: `LEGACY_${randomUUID().replace(/-/g, '').toUpperCase()}`,
+              name: role.name, description: role.description, scope: role.scope, departmentId,
+              isSystem: false, isActive: true,
+              permissions: { create: role.permissions
+                .filter(p => PERMISSION_BY_KEY.get(p.permission.key)?.allowedScopes.includes(role.scope))
+                .map(p => ({ permissionId: p.permissionId })) },
+            },
+          });
+          roleId = copy.id;
+          copies.set(departmentId, roleId);
+        }
+        await tx.userDynamicRole.create({ data: { userId, roleId, assignedAt, assignedById } });
+        counts.preserved++;
+      }
+      await tx.userDynamicRole.updateMany({ where: { roleId: role.id, isActive: true }, data: { isActive: false } });
+      await tx.dynamicRole.update({ where: { id: role.id }, data: { isActive: false } });
+    }
+    return counts;
+  }, { isolationLevel: 'Serializable', timeout: 60000 });
+
   return {
+    retiredAssignments,
     permissionsCount: PERMISSION_CATALOG.length,
     rolesCount: DEFAULT_ROLE_TEMPLATES.length,
   };

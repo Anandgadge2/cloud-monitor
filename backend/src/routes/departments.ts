@@ -1,5 +1,5 @@
 import { listWindow } from '../lib/pagination';
-import { Router } from 'express';
+import { Router, type RequestHandler } from 'express';
 import { OnboardingStatus, Role } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { apiError, apiSuccess } from '../lib/rbac';
@@ -12,21 +12,31 @@ import {
 import { round2 } from '../lib/finance';
 import { getRequestMetadata, recordAuditLog } from '../lib/audit';
 import { hashPassword } from '../lib/auth';
-import { requireAuth, requireRole } from '../middleware/auth';
+import { requireAuth, requireAnyPermission, requirePermission } from '../middleware/auth';
 
 const router = Router();
+
+const registerPermissions = [
+  'departments:read',
+  'departments:create',
+  'departments:approve',
+];
+const readRegister = requireAnyPermission(...registerPermissions);
+const readOptions = requireAnyPermission(
+  ...registerPermissions,
+  'projects:manage',
+);
+const listAccess: RequestHandler = (req, res, next) =>
+  req.user?.role === Role.CSP_PROVIDER
+    ? apiError(res, 'Forbidden', 403)
+    : req.query.view === 'options'
+      ? readOptions(req, res, next)
+      : readRegister(req, res, next);
 
 router.get(
   '/',
   requireAuth,
-  requireRole([
-    Role.DEPT_NODAL_OFFICER,
-    Role.DEPT_APPROVING_AUTH,
-    Role.MAHAIT_REVIEWER,
-    Role.MAHAIT_FINANCE,
-    Role.MAHAIT_ADMIN,
-    Role.AUDITOR,
-  ]),
+  listAccess,
   async (req, res) => {
     try {
       const user = req.user!;
@@ -57,7 +67,7 @@ router.get(
             name: true,
             status: true,
             updatedAt: true,
-            allocatedBudget: true,
+            allocatedBudget: req.query.view !== 'options',
           },
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           ...window,
@@ -90,7 +100,7 @@ router.get(
 router.post(
   '/',
   requireAuth,
-  requireRole([Role.MAHAIT_ADMIN]),
+  requirePermission('departments:create'),
   async (req, res) => {
     try {
       const user = req.user!;
@@ -221,7 +231,7 @@ router.post(
 router.patch(
   '/:id',
   requireAuth,
-  requireRole([Role.MAHAIT_ADMIN]),
+  requirePermission('departments:create'),
   async (req, res) => {
     try {
       const user = req.user!;
@@ -342,7 +352,7 @@ router.patch(
 router.patch(
   '/:id/verify',
   requireAuth,
-  requireRole([Role.MAHAIT_ADMIN, Role.MAHAIT_REVIEWER]),
+  requirePermission('departments:approve'),
   async (req, res) => {
     try {
       const user = req.user!;

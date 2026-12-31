@@ -16,7 +16,7 @@ import { listWindow } from '../lib/pagination';
 import { Router } from 'express';
 import { PaymentLedgerStatus, Role } from '@prisma/client';
 import { prisma } from '../lib/prisma';
-import { ALL_ROLES, apiError, apiSuccess } from '../lib/rbac';
+import { apiError, apiSuccess } from '../lib/rbac';
 import {
   createInvoiceSchema,
   formatZodError,
@@ -27,11 +27,15 @@ import {
 import { calcInvoiceFinancials, round2 } from '../lib/finance';
 import { generatePaymentAdvicePdf } from '../lib/pdf';
 import { getRequestMetadata, recordAuditLog } from '../lib/audit';
-import { requireAuth, requireRole } from '../middleware/auth';
+import { hasPermission, requireAuth, requireAnyPermission } from '../middleware/auth';
 
 const router = Router();
+const readInvoices = requireAnyPermission(
+  'invoices:read', 'invoices:submit', 'invoices:verify',
+  'invoices:leg1_remit', 'invoices:leg2_disburse'
+);
 
-router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
+router.get('/', requireAuth, readInvoices, async (req, res) => {
   try {
     const user = req.user!;
     const statusParam = req.query.status as PaymentLedgerStatus | undefined;
@@ -185,7 +189,7 @@ const submission = createInvoiceSchema.extend({
 router.post(
   '/',
   requireAuth,
-  requireRole([Role.CSP_PROVIDER]),
+  requireAnyPermission('invoices:submit'),
   endpoint(async (req, res) => {
     const data = submission.parse(req.body);
     check(
@@ -264,7 +268,7 @@ const decisions = z.discriminatedUnion('action', [
 ]);
 function actionRoute(
   path: string,
-  roles: Role[],
+  permissions: string[],
   schema: z.ZodType<Record<string, unknown>>,
   transition: (
     row: Snapshot,
@@ -275,9 +279,13 @@ function actionRoute(
   router.patch(
     '/:id/' + path,
     requireAuth,
-    requireRole(roles),
+    requireAnyPermission(...permissions),
     endpoint(async (req, res) => {
       const data = schema.parse(req.body);
+      if (path === 'verify') {
+        const permission = data.action === 'RESUBMIT' ? 'invoices:submit' : 'invoices:verify';
+        check(hasPermission(req.user!, permission), 'Missing invoice permission.', 403);
+      }
       if (data.action === 'RESUBMIT')
         check(
           await ownsFiles(req.user!, [file.parse(data.invoiceDocUrl)]),
@@ -355,29 +363,23 @@ const snapshot = {
   workOrder: { include: { requisition: true } },
 } as const;
 type Snapshot = Prisma.InvoiceGetPayload<{ include: typeof snapshot }>;
-const {
-  DEPT_NODAL_OFFICER: nodal,
-  DEPT_APPROVING_AUTH: authority,
-  MAHAIT_REVIEWER: reviewer,
-  MAHAIT_FINANCE: finance,
-  CSP_PROVIDER: provider,
-} = Role;
 actionRoute(
   'verify',
-  [nodal, authority, reviewer, provider],
+  ['invoices:submit', 'invoices:verify'],
   decisions,
   (row, body, req) => {
-    const d = decisions.parse(body),
-      role = req.user!.role;
+    const d = decisions.parse(body);
+    const user = req.user!;
+    const admin = user.role === Role.MAHAIT_ADMIN;
+    const department = user.role.startsWith('DEPT_');
     if (d.action === 'DISPUTE') {
       check(
-        role !== provider &&
-          [
-            'INVOICE_SUBMITTED',
-            'DELIVERY_CONFIRMED',
-            'MATCHED',
-            'APPROVED_FOR_PAYMENT',
-          ].includes(row.status),
+        [
+          'INVOICE_SUBMITTED',
+          'DELIVERY_CONFIRMED',
+          'MATCHED',
+          'APPROVED_FOR_PAYMENT',
+        ].includes(row.status),
         'Cannot dispute this invoice.'
       );
       return { status: 'DISPUTED', disputeReason: d.disputeReason };
@@ -391,7 +393,7 @@ actionRoute(
     switch (d.action) {
       case 'RESUBMIT':
         check(
-          role === provider && row.status === 'DISPUTED',
+          row.status === 'DISPUTED',
           'Only a disputed invoice can be resubmitted.'
         );
         return {
@@ -402,13 +404,13 @@ actionRoute(
         };
       case 'CONFIRM_RECEIPT':
         check(
-          role === nodal && row.status === 'INVOICE_SUBMITTED',
-          'Nodal officer must confirm a submitted invoice.'
+          (admin || department) && row.status === 'INVOICE_SUBMITTED',
+          'Department receipt requires a submitted invoice.'
         );
         return { status: 'DELIVERY_CONFIRMED' };
       case 'MATCH_RATES': {
         check(
-          role === reviewer && row.status === 'DELIVERY_CONFIRMED',
+          (admin || !department) && row.status === 'DELIVERY_CONFIRMED',
           'Department receipt and technical reviewer required.'
         );
         const cost = usageCost(
@@ -423,8 +425,8 @@ actionRoute(
       }
       case 'APPROVE_DELIVERY':
         check(
-          role === authority && row.status === 'MATCHED',
-          'Only the approving authority can approve a matched invoice.'
+          (admin || department) && row.status === 'MATCHED',
+          'Department approval requires a matched invoice.'
         );
         return {
           status: row.deptPaymentRef
@@ -437,7 +439,7 @@ actionRoute(
 );
 actionRoute(
   'leg1-remittance',
-  [authority],
+  ['invoices:leg1_remit'],
   leg1RemittanceSchema,
   (row, body) => {
     const d = leg1RemittanceSchema.parse(body);
@@ -461,7 +463,7 @@ actionRoute(
 );
 actionRoute(
   'leg2-disbursement',
-  [finance],
+  ['invoices:leg2_disburse'],
   leg2DisbursementSchema,
   (row, body) => {
     const d = leg2DisbursementSchema.parse(body);
@@ -570,7 +572,7 @@ const invoiceDetailInclude = {
 router.patch(
   '/:id',
   requireAuth,
-  requireRole([Role.CSP_PROVIDER, Role.MAHAIT_ADMIN]),
+  requireAnyPermission('invoices:submit'),
   endpoint(async (req, res) => {
     const data = editInvoiceSchema.parse(req.body);
     const id = String(req.params.id);
@@ -716,7 +718,7 @@ router.patch(
 router.get(
   '/:id',
   requireAuth,
-  requireRole(ALL_ROLES),
+  readInvoices,
   async (req, res) => {
     try {
       const user = req.user!;
@@ -761,7 +763,7 @@ router.get(
 router.get(
   '/:id/advice-pdf',
   requireAuth,
-  requireRole(ALL_ROLES),
+  readInvoices,
   async (req, res) => {
     try {
       const user = req.user!;

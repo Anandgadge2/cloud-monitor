@@ -21,46 +21,6 @@ import { useDashboardUser } from "@/components/layout/DashboardShell";
 import { RoleBadge } from "@/components/ui/StatusBadge";
 import { apiFetch } from "@/lib/api";
 import { sanitizePhone, validatePhone } from "@/lib/validation";
-import type { Role } from "@/types/portal";
-
-const ROLE_PERMISSIONS: Record<Role, string[]> = {
-  DEPT_NODAL_OFFICER: [
-    "Register Department & Project Budgets",
-    "Build & Submit Cloud BoQ Requisitions",
-    "Approve Delivery & Track Leg 1 Remittances",
-  ],
-  DEPT_APPROVING_AUTH: [
-    "Approve or Reject Department Requisitions",
-    "Approve Cloud Delivery on Matched Invoices",
-    "Record Leg 1 Treasury / Challan Remittance",
-  ],
-  CSP_PROVIDER: [
-    "Submit MeitY Empanelment & KYC Documents",
-    "Upload CSV / JSON SKU Rate Cards",
-    "Submit Monthly / Milestone Invoices & Track Leg 2 UTR",
-  ],
-  MAHAIT_REVIEWER: [
-    "Conduct Technical Scrutiny of Department BoQs",
-    "Validate SKUs Against Approved CSP Rate Cards",
-    "Approve, Request Clarification, or Reject Requisitions",
-  ],
-  MAHAIT_FINANCE: [
-    "Sanction Funds & Issue PDF Work Orders",
-    "Verify & Match CSP Invoices Against Work Orders",
-    "Execute Leg 2 Disbursement with 2% IT + 2% GST TDS",
-  ],
-  MAHAIT_ADMIN: [
-    "Approve Department, Project & CSP Onboarding",
-    "Approve CSP Rate Card SKUs",
-    "Full Platform Governance & AuditLog Inspection",
-  ],
-  AUDITOR: [
-    "Read-Only Access to All Dashboards & Analytics",
-    "Inspect Pending Payment Aging Buckets (0-60+ Days)",
-    "Export Immutable AuditLog & Aging Reports (.xlsx)",
-  ],
-};
-
 export default function ProfilePage() {
   const t = useTranslations();
   const router = useRouter();
@@ -81,10 +41,10 @@ export default function ProfilePage() {
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isDemo) return;
-    if (newPassword.length < 14) {
+    if (newPassword.length < 6 || newPassword.length > 64) {
       setFeedback({
         type: "error",
-        text: "New password must be at least 14 characters.",
+        text: "New password must be 6–64 characters.",
       });
       return;
     }
@@ -231,7 +191,7 @@ export default function ProfilePage() {
                 <p className="text-xs text-[#475569]">{user.email}</p>
               </div>
             </div>
-            <RoleBadge role={user.role} light />
+            {user.dynamicRoles?.length ? user.dynamicRoles.map(r => r.name).join(", ") : <RoleBadge role={user.role} light />}
           </div>
 
           <div className="grid sm:grid-cols-2 gap-4">
@@ -355,10 +315,10 @@ export default function ProfilePage() {
               {t("profile.permissionsTitle")}
             </h2>
             <ul className="space-y-2 text-xs text-slate-200">
-              {ROLE_PERMISSIONS[user.role].map((perm) => (
+              {(user.permissions ?? []).map((perm) => (
                 <li key={perm} className="flex items-start gap-2">
                   <CheckCircle2 className="w-3.5 h-3.5 text-[#b94700] shrink-0 mt-0.5" />
-                  <span>{perm}</span>
+                  <span className="capitalize">{perm.replace(":", " · ").replaceAll("_", " ")}</span>
                 </li>
               ))}
             </ul>

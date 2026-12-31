@@ -1,5 +1,6 @@
 "use client";
 
+import { can } from "@/lib/access";
 import { usePagedList } from "@/components/dashboard/PagedList";
 import React, { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -92,14 +93,14 @@ function PaymentsContent() {
     !demo &&
     process.env.NODE_ENV !== "production" &&
     process.env.NEXT_PUBLIC_DISABLE_DEMO !== "true";
-  const previewAdmin = demo && user.role === "MAHAIT_ADMIN";
-  const canSubmitInvoice = user.role === "CSP_PROVIDER" || previewAdmin;
-  const canVerifyMatch = user.role === "MAHAIT_REVIEWER" || previewAdmin;
-  const canConfirm = user.role === "DEPT_NODAL_OFFICER" || previewAdmin;
-  const canApproveDelivery =
-    user.role === "DEPT_APPROVING_AUTH" || previewAdmin;
-  const canRecordLeg1 = canApproveDelivery;
-  const canDisburseLeg2 = user.role === "MAHAIT_FINANCE" || previewAdmin;
+  const admin = user.role === "MAHAIT_ADMIN";
+  const department = user.role.startsWith("DEPT_");
+  const canSubmitInvoice = can(user, "invoices:submit");
+  const canVerifyMatch = can(user, "invoices:verify") && (admin || !department);
+  const canConfirm = can(user, "invoices:verify") && (admin || department);
+  const canApproveDelivery = canConfirm;
+  const canRecordLeg1 = can(user, "invoices:leg1_remit");
+  const canDisburseLeg2 = can(user, "invoices:leg2_disburse");
   const mr = locale === "mr";
   const [disputeReasons, setDisputeReasons] = useState<Record<string, string>>({});
   const [resubmitDocUrls, setResubmitDocUrls] = useState<Record<string, string>>({});

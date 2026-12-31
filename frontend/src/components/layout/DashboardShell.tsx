@@ -39,7 +39,8 @@ import { useAppLocale } from "@/i18n/LocaleProvider";
 
 import { cn } from "@/lib/utils";
 import { apiFetch, takeLogin } from "@/lib/api";
-import type { AuthUser, Role } from "@/types/portal";
+import { canVisit } from "@/lib/access";
+import type { AuthUser } from "@/types/portal";
 
 interface DashboardContextValue {
   user: AuthUser;
@@ -64,21 +65,7 @@ interface NavItem {
   labelFallback?: string;
   group: NavGroup;
   icon: React.ComponentType<{ className?: string }>;
-  roles: Role[];
-  requiredPermission?: string;
 }
-
-const ALL_ROLES: Role[] = [
-  "DEPT_NODAL_OFFICER",
-  "DEPT_APPROVING_AUTH",
-  "CSP_PROVIDER",
-  "MAHAIT_REVIEWER",
-  "MAHAIT_FINANCE",
-  "MAHAIT_ADMIN",
-  "AUDITOR",
-];
-
-const DEPT_ROLES: Role[] = ["DEPT_NODAL_OFFICER", "DEPT_APPROVING_AUTH"];
 
 const NAV_ITEMS: NavItem[] = [
   // WORK
@@ -87,14 +74,12 @@ const NAV_ITEMS: NavItem[] = [
     labelKey: "overview",
     group: "WORK",
     icon: LayoutDashboard,
-    roles: ALL_ROLES,
   },
   {
     href: "/dashboard/onboarding",
     labelKey: "onboarding",
     group: "WORK",
     icon: Building2,
-    roles: ["MAHAIT_ADMIN", "MAHAIT_REVIEWER"],
   },
   {
     href: "/dashboard/onboarding/projects",
@@ -102,7 +87,6 @@ const NAV_ITEMS: NavItem[] = [
     labelFallback: "Projects",
     group: "WORK",
     icon: FolderKanban,
-    roles: DEPT_ROLES,
   },
   {
     href: "/dashboard/onboarding/verification",
@@ -110,7 +94,6 @@ const NAV_ITEMS: NavItem[] = [
     labelFallback: "Approvals Queue",
     group: "WORK",
     icon: ShieldCheck,
-    roles: ["DEPT_APPROVING_AUTH"],
   },
   {
     href: "/dashboard/onboarding/rate-cards",
@@ -118,27 +101,18 @@ const NAV_ITEMS: NavItem[] = [
     labelFallback: "Rate Cards",
     group: "WORK",
     icon: FileSpreadsheet,
-    roles: [...DEPT_ROLES, "CSP_PROVIDER"],
   },
   {
     href: "/dashboard/requisitions",
     labelKey: "requisitions",
     group: "WORK",
     icon: FileSpreadsheet,
-    roles: ALL_ROLES,
   },
   {
     href: "/dashboard/operations",
     labelKey: "operations",
     group: "WORK",
     icon: Database,
-    roles: [
-      "CSP_PROVIDER",
-      "DEPT_APPROVING_AUTH",
-      "MAHAIT_REVIEWER",
-      "MAHAIT_ADMIN",
-    ],
-    requiredPermission: "usage:submit",
   },
   // FINANCE
   {
@@ -146,15 +120,12 @@ const NAV_ITEMS: NavItem[] = [
     labelKey: "payments",
     group: "FINANCE",
     icon: CreditCard,
-    roles: ALL_ROLES,
   },
   {
     href: "/dashboard/analytics",
     labelKey: "analytics",
     group: "FINANCE",
     icon: BarChart3,
-    roles: ["MAHAIT_FINANCE", "MAHAIT_ADMIN", "DEPT_APPROVING_AUTH", "AUDITOR"],
-    requiredPermission: "reports:read",
   },
   // ADMIN & OVERSIGHT
   {
@@ -162,8 +133,6 @@ const NAV_ITEMS: NavItem[] = [
     labelKey: "office",
     group: "ADMIN",
     icon: Briefcase,
-    roles: ["MAHAIT_ADMIN", "DEPT_APPROVING_AUTH", "AUDITOR"],
-    requiredPermission: "office:read",
   },
   {
     href: "/dashboard/mapping",
@@ -171,35 +140,24 @@ const NAV_ITEMS: NavItem[] = [
     labelFallback: "Project Mapping",
     group: "ADMIN",
     icon: FolderKanban,
-    roles: ["MAHAIT_ADMIN", "DEPT_APPROVING_AUTH", "AUDITOR"],
   },
   {
     href: "/dashboard/audit",
     labelKey: "audit",
     group: "ADMIN",
     icon: ShieldAlert,
-    roles: [
-      "MAHAIT_ADMIN",
-      "MAHAIT_FINANCE",
-      "DEPT_APPROVING_AUTH",
-      "AUDITOR",
-      "MAHAIT_REVIEWER",
-    ],
-    requiredPermission: "audit:read",
   },
   {
     href: "/dashboard/users",
     labelKey: "users",
     group: "ADMIN",
     icon: Users,
-    roles: ["MAHAIT_ADMIN", "DEPT_APPROVING_AUTH", "CSP_PROVIDER"],
   },
   {
     href: "/dashboard/rbac",
     labelKey: "rbac",
     group: "ADMIN",
     icon: ShieldCheck,
-    roles: ["MAHAIT_ADMIN", "DEPT_APPROVING_AUTH", "CSP_PROVIDER", "AUDITOR"],
   },
 ];
 
@@ -214,7 +172,6 @@ interface SubNavItem {
   label: string;
   labelMr: string;
   icon: React.ComponentType<{ className?: string }>;
-  visible: (role: Role) => boolean;
 }
 
 const ONBOARDING_SUB_ITEMS: SubNavItem[] = [
@@ -223,45 +180,36 @@ const ONBOARDING_SUB_ITEMS: SubNavItem[] = [
     label: "Overview",
     labelMr: "आढावा",
     icon: LayoutGrid,
-    visible: () => true,
   },
   {
     href: "/dashboard/onboarding/departments",
     label: "Departments",
     labelMr: "विभाग",
     icon: Building2,
-    visible: (r) => r === "MAHAIT_ADMIN" || r === "MAHAIT_REVIEWER",
   },
   {
     href: "/dashboard/onboarding/projects",
     label: "Projects",
     labelMr: "प्रकल्प",
     icon: FolderKanban,
-    visible: (r) => r !== "CSP_PROVIDER",
   },
   {
     href: "/dashboard/onboarding/csps",
     label: "Cloud Providers",
     labelMr: "क्लाउड प्रदाता",
     icon: Cloud,
-    visible: (r) => r === "MAHAIT_ADMIN" || r === "MAHAIT_REVIEWER",
   },
   {
     href: "/dashboard/onboarding/rate-cards",
     label: "Rate Cards",
     labelMr: "दरपत्रके",
     icon: FileSpreadsheet,
-    visible: () => true,
   },
   {
     href: "/dashboard/onboarding/verification",
     label: "Approvals",
     labelMr: "मंजुरी रांग",
     icon: ShieldCheck,
-    visible: (r) =>
-      r === "MAHAIT_ADMIN" ||
-      r === "MAHAIT_REVIEWER" ||
-      r === "DEPT_APPROVING_AUTH",
   },
 ];
 
@@ -383,6 +331,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     try {
       const res = await apiFetch("/api/auth/me", { cache: "no-store" });
       if (!res.ok) {
+        setUser(null);
         router.replace(signIn);
         return;
       }
@@ -411,6 +360,17 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    const refresh = () => { if (!document.hidden) void fetchUser(); };
+    window.addEventListener("focus", refresh);
+    window.addEventListener("portal-access-changed", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("portal-access-changed", refresh);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const handleLogout = async () => {
     setLoggingOut(true);
     const result = await apiFetch("/api/auth/logout", { method: "POST" }).catch(
@@ -430,17 +390,13 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
   if (!user) return null;
 
-  const visibleNav = NAV_ITEMS.filter(
-    (item) =>
-      item.roles.includes(user.role) ||
-      (item.requiredPermission &&
-        (user.permissions ?? []).includes(item.requiredPermission))
-  );
-  const allowed = visibleNav.some(
-    (item) =>
-      item.href === pathname ||
-      (item.href !== "/dashboard" && pathname.startsWith(`${item.href}/`))
-  );
+  const visibleNav = NAV_ITEMS.filter(item => canVisit(user, item.href) &&
+    // Platform staff use the grouped menu; tenant users also have direct shortcuts.
+    (!item.href.startsWith("/dashboard/onboarding/") || user.departmentId || user.cloudProviderId));
+  const subNavigation = ONBOARDING_SUB_ITEMS.filter(item => canVisit(user, item.href) &&
+    (item.href === "/dashboard/onboarding" || !visibleNav.some(nav => nav.href === item.href)));
+  const allowed = canVisit(user, pathname);
+  const roleLabel = user.dynamicRoles?.map(role => role.name).join(", ") || t(`roles.${user.role}`);
 
   return (
     <SessionQueries
@@ -449,6 +405,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         user.role,
         user.departmentId,
         user.cloudProviderId,
+        user.permissions,
+        user.dynamicRoles,
       ])}
       user={user}
       paths={visibleNav.map((n) => n.href)}
@@ -497,7 +455,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
             <div className="flex items-center justify-end gap-2 sm:gap-3 min-w-0 flex-1">
               <span className="hidden xl:inline-flex items-center text-xs font-medium text-slate-500 pr-2 border-r border-slate-200 whitespace-nowrap">
-                {t(`roles.${user.role}`)}
+                {roleLabel}
               </span>
 
               {/* Unified Profile Tray (Desktop & Mobile): Profile, Guide, Help, Theme, Language & Logout */}
@@ -546,7 +504,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                           {user.email}
                         </div>
                         <div className="pt-1 text-[10px] font-bold uppercase tracking-wider text-[#b94700] leading-snug break-words">
-                          {t(`roles.${user.role}`)}
+                          {roleLabel}
                         </div>
                       </div>
 
@@ -699,7 +657,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                         ? pathname === "/dashboard"
                         : pathname.startsWith(item.href);
                     const subItems = isOnboarding
-                      ? ONBOARDING_SUB_ITEMS.filter((s) => s.visible(user.role))
+                      ? subNavigation
                       : [];
                     return (
                       <div key={item.href} className="space-y-0.5">
@@ -826,7 +784,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                         {t("dashboard.roleBadge")}
                       </div>
                       <div className="font-bold text-xs text-[#190e09] leading-snug break-words">
-                        {t(`roles.${user.role}`)}
+                        {roleLabel}
                       </div>
                       {user.department && (
                         <div className="text-slate-600 text-[11px] font-medium leading-snug break-words">
@@ -841,7 +799,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                     </>
                   ) : (
                     <span
-                      title={t(`roles.${user.role}`)}
+                      title={roleLabel}
                       className="text-[10px] font-extrabold tracking-tight text-[#b94700]"
                     >
                       {user.role.slice(0, 3)}
@@ -915,9 +873,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                             ? pathname === "/dashboard"
                             : pathname.startsWith(item.href);
                         const subItems = isOnboarding
-                          ? ONBOARDING_SUB_ITEMS.filter((s) =>
-                              s.visible(user.role),
-                            )
+                          ? subNavigation
                           : [];
                         return (
                           <div key={item.href} className="space-y-1">
@@ -993,7 +949,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                         {t("dashboard.roleBadge")}
                       </div>
                       <div className="font-bold leading-snug break-words">
-                        {t(`roles.${user.role}`)}
+                        {roleLabel}
                       </div>
                       {user.department && (
                         <div className="text-slate-600 text-[11px] font-medium leading-snug break-words">
@@ -1058,7 +1014,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           <PortalHelpDrawer
             open={helpOpen}
             onClose={() => setHelpOpen(false)}
-            role={user.role}
+            user={user}
           />
           <Toaster />
         </div>

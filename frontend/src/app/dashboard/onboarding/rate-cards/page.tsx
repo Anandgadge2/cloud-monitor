@@ -1,5 +1,7 @@
 "use client";
 
+import { can, canVisit } from "@/lib/access";
+
 import React, { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -77,10 +79,9 @@ function gstInclusiveINR(unitRate: string, gstPercent: string): string {
 
 export default function RateCardsOnboardingPage() {
   const { user } = useDashboardUser();
-  const isAdmin =
-    user.role === "MAHAIT_ADMIN" || user.role === "MAHAIT_REVIEWER";
-  const canUpload =
-    user.role === "MAHAIT_ADMIN" || user.role === "CSP_PROVIDER";
+  const canView = canVisit(user, "/dashboard/onboarding/rate-cards");
+  const canApprove = can(user, "rates:approve");
+  const canUpload = can(user, "rates:manage");
 
   const queryClient = useQueryClient();
   const [selectedId, setSelectedId] = useState("");
@@ -109,6 +110,7 @@ export default function RateCardsOnboardingPage() {
 
   const handleSingleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canUpload) return;
     if (!activeId) return;
     setSingleError(null);
     const rate = Number(singleForm.unitRate);
@@ -284,6 +286,7 @@ export default function RateCardsOnboardingPage() {
 
   const handleSaveEditSku = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canUpload) return;
     if (!activeId || !editingSku) return;
     setEditSubmittedOnce(true);
     setEditError(null);
@@ -331,7 +334,7 @@ export default function RateCardsOnboardingPage() {
   };
 
   const providersQuery = useResource<{ providers: CloudProviderRecord[] }>(
-    "/api/providers",
+    canView ? "/api/providers?view=options" : null,
   );
   const providers = useMemo(
     () => providersQuery.data?.providers ?? [],
@@ -341,17 +344,18 @@ export default function RateCardsOnboardingPage() {
   const selectedProvider = providers.find((p) => p.id === activeId) ?? null;
 
   useEffect(() => {
+    if (!canView) return;
     for (const p of providers.slice(0, 6)) {
       void queryClient.prefetchQuery(
         portalQuery(`/api/providers/${p.id}/rate-cards`),
       );
     }
-  }, [providers, queryClient]);
+  }, [providers, queryClient, canView]);
 
   const rateCardQuery = useResource<{
     rateCards?: RateCardItemRecord[];
     items?: RateCardItemRecord[];
-  }>(activeId ? `/api/providers/${activeId}/rate-cards` : null);
+  }>(canView && activeId ? `/api/providers/${activeId}/rate-cards` : null);
   const items = useMemo(
     () => rateCardQuery.data?.rateCards ?? rateCardQuery.data?.items ?? [],
     [rateCardQuery.data],
@@ -388,6 +392,7 @@ export default function RateCardsOnboardingPage() {
   };
 
   const handleToggleApprove = async (item: RateCardItemRecord) => {
+    if (!canApprove) return;
     setFeedback(null);
     if (!item.updatedAt) {
       setFeedback({
@@ -551,6 +556,7 @@ export default function RateCardsOnboardingPage() {
 
   const handleUploadCsv = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canUpload) return;
     if (!activeId) return;
     setFeedback(null);
     setModalError(null);
@@ -570,7 +576,7 @@ export default function RateCardsOnboardingPage() {
         type: "success",
         text:
           user.role === "MAHAIT_ADMIN"
-            ? `Uploaded ${csvRowCount} SKU(s) from ${csvFileName || "CSV"}. A second officer (MahaIT Reviewer or another Admin) must approve these SKUs.`
+            ? `Uploaded ${csvRowCount} SKU(s) from ${csvFileName || "CSV"}. Review the pending SKUs before approval.`
             : `Uploaded ${csvRowCount} SKU(s) from ${csvFileName || "CSV"} for MahaIT verification.`,
       });
       setModalOpen(false);
@@ -582,6 +588,8 @@ export default function RateCardsOnboardingPage() {
       setSubmitting(false);
     }
   };
+
+  if (!canView) return null;
 
   return (
     <div className="space-y-6">
@@ -882,7 +890,7 @@ export default function RateCardsOnboardingPage() {
                         onClick={() => setSelectedSku(item)}
                         label={`View details for ${item.skuCode}`}
                       />
-                      {isAdmin && (
+                      {canApprove && (
                         <button
                           type="button"
                           disabled={busyId === item.id}
@@ -970,7 +978,7 @@ export default function RateCardsOnboardingPage() {
       />
 
       <Modal
-        open={!!editingSku}
+        open={canUpload && !!editingSku}
         onClose={() => {
           setEditingSku(null);
           setEditError(null);
@@ -1285,7 +1293,7 @@ export default function RateCardsOnboardingPage() {
       </Modal>
 
       <Modal
-        open={modalOpen}
+        open={canUpload && modalOpen}
         onClose={() => {
           setModalOpen(false);
           resetCsvUpload();
@@ -1454,7 +1462,7 @@ export default function RateCardsOnboardingPage() {
           </div>
         </form>
       </Modal>
-      {singleModalOpen &&
+      {canUpload && singleModalOpen &&
         typeof document !== "undefined" &&
         createPortal(
           <div

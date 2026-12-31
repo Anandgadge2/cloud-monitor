@@ -1,5 +1,7 @@
 "use client";
 
+import type { AuthUser } from "@/types/portal";
+import { can } from "@/lib/access";
 import React, { useState } from "react";
 import * as XLSX from "xlsx";
 import { Download, FileSpreadsheet, FileText, ShieldAlert } from "lucide-react";
@@ -18,15 +20,18 @@ const REPORT_TYPES = [
 ] as const;
 
 export function OfficeReportsAuditTab({
+  user,
   officers,
   mr,
   isDemo,
 }: {
+  user: AuthUser;
   officers: OfficerRecord[];
   mr: boolean;
   isDemo: boolean;
 }) {
-  const auditQuery = useResource<{ logs: AuditLogRecord[] }>("/api/office/audit");
+  const canAudit = can(user, "audit:read");
+  const auditQuery = useResource<{ logs: AuditLogRecord[] }>(canAudit ? "/api/office/audit" : null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const exportDemoSheet = (type: string, format: "csv" | "xlsx") => {
@@ -87,7 +92,7 @@ export function OfficeReportsAuditTab({
       )}
 
       {/* Report Export Grid */}
-      <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
+      {can(user, "reports:read") && <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
         {REPORT_TYPES.map((rep) => (
           <div
             key={rep.key}
@@ -125,10 +130,10 @@ export function OfficeReportsAuditTab({
             </div>
           </div>
         ))}
-      </div>
+      </div>}
 
       {/* Scoped Immutable Audit History */}
-      <section className="rounded-[2px] border border-slate-300 bg-white overflow-x-auto">
+      {canAudit && <section className="rounded-[2px] border border-slate-300 bg-white overflow-x-auto">
         <div className="px-4 py-3 bg-[#faf9f7] border-b border-slate-300 flex items-center justify-between gap-2">
           <h3 className="text-xs font-bold uppercase tracking-wider text-[#140b07] inline-flex items-center gap-1.5">
             <ShieldAlert className="w-4 h-4 text-[#b94700]" />
@@ -164,7 +169,7 @@ export function OfficeReportsAuditTab({
             ))}
           </tbody>
         </table>
-      </section>
+      </section>}
     </div>
   );
 }

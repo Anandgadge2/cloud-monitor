@@ -1,4 +1,5 @@
 "use client";
+import { can, canVisit } from "@/lib/access";
 import { downloadBoqTemplate, serviceRows } from "@/lib/serviceSheet";
 
 import { usePagedList } from "@/components/dashboard/PagedList";
@@ -153,19 +154,16 @@ function RequisitionsContent() {
   const { locale } = useAppLocale();
   const { user } = useDashboardUser();
 
-  const canBuild =
-    user.role === "DEPT_NODAL_OFFICER" || user.role === "MAHAIT_ADMIN";
-  const isDeptUser =
-    user.role === "DEPT_NODAL_OFFICER" || user.role === "DEPT_APPROVING_AUTH";
-  const isApprovingAuth = user.role === "DEPT_APPROVING_AUTH";
+  const canBuild = can(user, "requisitions:create");
+  const canDeptApprove = can(user, "requisitions:dept_approve");
+  const canDeptReview = can(user, "requisitions:dept_review", "requisitions:dept_approve");
   const isCsp = user.role === "CSP_PROVIDER";
-  const isReviewer =
-    user.role === "MAHAIT_REVIEWER" || user.role === "MAHAIT_ADMIN";
-  const canSanction =
-    isApprovingAuth ||
-    user.role === "MAHAIT_ADMIN";
-  const canDecideQuotation =
-    isDeptUser || user.role === "MAHAIT_ADMIN";
+  const canSubmitQuotation = can(user, "quotations:submit");
+  const canReview = can(user, "requisitions:tech_review");
+  const canSanction = can(user, "workorders:issue");
+  const canDecideQuotation = can(user, "quotations:approve");
+  const canReadOrders = can(user, "requisitions:read");
+  const canSeePayments = canVisit(user, "/dashboard/payments");
 
   const statusParam = searchParams.get("status");
   const initialStatus: "ALL" | RequisitionStatus =
@@ -220,7 +218,7 @@ function RequisitionsContent() {
     statusFilter,
   );
   const orders = usePagedList<WorkOrderRecord>(
-    activeTab === "workorders" ? "/api/work-orders" : null,
+    canReadOrders && activeTab === "workorders" ? "/api/work-orders" : null,
     "workOrders",
     searchQuery,
   );
@@ -232,7 +230,7 @@ function RequisitionsContent() {
     "projects",
   );
   const providerQuery = useOptions<CloudProviderRecord>(
-    builder || (isReviewer && activeTab === "workflow")
+    builder || (canReview && activeTab === "workflow")
       ? "/api/providers?view=options"
       : null,
     "providers",
@@ -567,8 +565,11 @@ function RequisitionsContent() {
     }
   };
 
-  const handleSubmitQuotation = async (req: RequisitionRecord) => {
-    const form = quoteFormMap[req.id];
+  const handleSubmitQuotation = async (
+    req: RequisitionRecord,
+    providerId: string,
+    form: (typeof quoteFormMap)[string],
+  ) => {
     const monthlyCost = form?.monthlyCost?.trim();
     if (!monthlyCost || Number(monthlyCost) <= 0) {
       setFeedback({
@@ -584,6 +585,7 @@ function RequisitionsContent() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          cloudProviderId: providerId,
           quotationNo: form?.quotationNo?.trim() || undefined,
           monthlyCost,
           validUntil: form?.validUntil || undefined,
@@ -688,11 +690,11 @@ function RequisitionsContent() {
               label: t("requisitions.tabWorkflow"),
               icon: FileSpreadsheet,
             },
-            {
+            ...(canReadOrders ? [{
               key: "workorders" as ReqTab,
               label: t("requisitions.tabWorkOrders"),
               icon: FileCheck2,
-            },
+            }] : []),
           ]}
         />
       </header>
@@ -1717,7 +1719,7 @@ function RequisitionsContent() {
 
                     <RequisitionStepper status={req.status} locale={locale} />
 
-                    {user.role !== "CSP_PROVIDER" && <History id={req.id} />}
+                    {!isCsp && <History id={req.id} />}
                     {req.scrutinyRemarks && (
                       <div className="text-xs bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-slate-700">
                         <strong>{t("requisitions.scrutinyRemarks")}:</strong>{" "}
@@ -1879,7 +1881,7 @@ function RequisitionsContent() {
                     )}
 
                     {/* MahaIT Panel: Recommend Requisition to Approved CSP(s) */}
-                    {isReviewer &&
+                    {canReview &&
                       [
                         "DEPT_APPROVED",
                         "TECH_APPROVED",
@@ -1956,17 +1958,14 @@ function RequisitionsContent() {
                       )}
 
                     {/* CSP Panel: Submit Formal Quotation */}
-                    {isCsp &&
+                    {canSubmitQuotation &&
                       (req.status === "RECOMMENDED_TO_CSP" ||
                         req.status === "QUOTATION_SUBMITTED") &&
-                      (() => {
-                        const myInvite = req.quotations?.find(
-                          (q) => q.cloudProviderId === user.cloudProviderId,
-                        );
-                        if (!myInvite || myInvite.status === "ACCEPTED") {
+                      req.quotations?.map((myInvite) => {
+                        if ((isCsp && myInvite.cloudProviderId !== user.cloudProviderId) || myInvite.status === "ACCEPTED") {
                           return null;
                         }
-                        const form = quoteFormMap[req.id] ?? {
+                        const form = quoteFormMap[myInvite.id] ?? {
                           quotationNo: myInvite.quotationNo || "",
                           monthlyCost: myInvite.monthlyCost || "",
                           validUntil: myInvite.validUntil
@@ -1980,9 +1979,10 @@ function RequisitionsContent() {
                             ? monthlyNum * req.durationMonths * 1.18
                             : 0;
                         return (
-                          <div className="pt-3 border-t border-slate-200/80 space-y-3 bg-[#faf9f7] -mx-5 px-5 py-3">
+                          <div key={myInvite.id} className="pt-3 border-t border-slate-200/80 space-y-3 bg-[#faf9f7] -mx-5 px-5 py-3">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <span className="text-xs font-semibold text-[#190e09]">
+                                {!isCsp && `${myInvite.cloudProvider?.name ?? myInvite.cloudProviderId}: `}
                                 {myInvite.status === "SUBMITTED"
                                   ? "Update your submitted quotation"
                                   : "Submit your quotation for this requisition"}
@@ -2003,7 +2003,7 @@ function RequisitionsContent() {
                                 onChange={(e) =>
                                   setQuoteFormMap((prev) => ({
                                     ...prev,
-                                    [req.id]: {
+                                    [myInvite.id]: {
                                       ...form,
                                       quotationNo: e.target.value,
                                     },
@@ -2020,7 +2020,7 @@ function RequisitionsContent() {
                                 onChange={(e) =>
                                   setQuoteFormMap((prev) => ({
                                     ...prev,
-                                    [req.id]: {
+                                    [myInvite.id]: {
                                       ...form,
                                       monthlyCost: e.target.value,
                                     },
@@ -2034,7 +2034,7 @@ function RequisitionsContent() {
                                 onChange={(e) =>
                                   setQuoteFormMap((prev) => ({
                                     ...prev,
-                                    [req.id]: {
+                                    [myInvite.id]: {
                                       ...form,
                                       validUntil: e.target.value,
                                     },
@@ -2048,7 +2048,7 @@ function RequisitionsContent() {
                                 onChange={(e) =>
                                   setQuoteFormMap((prev) => ({
                                     ...prev,
-                                    [req.id]: {
+                                    [myInvite.id]: {
                                       ...form,
                                       remarks: e.target.value,
                                     },
@@ -2063,7 +2063,7 @@ function RequisitionsContent() {
                                 busyKey === `${req.id}-QUOTE` ||
                                 !(monthlyNum > 0)
                               }
-                              onClick={() => handleSubmitQuotation(req)}
+                              onClick={() => handleSubmitQuotation(req, myInvite.cloudProviderId, form)}
                               className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#b94700] hover:bg-[#963900] disabled:opacity-40 text-white text-xs font-semibold cursor-pointer"
                             >
                               {busyKey === `${req.id}-QUOTE` && (
@@ -2073,11 +2073,11 @@ function RequisitionsContent() {
                             </button>
                           </div>
                         );
-                      })()}
+                      })}
 
                     <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
-                      {(isReviewer ||
-                        isApprovingAuth ||
+                      {(canReview ||
+                        canDeptReview ||
                         canDecideQuotation ||
                         (canBuild && req.status === "MAHAIT_SCRUTINY")) && (
                         <input
@@ -2112,22 +2112,24 @@ function RequisitionsContent() {
                           </button>
                         )}
 
-                      {isApprovingAuth &&
+                      {canDeptReview &&
                         req.status === "SUBMITTED_TO_APPROVING_AUTH" && (
                           <>
-                            <button
-                              type="button"
-                              disabled={busyKey === `${req.id}-DEPT_APPROVE`}
-                              onClick={() =>
-                                handleRequisitionAction(req.id, "DEPT_APPROVE")
-                              }
-                              className="h-9 inline-flex items-center gap-1.5 px-4 rounded-lg bg-[#190e09] hover:bg-[#b94700] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer transition-colors"
-                            >
-                              {busyKey === `${req.id}-DEPT_APPROVE` && (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                              )}
-                              {t("requisitions.deptApprove")}
-                            </button>
+                            {canDeptApprove && (
+                              <button
+                                type="button"
+                                disabled={busyKey === `${req.id}-DEPT_APPROVE`}
+                                onClick={() =>
+                                  handleRequisitionAction(req.id, "DEPT_APPROVE")
+                                }
+                                className="h-9 inline-flex items-center gap-1.5 px-4 rounded-lg bg-[#190e09] hover:bg-[#b94700] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer transition-colors"
+                              >
+                                {busyKey === `${req.id}-DEPT_APPROVE` && (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                                )}
+                                {t("requisitions.deptApprove")}
+                              </button>
+                            )}
                             <button
                               type="button"
                               disabled={busyKey === `${req.id}-REJECT`}
@@ -2144,7 +2146,7 @@ function RequisitionsContent() {
                           </>
                         )}
 
-                      {isReviewer &&
+                      {canReview &&
                         (req.status === "DEPT_APPROVED" ||
                           req.status === "FINANCE_SANCTIONED") && (
                           <>
@@ -2195,7 +2197,7 @@ function RequisitionsContent() {
                           </button>
                         )}
 
-                      {req.status === "WORK_ORDER_ISSUED" && (
+                      {canSeePayments && req.status === "WORK_ORDER_ISSUED" && (
                         <Link
                           href="/dashboard/payments"
                           className="h-9 inline-flex items-center gap-1.5 px-4 rounded-lg bg-[#b94700] hover:bg-[#963900] text-white text-xs font-semibold transition-colors"
@@ -2211,7 +2213,7 @@ function RequisitionsContent() {
           )}
 
           {/* Tab 3: Issued Work Orders */}
-          {activeTab === "workorders" && (
+          {canReadOrders && activeTab === "workorders" && (
             <div className="rounded-2xl bg-white border border-slate-200/90 shadow-2xs overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="mobile-records w-full text-left text-xs">

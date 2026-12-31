@@ -22,131 +22,28 @@ export async function requireAuth(
     apiError(res, 'Authentication required', 401);
     return;
   }
+  if ((user.role.startsWith('DEPT_') && !user.departmentId) ||
+      (user.role === Role.CSP_PROVIDER && !user.cloudProviderId)) {
+    apiError(res, 'Missing organisation assignment', 403);
+    return;
+  }
   req.user = user;
   next();
 }
 
-export function requireRole(allowedRoles: Role[]): RequestHandler {
-  return async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const user = req.user ?? (await getSessionUser(req));
-      if (!user) {
-        apiError(res, 'Authentication required', 401);
-        return;
-      }
-      req.user = user;
+export function hasPermission(user: Pick<SessionPayload, 'role' | 'permissions'>, ...keys: string[]): boolean {
+  return user.role === Role.MAHAIT_ADMIN || keys.some(key => user.permissions?.includes(key));
+}
 
-      // A missing tenant must never turn a scoped list into an unfiltered read.
-      const department =
-        user.role === Role.DEPT_NODAL_OFFICER ||
-        user.role === Role.DEPT_APPROVING_AUTH;
-      if (
-        (department && !user.departmentId) ||
-        (user.role === Role.CSP_PROVIDER && !user.cloudProviderId)
-      ) {
-        apiError(res, 'Missing organisation assignment', 403);
-        return;
-      }
-
-      if (allowedRoles.length > 0 && !allowedRoles.includes(user.role)) {
-        apiError(
-          res,
-          `Forbidden: role ${user.role} is not permitted for this operation`,
-          403
-        );
-        return;
-      }
-      next();
-    } catch (err) {
-      next(err);
-    }
+// Always mount after requireAuth. Role labels never override revoked grants.
+export function requireAnyPermission(...keys: string[]): RequestHandler {
+  return (req, res, next) => {
+    if (!req.user) return apiError(res, 'Authentication required', 401);
+    if (!hasPermission(req.user, ...keys)) return apiError(res, 'Permission denied', 403);
+    next();
   };
 }
 
-export function requirePermission(permissionKey: string): RequestHandler {
-  return async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const user = req.user ?? (await getSessionUser(req));
-      if (!user) {
-        apiError(res, 'Authentication required', 401);
-        return;
-      }
-      req.user = user;
-
-      const department =
-        user.role === Role.DEPT_NODAL_OFFICER ||
-        user.role === Role.DEPT_APPROVING_AUTH;
-      if (
-        (department && !user.departmentId) ||
-        (user.role === Role.CSP_PROVIDER && !user.cloudProviderId)
-      ) {
-        apiError(res, 'Missing organisation assignment', 403);
-        return;
-      }
-
-      if (user.role === Role.MAHAIT_ADMIN) {
-        next();
-        return;
-      }
-
-      const perms = user.permissions ?? [];
-      if (!perms.includes(permissionKey)) {
-        apiError(
-          res,
-          `Forbidden: missing required permission "${permissionKey}"`,
-          403
-        );
-        return;
-      }
-      next();
-    } catch (err) {
-      next(err);
-    }
-  };
-}
-
-export function requireRoleOrPermission(
-  allowedRoles: Role[],
-  permissionKey: string
-): RequestHandler {
-  return async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const user = req.user ?? (await getSessionUser(req));
-      if (!user) {
-        apiError(res, 'Authentication required', 401);
-        return;
-      }
-      req.user = user;
-
-      const department =
-        user.role === Role.DEPT_NODAL_OFFICER ||
-        user.role === Role.DEPT_APPROVING_AUTH;
-      if (
-        (department && !user.departmentId) ||
-        (user.role === Role.CSP_PROVIDER && !user.cloudProviderId)
-      ) {
-        apiError(res, 'Missing organisation assignment', 403);
-        return;
-      }
-
-      if (user.role === Role.MAHAIT_ADMIN) {
-        next();
-        return;
-      }
-
-      const hasRole = allowedRoles.includes(user.role);
-      const hasPerm = (user.permissions ?? []).includes(permissionKey);
-      if (!hasRole && !hasPerm) {
-        apiError(
-          res,
-          `Forbidden: requires role or permission "${permissionKey}"`,
-          403
-        );
-        return;
-      }
-      next();
-    } catch (err) {
-      next(err);
-    }
-  };
+export function requirePermission(key: string): RequestHandler {
+  return requireAnyPermission(key);
 }

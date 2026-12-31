@@ -1,5 +1,7 @@
 "use client";
 
+import { can, canVisit } from "@/lib/access";
+
 import React, { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -51,22 +53,23 @@ import type {
 
 export default function ProjectsOnboardingPage() {
   const { user } = useDashboardUser();
-  const canCreate =
-    user.role === "MAHAIT_ADMIN" ||
-    user.role === "DEPT_NODAL_OFFICER" ||
-    user.role === "DEPT_APPROVING_AUTH";
+  const canView = canVisit(user, "/dashboard/onboarding/projects");
+  const canCreate = can(user, "projects:manage");
+  const canDelete = can(user, "projects:delete");
 
-  const projQuery = useResource<{ projects: ProjectRecord[] }>("/api/projects");
+  const projQuery = useResource<{ projects: ProjectRecord[] }>(canView ? "/api/projects" : null);
   const deptQuery = useResource<{ departments: DepartmentRecord[] }>(
-    "/api/departments",
+    canCreate ? "/api/departments?view=options" : null,
   );
   const projects = useMemo(
     () => projQuery.data?.projects ?? [],
     [projQuery.data],
   );
   const departments = useMemo(
-    () => deptQuery.data?.departments ?? [],
-    [deptQuery.data],
+    () => deptQuery.data?.departments ?? Array.from(new Map(
+      projects.flatMap(p => p.department ? [[p.department.id, p.department] as const] : []),
+    ).values()),
+    [deptQuery.data, projects],
   );
   const loading = projQuery.isPending;
   const [search, setSearch] = useState("");
@@ -85,11 +88,9 @@ export default function ProjectsOnboardingPage() {
   );
   const [deleteTarget, setDeleteTarget] = useState<ProjectRecord | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const canDelete =
-    user.role === "MAHAIT_ADMIN" || user.role === "DEPT_APPROVING_AUTH";
 
   const handleConfirmDelete = async () => {
-    if (!deleteTarget) return;
+    if (!canDelete || !deleteTarget) return;
     setDeleting(true);
     try {
       const data = await apiJson<{
@@ -187,7 +188,7 @@ export default function ProjectsOnboardingPage() {
   }, [modalOpen, submitting]);
 
   const loadData = async () => {
-    await Promise.all([projQuery.refetch(), deptQuery.refetch()]);
+    await Promise.all([projQuery.refetch(), canCreate && deptQuery.refetch()]);
   };
 
   const filtered = useMemo(() => {
@@ -258,6 +259,7 @@ export default function ProjectsOnboardingPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canCreate) return;
     setSubmittedOnce(true);
     setFeedback(null);
     setModalError(null);
@@ -327,6 +329,8 @@ export default function ProjectsOnboardingPage() {
     (sum, p) => sum + Number(p.sanctionedBudget || 0),
     0,
   );
+
+  if (!canView) return null;
 
   return (
     <div className="space-y-6">
@@ -678,7 +682,7 @@ export default function ProjectsOnboardingPage() {
       />
 
       {/* Modal */}
-      {modalOpen &&
+      {canCreate && modalOpen &&
         typeof document !== "undefined" &&
         createPortal(
           <div
@@ -762,7 +766,7 @@ export default function ProjectsOnboardingPage() {
                       )}
                     >
                       <option value="">Select Department</option>
-                      {departments.map((d) => (
+                      {deptQuery.data?.departments.map((d) => (
                         <option
                           key={d.id}
                           value={d.id}
@@ -1074,7 +1078,7 @@ export default function ProjectsOnboardingPage() {
           </div>,
           document.body,
         )}
-      {deleteTarget &&
+      {canDelete && deleteTarget &&
         typeof document !== "undefined" &&
         createPortal(
           <div

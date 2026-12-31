@@ -1,5 +1,7 @@
 "use client";
 
+import { can, canVisit } from "@/lib/access";
+
 import React, { useMemo, useState } from "react";
 import {
   AlertTriangle,
@@ -84,10 +86,11 @@ const DEPT_HEADER_ALIASES: Record<string, string> = {
 
 export default function DepartmentsOnboardingPage() {
   const { user } = useDashboardUser();
-  const canCreate = user.role === "MAHAIT_ADMIN";
+  const canView = canVisit(user, "/dashboard/onboarding/departments");
+  const canCreate = can(user, "departments:create");
 
   const deptQuery = useResource<{ departments: DepartmentRecord[] }>(
-    "/api/departments",
+    canView ? "/api/departments" : null,
   );
   const departments = useMemo(
     () => deptQuery.data?.departments ?? [],
@@ -225,7 +228,7 @@ export default function DepartmentsOnboardingPage() {
   }, [bulkCsv]);
 
   const handleKycUpload = async (file: File | undefined) => {
-    if (!file) return;
+    if (!canCreate || !file) return;
     setKycUploading(true);
     setKycUploadError(null);
     try {
@@ -315,6 +318,7 @@ export default function DepartmentsOnboardingPage() {
 
   const handleSingleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canCreate) return;
     setSubmittedOnce(true);
     setFeedback(null);
     setModalError(null);
@@ -386,6 +390,7 @@ export default function DepartmentsOnboardingPage() {
 
   const handleBulkSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canCreate) return;
     setSubmitting(true);
     setFeedback(null);
     setModalError(null);
@@ -509,6 +514,8 @@ export default function DepartmentsOnboardingPage() {
 
   const approvedCount = departments.filter((d) => d.status === "APPROVED").length;
   const pendingCount = departments.filter((d) => d.status === "PENDING").length;
+
+  if (!canView) return null;
 
   return (
     <div className="space-y-6">
@@ -799,7 +806,7 @@ export default function DepartmentsOnboardingPage() {
 
       {/* Modal: Single or Bulk Multiple Departments */}
       <Modal
-        open={modalOpen}
+        open={modalOpen && canCreate}
         onClose={closeModal}
         busy={submitting}
         size="xl"

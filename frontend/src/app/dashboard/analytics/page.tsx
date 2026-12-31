@@ -1,5 +1,7 @@
 "use client";
 
+import { useDashboardUser } from "@/components/layout/DashboardShell";
+import { can } from "@/lib/access";
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import Decimal from "decimal.js";
@@ -106,7 +108,8 @@ function exportCsv(rows: Row[]) {
 }
 
 export default function Analytics() {
-  const query = useResource<{ rows: Row[] }>("/api/analytics");
+  const { user } = useDashboardUser();
+  const query = useResource<{ rows: Row[] }>(can(user, "reports:read") ? "/api/analytics" : null);
   const mr = useAppLocale().locale === "mr";
 
   const [search, setSearch] = useState("");

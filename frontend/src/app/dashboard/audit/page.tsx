@@ -1,5 +1,6 @@
 "use client";
 
+import { can } from "@/lib/access";
 import React, { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
@@ -105,9 +106,10 @@ export default function AuditPage() {
   const mr = locale === "mr";
   const { user } = useDashboardUser();
 
-  const canViewLogs = user.role !== "DEPT_APPROVING_AUTH";
-
-  const [activeTab, setActiveTab] = useState<AuditTab>("aging");
+  const canViewLogs = can(user, "audit:read");
+  const canViewReports = can(user, "reports:read");
+  const [selectedTab, setActiveTab] = useState<AuditTab>("aging");
+  const activeTab = !canViewReports ? "logs" : selectedTab === "logs" && !canViewLogs ? "aging" : selectedTab;
   const [searchQuery, setSearchQuery] = useState("");
   const [bucketFilter, setBucketFilter] = useState<AgingBucket>("ALL");
   const [actionFilter, setActionFilter] = useState("");
@@ -120,9 +122,9 @@ export default function AuditPage() {
   const [selectedLog, setSelectedLog] = useState<AuditLogRecord | null>(null);
 
   const report = useResource<Record<string, number>>(
-    "/api/reports/pending-payments?view=buckets",
+    canViewReports ? "/api/reports/pending-payments?view=buckets" : null,
   );
-  const analyticsQuery = useResource<{ rows: AnalyticsRow[] }>("/api/analytics");
+  const analyticsQuery = useResource<{ rows: AnalyticsRow[] }>(canViewReports && activeTab === "reports" ? "/api/analytics" : null);
 
   const aging = usePagedList<InvoiceRecord>(
     activeTab === "aging" ? "/api/reports/pending-payments" : null,
@@ -133,7 +135,7 @@ export default function AuditPage() {
   const filteredPending = aging.items;
 
   const logs = usePagedList<AuditLogRecord>(
-    activeTab === "logs" ? "/api/audit-logs" : null,
+    canViewLogs && activeTab === "logs" ? "/api/audit-logs" : null,
     "auditLogs",
     actionFilter,
     "ALL",
@@ -383,6 +385,8 @@ export default function AuditPage() {
     return "bg-rose-50 text-rose-700 border-rose-200";
   };
 
+  if (!canViewLogs && !canViewReports) return null;
+
   return (
     <div className="space-y-6">
       {/* Enterprise Header */}
@@ -478,10 +482,10 @@ export default function AuditPage() {
             label: mr ? "अहवाल डाउनलोड" : "Report Builder",
             icon: BarChart3,
           },
-        ]}
+        ].filter(tab => canViewReports || tab.key === "logs")}
       />
 
-      {report.isError && <Retry retry={() => void report.refetch()} />}
+      {canViewReports && report.isError && <Retry retry={() => void report.refetch()} />}
 
       <SmoothTabPanel panelKey={activeTab}>
         {activeTab === "aging" && (

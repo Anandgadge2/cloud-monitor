@@ -18,12 +18,34 @@ function destination() {
     ? next
     : "/dashboard";
 }
+
+type Step = "login" | "verify" | "forgot-password" | "reset-password" | "first-password";
+
+function normalizeIdentifier(value: string) {
+  const input = value.trim();
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input)) return input;
+  return input.replace(/[\s()-]/g, "").match(/^(?:\+?91|0)?([6-9]\d{9})$/)?.[1];
+}
+
 export default function LoginPage() {
   const c = useCopy();
   const t = useTranslations();
   const router = useRouter();
   const interacting = React.useRef(false);
-  const [verify, setVerify] = useState(false);
+  const [step, setStep] = useState<Step>("login");
+  const [changeToken, setChangeToken] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [notice, setNotice] = useState("");
+  const [cooldown, setCooldown] = useState(0);
+  const changing = step === "reset-password" || step === "first-password";
+  const signingIn = step === "login" || step === "verify";
+  const coolingDown = step === "forgot-password" && cooldown > 0;
+
+  useEffect(() => {
+    if (!cooldown) return;
+    const timer = window.setTimeout(() => setCooldown(cooldown - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [cooldown]);
   const [otp, setOtp] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -54,59 +76,103 @@ export default function LoginPage() {
     };
   }, [router]);
 
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (loading) return;
+  function goTo(next: Step) {
+    interacting.current = true;
+    setStep(next);
+    setNotice("");
+    setError(null);
+    setOtp("");
+    setChangeToken("");
+    setShowPassword(false);
+    setConfirmation("");
+    if (next !== "verify") setPassword("");
+  }
+
+  async function submit(action: Step) {
+    if (loading || (action === "forgot-password" && cooldown > 0)) return;
     interacting.current = true;
     setError(null);
+    setNotice("");
+    const identifier = normalizeIdentifier(email);
+    if (!identifier) {
+      setError(c("Enter a valid email or 10-digit Indian mobile number.", "वैध ईमेल किंवा १० अंकी भारतीय मोबाईल क्रमांक भरा."));
+      return;
+    }
+    if ((action === "first-password" || action === "reset-password") && password !== confirmation) {
+      setError(c("The passwords do not match.", "पासवर्ड जुळत नाहीत."));
+      return;
+    }
+    const payload = {
+      login: { email: identifier, password },
+      verify: { email: identifier, password, otp },
+      "first-password": { changeToken, newPassword: password },
+      "forgot-password": { email: identifier },
+      "reset-password": { email: identifier, code: otp, newPassword: password },
+    }[action];
     setLoading(true);
     try {
-      const res = await apiFetch("/api/auth/login", {
+      const res = await apiFetch(`/api/auth/${action === "verify" ? "login" : action}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: email.trim(),
-          password,
-          ...(verify ? { otp } : {}),
-        }),
+        body: JSON.stringify(payload),
       });
-
-      let json: {
+      const json: {
         details?: { code?: string };
         success?: boolean;
-        error?: string;
-        data?: { user?: AuthUser };
-      } | null = null;
-      const contentType = res.headers.get("content-type") || "";
-      if (contentType.includes("application/json")) {
-        json = await res.json().catch(() => null);
-      }
+        data?: { user?: AuthUser; mustChangePassword?: boolean; changeToken?: string };
+      } | null = await res.json().catch(() => null);
 
-      if (res.status === 401 && json?.details?.code === "MFA_REQUIRED") {
-        setVerify(true);
-        setShowPassword(false);
-        setLoading(false);
+      if (res.status === 401 && action === "login" && json?.details?.code === "MFA_REQUIRED") {
+        goTo("verify");
         return;
       }
-      if (res.status === 400 || res.status === 401) {
-        setError(json?.error || t("login.invalidCredentials"));
-        setLoading(false);
+      if (res.status === 429) {
+        setError(c("Too many attempts. Please try again later.", "अनेक प्रयत्न झाले आहेत. कृपया नंतर पुन्हा प्रयत्न करा."));
         return;
       }
-
       if (!res.ok || !json?.success) {
-        setError(json?.error || t("login.backendUnavailable"));
-        setLoading(false);
+        if (res.status >= 500 || !json) throw new Error();
+        const messages = {
+          login: c("Check your email or mobile number and password.", "ईमेल किंवा मोबाईल क्रमांक आणि पासवर्ड तपासा."),
+          verify: c("Check your authenticator code and try again.", "प्रमाणीकरण कोड तपासून पुन्हा प्रयत्न करा."),
+          "first-password": c("Choose a different password. If your session expired, sign in again.", "वेगळा पासवर्ड निवडा. सत्र संपले असल्यास पुन्हा लॉगिन करा."),
+          "forgot-password": c("Unable to request a code. Please try again later.", "कोड मागवता आला नाही. कृपया नंतर पुन्हा प्रयत्न करा."),
+          "reset-password": c("Check your code and choose a different password. Request a new code if it expired.", "कोड तपासा व वेगळा पासवर्ड निवडा. मुदत संपल्यास नवीन कोड मागवा."),
+        };
+        setError(messages[action]);
         return;
       }
-
-      if (json.data?.user) rememberLogin(json.data.user);
-      router.replace(destination());
+      if (action === "forgot-password") {
+        goTo("reset-password");
+        setCooldown(60);
+      } else if (action === "first-password" || action === "reset-password") {
+        goTo("login");
+        setNotice(c("Password updated. Sign in with your new password.", "पासवर्ड बदलला आहे. नवीन पासवर्ड वापरून लॉगिन करा."));
+      } else if (json.data?.mustChangePassword) {
+        if (!json.data.changeToken) throw new Error();
+        goTo("first-password");
+        setChangeToken(json.data.changeToken);
+      } else {
+        if (!json.data?.user) throw new Error();
+        rememberLogin(json.data.user);
+        router.replace(destination());
+        return;
+      }
     } catch {
-      setError(t("login.backendUnavailable"));
+      setError(c("Service temporarily unavailable. Please try again later.", "सेवा तात्पुरती अनुपलब्ध आहे. कृपया नंतर पुन्हा प्रयत्न करा."));
+    } finally {
       setLoading(false);
     }
-  };
+  }
+
+  const [heading, description, button] = {
+    login: [c("Sign in", "लॉगिन"), t("login.subtitle"), t("login.signInBtn")],
+    verify: [c("Verify sign-in", "प्रवेश पडताळणी"), c("Enter the six-digit code from your authenticator app.", "प्रमाणीकरण अ‍ॅपमधील सहा अंकी कोड भरा."), t("login.signInBtn")],
+    "forgot-password": [c("Forgot password?", "पासवर्ड विसरलात?"), c("Enter your registered email or mobile number to request a reset code.", "कोड मागवण्यासाठी नोंदणीकृत ईमेल किंवा मोबाईल क्रमांक भरा."), c("Send code", "कोड पाठवा")],
+    "reset-password": [c("Reset password", "पासवर्ड रीसेट करा"), c("If the account exists, check your registered contact for a six-digit code.", "खाते असल्यास नोंदणीकृत संपर्कावर सहा अंकी कोड तपासा."), c("Reset password", "पासवर्ड रीसेट करा")],
+    "first-password": [c("Set a new password", "नवीन पासवर्ड ठेवा"), c("Replace your temporary password before signing in.", "लॉगिन करण्यापूर्वी तात्पुरता पासवर्ड बदला."), c("Change password", "पासवर्ड बदला")],
+  }[step];
+  const retryIn = c(`Try again in ${cooldown}s`, `${cooldown} सेकंदांनी पुन्हा प्रयत्न करा`);
 
   return (
     <>
@@ -114,7 +180,10 @@ export default function LoginPage() {
       <main className="auth" id="content">
         <form
           className="glass"
-          onSubmit={handleLogin}
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit(step);
+          }}
           onChange={() => {
             interacting.current = true;
           }}
@@ -123,105 +192,89 @@ export default function LoginPage() {
             <span className="h-1.5 w-1.5 bg-[#fe6b02]" aria-hidden="true" />
             {c("MahaIT Official Access", "महाआयटी अधिकृत प्रवेश")}
           </div>
-          <h1>
-            {verify
-              ? c("Verify sign-in", "प्रवेश पडताळणी")
-              : c("Sign in", "लॉगिन")}
-          </h1>
-          <p>
-            {verify
-              ? c(
-                "Enter the six-digit code for " + email,
-                email + " साठी सहा अंकी कोड भरा",
-              )
-              : t("login.subtitle")}
-          </p>
+          <h1>{heading}</h1>
+          <p>{description}</p>
+          {notice && <div role="status" className="mt-4 border border-green-400/50 bg-green-950/70 p-3 text-sm text-green-100">{notice}</div>}
           {error && (
-            <div
-              role="alert"
-              className="mt-4 bg-red-950/70 border border-red-400/50 border-l-2 border-l-red-400 text-red-100 p-3 text-xs rounded-none"
-            >
+            <div role="alert" className="mt-4 border border-red-400/50 bg-red-950/70 p-3 text-sm text-red-100">
               {error}
             </div>
           )}
-
-          {!verify && (
-            <fieldset disabled={loading}>
-              <label htmlFor="email">{t("login.emailLabel")}</label>
-              <input
-                type="email"
-                autoComplete="username"
-                required
-                id="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder={t("login.emailPlaceholder")}
-              />
-              <label htmlFor="password">{t("login.passwordLabel")}</label>
-              <div className="relative">
+          <fieldset key={step} disabled={loading}>
+            {(step === "login" || step === "forgot-password") && (
+              <>
+                <label htmlFor="email">{c("Email or mobile number", "ईमेल किंवा मोबाईल क्रमांक")}</label>
                 <input
-                  type={showPassword ? "text" : "password"}
-                  id="password"
+                  type="text"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
                   required
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={t("login.passwordPlaceholder")}
+                  id="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder={c("Official email or 10-digit mobile", "अधिकृत ईमेल किंवा १० अंकी मोबाईल")}
                 />
-                <button
-                  type="button"
-                  className="absolute right-0 inset-y-0 px-3"
-                  onClick={() => setShowPassword(!showPassword)}
-                  aria-label={t(
-                    showPassword ? "login.hidePassword" : "login.showPassword",
-                  )}
-                >
-                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                </button>
-              </div>
-            </fieldset>
-          )}
-          {verify && (
-            <>
-              <label htmlFor="otp">
-                {c("Verification code", "पडताळणी कोड")}
-              </label>
-              <input
-                type="text"
-                id="otp"
-                required
-                autoFocus
-                pattern="[0-9]{6}"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={6}
-                value={otp}
-                onChange={(e) => setOtp(e.target.value)}
-              />
-            </>
-          )}
-          <button
-            disabled={loading}
-            className="pill orange disabled:opacity-60"
-          >
-            {t(loading ? "login.signingIn" : "login.signInBtn")}
-            <ArrowRight size={20} />
-          </button>
-          {verify && (
-            <button
-              className="mt-4 underline"
-              type="button"
-              disabled={loading}
-              onClick={() => {
-                setVerify(false);
-                setPassword("");
-                setOtp("");
-                setError(null);
-              }}
-            >
-              {c("Use another account", "दुसरे खाते वापरा")}
+              </>
+            )}
+            {(step === "verify" || step === "reset-password") && (
+              <>
+                <label htmlFor="otp">{c("Verification code (OTP)", "पडताळणी कोड (OTP)")}</label>
+                <input
+                  type="text"
+                  id="otp"
+                  required
+                  autoFocus
+                  pattern="[0-9]{6}"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value)}
+                />
+              </>
+            )}
+            {step === "reset-password" && (
+              <button className="mt-2 text-sm underline disabled:opacity-70" type="button" disabled={cooldown > 0} onClick={() => void submit("forgot-password")}>
+                {c("Resend code", "कोड पुन्हा पाठवा")}{cooldown > 0 && ` (${cooldown}s)`}
+              </button>
+            )}
+            {(step === "login" || changing) && (
+              <>
+                <label htmlFor="password">{changing ? c("New password (6–64 characters)", "नवीन पासवर्ड (६–६४ अक्षरे)") : t("login.passwordLabel")}</label>
+                <div className="relative">
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    id="password"
+                    required
+                    autoFocus={step === "first-password"}
+                    minLength={changing ? 6 : undefined}
+                    maxLength={changing ? 64 : undefined}
+                    autoComplete={changing ? "new-password" : "current-password"}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={t("login.passwordPlaceholder")}
+                  />
+                  <button type="button" className="absolute right-0 inset-y-0 px-3" onClick={() => setShowPassword(!showPassword)} aria-label={t(showPassword ? "login.hidePassword" : "login.showPassword")}>
+                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </button>
+                </div>
+              </>
+            )}
+            {changing && (
+              <>
+                <label htmlFor="confirmation">{c("Confirm new password", "नवीन पासवर्ड पुन्हा भरा")}</label>
+                <input type="password" id="confirmation" autoComplete="new-password" required minLength={6} maxLength={64} value={confirmation} onChange={(e) => setConfirmation(e.target.value)} />
+              </>
+            )}
+            <button type="submit" disabled={loading || coolingDown} className="pill orange disabled:opacity-60">
+              {loading ? (signingIn ? t("login.signingIn") : c("Please wait…", "कृपया थांबा…")) : coolingDown ? retryIn : button}
+              <ArrowRight size={20} />
             </button>
-          )}
+            <button className="mb-4 text-sm underline" type="button" onClick={() => goTo(step === "login" ? "forgot-password" : "login")}>
+              {step === "login" ? c("Forgot password?", "पासवर्ड विसरलात?") : c("Back to sign in", "लॉगिनवर परत जा")}
+            </button>
+          </fieldset>
           <p className="text-sm">
             {c(
               "For help with access, contact your portal administrator.",

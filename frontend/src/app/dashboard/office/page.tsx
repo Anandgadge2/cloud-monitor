@@ -1,5 +1,6 @@
 "use client";
 
+import { can, canVisit } from "@/lib/access";
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -42,7 +43,8 @@ export default function OfficeManagementPage() {
   const { user } = useDashboardUser();
   const isDemo = user.id.startsWith("demo-");
 
-  const overviewQuery = useResource<OfficeOverviewPayload>("/api/office/overview");
+  const canReport = can(user, "reports:read", "audit:read");
+  const overviewQuery = useResource<OfficeOverviewPayload>(can(user, "office:read") ? "/api/office/overview" : null);
   const loading = overviewQuery.isPending;
   const summary = overviewQuery.data?.summary ?? null;
   const departments = useMemo(() => overviewQuery.data?.departments ?? [], [overviewQuery.data]);
@@ -76,7 +78,7 @@ export default function OfficeManagementPage() {
           </p>
         </div>
 
-        {user.role === "MAHAIT_ADMIN" && (
+        {canVisit(user, "/dashboard/users") && (
           <Link
             href="/dashboard/users"
             className="inline-flex items-center gap-2 px-4 py-2 rounded-[2px] bg-[#140b07] hover:bg-[#b94700] text-white text-xs font-semibold transition-colors shrink-0 self-start sm:self-end"
@@ -140,8 +142,8 @@ export default function OfficeManagementPage() {
           { key: "hierarchy", label: mr ? "कार्यालय रचना" : "Hierarchy & Directory (D07)", icon: Network },
           { key: "assignments", label: mr ? "प्रकल्प नियुक्त्या" : "Assignments (D08)", icon: FolderKanban },
           { key: "workload", label: mr ? "कार्यभार व पुनर्वाटप" : "Workload & Reassign (D10)", icon: ArrowRightLeft },
-          { key: "reports", label: mr ? "अहवाल व लेखापरीक्षण" : "Reports & Audit (D11)", icon: FileBarChart2 },
-          { key: "handover", label: mr ? "हस्तांतरण (D12)" : "Handover (D12)", icon: ClipboardCheck },
+          ...(canReport ? [{ key: "reports" as const, label: mr ? "अहवाल व लेखापरीक्षण" : "Reports & Audit (D11)", icon: FileBarChart2 }] : []),
+          ...(can(user, "office:configure") ? [{ key: "handover" as const, label: mr ? "हस्तांतरण (D12)" : "Handover (D12)", icon: ClipboardCheck }] : []),
         ]}
       />
 
@@ -156,7 +158,7 @@ export default function OfficeManagementPage() {
         <SmoothTabPanel panelKey={tab}>
           {tab === "queue" && (
             <OfficeMyQueueTab
-              userRole={user.role}
+              user={user}
               officers={officers}
               mr={mr}
               onMutated={refresh}
@@ -164,7 +166,7 @@ export default function OfficeManagementPage() {
           )}
           {tab === "hierarchy" && (
             <OfficeHierarchyTab
-              userRole={user.role}
+              user={user}
               departments={departments}
               offices={offices}
               officers={officers}
@@ -174,7 +176,7 @@ export default function OfficeManagementPage() {
           )}
           {tab === "assignments" && (
             <OfficeAssignmentsTab
-              userRole={user.role}
+              user={user}
               officers={officers}
               mr={mr}
               onMutated={refresh}
@@ -182,22 +184,23 @@ export default function OfficeManagementPage() {
           )}
           {tab === "workload" && (
             <OfficeWorkloadTab
-              userRole={user.role}
+              user={user}
               offices={offices}
               officers={officers}
               mr={mr}
               onMutated={refresh}
             />
           )}
-          {tab === "reports" && (
+          {canReport && tab === "reports" && (
             <OfficeReportsAuditTab
+              user={user}
               officers={officers}
               mr={mr}
               isDemo={isDemo}
             />
           )}
-          {tab === "handover" && (
-            <OfficeHandoverTab userRole={user.role} />
+          {can(user, "office:configure") && tab === "handover" && (
+            <OfficeHandoverTab user={user} />
           )}
         </SmoothTabPanel>
       )}

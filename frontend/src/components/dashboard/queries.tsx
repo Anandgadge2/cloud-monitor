@@ -55,94 +55,17 @@ export function Retry({ retry }: { retry: () => void }) {
     </button>
   );
 }
-function initialReads(path: string, role: AuthUser["role"]) {
-  const list = (resource: string) =>
-    "/api/" +
-    resource +
-    "?limit=" +
-    pageSize +
-    (["work-orders", "requisitions", "invoices"].includes(resource)
-      ? "&view=list"
-      : "") +
-    "&page=1";
+// Warm only the current module's primary list. Secondary calls depend on action grants.
+function initialReads(path: string) {
   switch (path) {
-    case "/dashboard":
-      return [summaryPath];
-    case "/dashboard/onboarding":
-      return role === "CSP_PROVIDER"
-        ? ["/api/providers"]
-        : ["/api/departments", "/api/projects", "/api/providers"];
-    case "/dashboard/onboarding/departments":
-      return role === "CSP_PROVIDER" ? [] : ["/api/departments"];
-    case "/dashboard/onboarding/projects":
-      return role === "CSP_PROVIDER"
-        ? []
-        : ["/api/projects", "/api/departments"];
-    case "/dashboard/onboarding/csps":
-      return ["/api/providers?page=1&limit=100"];
-    case "/dashboard/onboarding/rate-cards":
-      return ["/api/providers"];
-    case "/dashboard/onboarding/verification":
-      return role === "DEPT_APPROVING_AUTH"
-        ? ["/api/projects"]
-        : [
-            "/api/departments",
-            "/api/projects",
-            "/api/providers?page=1&limit=100",
-          ];
-    case "/dashboard/requisitions":
-      return role === "DEPT_NODAL_OFFICER" || role === "MAHAIT_ADMIN"
-        ? [
-            "/api/projects?view=options",
-            "/api/providers?view=options",
-            list("requisitions"),
-          ]
-        : [list("requisitions")];
-    case "/dashboard/payments":
-      return role === "CSP_PROVIDER" || role === "MAHAIT_ADMIN"
-        ? ["/api/work-orders?view=options"]
-        : [list("invoices")];
-    case "/dashboard/operations":
-      return [list("usage")];
-    case "/dashboard/analytics":
-      return ["/api/analytics"];
-    case "/dashboard/audit":
-      return [
-        list("reports/pending-payments"),
-        "/api/reports/pending-payments?view=buckets",
-      ];
-    case "/dashboard/office":
-      return role === "CSP_PROVIDER" ? [] : ["/api/office/overview"];
-    case "/dashboard/users":
-      return role === "MAHAIT_ADMIN" ? [list("users")] : [];
-    case "/dashboard/rbac":
-      return role === "MAHAIT_ADMIN"
-        ? [
-            "/api/rbac/permissions",
-            "/api/rbac/roles",
-            "/api/invites",
-            "/api/departments",
-            "/api/providers",
-            "/api/users",
-          ]
-        : [
-            "/api/rbac/permissions",
-            "/api/rbac/roles",
-            "/api/invites",
-            "/api/departments",
-          ];
-    default:
-      return [];
+    case "/dashboard": return [summaryPath];
+    case "/dashboard/requisitions": return [`/api/requisitions?limit=${pageSize}&view=list&page=1`];
+    case "/dashboard/payments": return [`/api/invoices?limit=${pageSize}&view=list&page=1`];
+    case "/dashboard/analytics": return ["/api/analytics"];
+    case "/dashboard/office": return ["/api/office/overview"];
+    default: return [];
   }
 }
-
-const ONBOARDING_SUB_PATHS = [
-  "/dashboard/onboarding/departments",
-  "/dashboard/onboarding/projects",
-  "/dashboard/onboarding/csps",
-  "/dashboard/onboarding/rate-cards",
-  "/dashboard/onboarding/verification",
-];
 
 // The client lives only for this authenticated dashboard. No protected records
 // are persisted to disk or shared across users, tenants or role changes.
@@ -174,9 +97,7 @@ export function SessionQueries({
     let stopped = false;
     const allowed = routes.split(",");
     const isAllowedPath = (pathname: string) =>
-      allowed.includes(pathname) ||
-      (allowed.includes("/dashboard/onboarding") &&
-        ONBOARDING_SUB_PATHS.includes(pathname));
+      allowed.includes(pathname);
     const warm = (url: string) => {
       if (stopped) return Promise.resolve();
       return client.prefetchQuery(portalQuery(url));
@@ -212,7 +133,7 @@ export function SessionQueries({
             encodeURIComponent(status) +
             "&view=list&page=1",
         );
-      } else initialReads(target.pathname, user.role).forEach(warm);
+      } else initialReads(target.pathname).forEach(warm);
     };
     document.addEventListener("pointerover", intent);
     document.addEventListener("focusin", intent);
@@ -257,7 +178,7 @@ export function SessionQueries({
     const seen = new Set<string>();
     const queue = allowed
       .filter((p) => p !== location.pathname)
-      .flatMap((p) => initialReads(p, user.role))
+      .flatMap((p) => initialReads(p))
       .filter((url) => {
         if (seen.has(url)) return false;
         seen.add(url);

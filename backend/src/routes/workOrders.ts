@@ -2,13 +2,18 @@ import { listWindow } from '../lib/pagination';
 import { Router } from 'express';
 import { Role } from '@prisma/client';
 import { prisma } from '../lib/prisma';
-import { ALL_ROLES, apiError, apiSuccess } from '../lib/rbac';
+import { apiError, apiSuccess } from '../lib/rbac';
 import { generateWorkOrderPdf } from '../lib/pdf';
-import { requireAuth, requireRole } from '../middleware/auth';
+import { requireAuth, requireAnyPermission } from '../middleware/auth';
 
 const router = Router();
 
-router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
+const readOrders = requireAnyPermission('requisitions:read');
+const readOptions = requireAnyPermission(
+  'requisitions:read', 'usage:submit', 'invoices:submit', 'support:create'
+);
+router.get('/', requireAuth, (req, res, next) =>
+  (req.query.view === 'options' ? readOptions : readOrders)(req, res, next), async (req, res) => {
   try {
     const user = req.user!;
     const where: Record<string, unknown> = {};
@@ -117,7 +122,7 @@ router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
 router.get(
   '/:id/pdf',
   requireAuth,
-  requireRole(ALL_ROLES),
+  readOrders,
   async (req, res) => {
     try {
       const user = req.user!;

@@ -45,12 +45,12 @@
     "verifyingSession": "अधिकृत सत्राची पडताळणी सुरू आहे..."
   },
   "roles": {
-    "DEPT_NODAL_OFFICER": "विभाग नोडल अधिकारी",
-    "DEPT_APPROVING_AUTH": "विभाग मंजुरी प्राधिकरण",
-    "CSP_PROVIDER": "क्लाउड सेवा प्रदाता (CSP)",
-    "MAHAIT_REVIEWER": "महाआयटी तांत्रिक समीक्षक",
+    "DEPT_NODAL_OFFICER": "विभाग अधिकारी",
+    "DEPT_APPROVING_AUTH": "विभाग प्रशासक",
+    "CSP_PROVIDER": "CSP प्रशासक",
+    "MAHAIT_REVIEWER": "महाआयटी तांत्रिक अधिकारी",
     "MAHAIT_FINANCE": "महाआयटी वित्त अधिकारी",
-    "MAHAIT_ADMIN": "महाआयटी प्रणाली प्रशासक",
+    "MAHAIT_ADMIN": "महाआयटी सुपर प्रशासक",
     "AUDITOR": "वैधानिक / CAG लेखापरीक्षक"
   },
   "statuses": {

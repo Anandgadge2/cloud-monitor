@@ -1,5 +1,7 @@
 "use client";
 
+import type { AuthUser } from "@/types/portal";
+import { can } from "@/lib/access";
 import React, { useMemo, useState } from "react";
 import {
   AlertTriangle,
@@ -12,24 +14,21 @@ import { Modal } from "@/components/ui/Modal";
 import { RowsPlaceholder, Retry, useResource } from "@/components/dashboard/queries";
 import { apiFetch } from "@/lib/api";
 import { formatDate } from "@/lib/utils";
-import type { ProjectAssignmentRecord, Role } from "@/types/portal";
+import type { ProjectAssignmentRecord } from "@/types/portal";
 import type { OfficerRecord } from "./types";
 
 export function OfficeAssignmentsTab({
-  userRole,
+  user,
   officers,
   mr,
   onMutated,
 }: {
-  userRole: Role;
+  user: AuthUser;
   officers: OfficerRecord[];
   mr: boolean;
   onMutated: () => void;
 }) {
-  const canManage =
-    userRole === "MAHAIT_ADMIN" ||
-    userRole === "MAHAIT_REVIEWER" ||
-    userRole === "DEPT_APPROVING_AUTH";
+  const canManage = can(user, "office:reassign");
 
   const asgQuery = useResource<{ assignments: ProjectAssignmentRecord[] }>("/api/office/assignments");
   const [groupBy, setGroupBy] = useState<"project" | "officer">("project");
@@ -351,7 +350,7 @@ export function OfficeAssignmentsTab({
       )}
 
       <Modal
-        open={createOpen}
+        open={canManage && createOpen}
         onClose={() => !saving && setCreateOpen(false)}
         title="Assign Officer to Project"
         subtitle="Record project lead, responsibilities, allocation %, and milestones."

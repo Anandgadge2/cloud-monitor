@@ -14,30 +14,66 @@ import {
 } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { apiError, apiSuccess } from '../lib/rbac';
-import { getRequestMetadata, recordAuditLog } from '../lib/audit';
+import { auditScope, getRequestMetadata, recordAuditLog } from '../lib/audit';
 import { toSafeCsv } from '../lib/csv';
 import { generateInstitutionalReportPdf } from '../lib/pdf';
-import { requireAuth, requireRole } from '../middleware/auth';
+import { effectiveAccess } from '../lib/permissions';
+import type { SessionPayload } from '../lib/auth';
+import { requireAuth, hasPermission, requireAnyPermission, requirePermission } from '../middleware/auth';
 
 const router = Router();
 
-const ALLOWED_ROLES: Role[] = [
-  Role.MAHAIT_ADMIN,
-  Role.MAHAIT_REVIEWER,
-  Role.MAHAIT_FINANCE,
-  Role.AUDITOR,
-  Role.DEPT_APPROVING_AUTH,
-  Role.DEPT_NODAL_OFFICER,
-];
+// Office records have no cloud-provider tenant; they are internal only.
+router.use(requireAuth, requirePermission('office:read'), (req, res, next) => {
+  if (req.user!.role === Role.CSP_PROVIDER) return apiError(res, 'Forbidden', 403);
+  next();
+});
 
-const SUPERVISOR_ROLES: Role[] = [
-  Role.MAHAIT_ADMIN,
-  Role.MAHAIT_REVIEWER,
-  Role.DEPT_APPROVING_AUTH,
-];
+function taskScope(user: SessionPayload): Prisma.WorkTaskWhereInput {
+  if (!isDeptScoped(user.role)) return {};
+  const departmentId = user.departmentId!;
+  return {
+    assignedTo: { departmentId },
+    AND: [
+      { OR: [{ projectId: null }, { project: { departmentId } }] },
+      { OR: [{ officeId: null }, { office: { departmentId } }] },
+    ],
+  };
+}
+
+async function validOfficeLinks(user: SessionPayload, officeId?: string | null, officerId?: string | null, projectId?: string | null) {
+  const scope = isDeptScoped(user.role) ? { departmentId: user.departmentId! } : {};
+  const [office, officer, project] = await Promise.all([
+    !officeId || prisma.office.findFirst({ where: { id: officeId, ...scope }, select: { id: true } }),
+    !officerId || prisma.user.findFirst({ where: { id: officerId, ...scope, role: { not: Role.CSP_PROVIDER } }, select: { id: true } }),
+    !projectId || prisma.project.findFirst({ where: { id: projectId, ...scope }, select: { id: true } }),
+  ]);
+  return Boolean(office && officer && project);
+}
 
 function isDeptScoped(role: Role): boolean {
   return role === Role.DEPT_NODAL_OFFICER || role === Role.DEPT_APPROVING_AUTH;
+}
+
+// Keep the personal queue and workload counts on the same grants and workflow stages.
+function queueStages(user: Pick<SessionPayload, 'role' | 'permissions'>) {
+  const requisitions: RequisitionStatus[] = [];
+  const invoices: PaymentLedgerStatus[] = [];
+  if (hasPermission(user, 'requisitions:create')) requisitions.push(RequisitionStatus.DRAFT, RequisitionStatus.MAHAIT_SCRUTINY);
+  if (hasPermission(user, 'requisitions:dept_approve', 'requisitions:dept_review')) requisitions.push(RequisitionStatus.SUBMITTED_TO_APPROVING_AUTH);
+  if (hasPermission(user, 'quotations:approve')) requisitions.push(RequisitionStatus.QUOTATION_SUBMITTED);
+  if (hasPermission(user, 'workorders:issue')) requisitions.push(RequisitionStatus.QUOTATION_ACCEPTED);
+  if (hasPermission(user, 'requisitions:tech_review')) requisitions.push(RequisitionStatus.DEPT_APPROVED);
+  if (hasPermission(user, 'invoices:read', 'invoices:verify')) invoices.push(PaymentLedgerStatus.DISPUTED);
+  if (hasPermission(user, 'invoices:verify')) {
+    if (isDeptScoped(user.role) || user.role === Role.MAHAIT_ADMIN) {
+      invoices.push(PaymentLedgerStatus.INVOICE_SUBMITTED, PaymentLedgerStatus.MATCHED);
+    }
+    if (!isDeptScoped(user.role)) invoices.push(PaymentLedgerStatus.DELIVERY_CONFIRMED);
+  }
+  if (hasPermission(user, 'invoices:leg1_remit')) invoices.push(PaymentLedgerStatus.APPROVED_FOR_PAYMENT);
+  if (hasPermission(user, 'invoices:leg2_disburse')) invoices.push(PaymentLedgerStatus.DEPT_PAID_TO_MAHAIT);
+  return { requisitions, invoices };
 }
 
 function isAssignmentActiveNow(
@@ -90,8 +126,6 @@ function daysBetween(from: Date, to: Date): number {
 // =========================================================================
 router.get(
   '/overview',
-  requireAuth,
-  requireRole(ALLOWED_ROLES),
   async (req, res) => {
     try {
       const sessionUser = req.user!;
@@ -112,6 +146,15 @@ router.get(
             },
             select: {
               id: true,
+              cloudProviderId: true,
+              dynamicRoles: { select: {
+                isActive: true,
+                role: { select: {
+                  id: true, code: true, name: true, scope: true, isSystem: true, isActive: true,
+                  departmentId: true, cloudProviderId: true,
+                  permissions: { select: { permission: { select: { key: true } } } },
+                } },
+              } },
               employeeCode: true,
               name: true,
               email: true,
@@ -182,14 +225,7 @@ router.get(
             },
           }),
           prisma.workTask.findMany({
-            where: deptScoped
-              ? {
-                  OR: [
-                    { project: { departmentId: sessionUser.departmentId! } },
-                    { assignedTo: { departmentId: sessionUser.departmentId! } },
-                  ],
-                }
-              : {},
+            where: taskScope(sessionUser),
             select: {
               id: true,
               assignedToId: true,
@@ -235,7 +271,9 @@ router.get(
           }),
         ]);
 
-      const officers = users.map((u) => {
+      const officers = users.map(({ dynamicRoles, cloudProviderId, ...u }) => {
+        const access = effectiveAccess(u.role, { departmentId: u.departmentId, cloudProviderId }, dynamicRoles);
+        const stages = queueStages({ role: u.role, permissions: access.permissions });
         const userAssignments = assignments.filter((a) => a.userId === u.id);
         const activeAllocSum = userAssignments
           .filter((a) => isAssignmentActiveNow(a.status, a.startDate, a.endDate, now))
@@ -266,51 +304,12 @@ router.get(
             (r.requestedById === u.id || (u.departmentId && r.departmentId === u.departmentId))
         );
 
-        const pendingRequisitionActions = requisitions.filter((r) => {
-          if (u.role === Role.DEPT_NODAL_OFFICER) {
-            return (
-              r.departmentId === u.departmentId &&
-              (r.status === RequisitionStatus.DRAFT || r.status === RequisitionStatus.MAHAIT_SCRUTINY)
-            );
-          }
-          if (u.role === Role.DEPT_APPROVING_AUTH) {
-            return (
-              r.departmentId === u.departmentId &&
-              (r.status === RequisitionStatus.SUBMITTED_TO_APPROVING_AUTH ||
-                r.status === RequisitionStatus.QUOTATION_SUBMITTED ||
-                r.status === RequisitionStatus.QUOTATION_ACCEPTED ||
-                r.status === RequisitionStatus.TECH_APPROVED)
-            );
-          }
-          if (u.role === Role.MAHAIT_REVIEWER) {
-            return (
-              r.status === RequisitionStatus.DEPT_APPROVED ||
-              r.status === RequisitionStatus.FINANCE_SANCTIONED
-            );
-          }
-          return false;
-        });
-
-        const pendingInvoiceActions = invoices.filter((inv) => {
-          const invDeptId = inv.workOrder.requisition.departmentId;
-          if (u.role === Role.DEPT_NODAL_OFFICER) {
-            return invDeptId === u.departmentId && inv.status === PaymentLedgerStatus.INVOICE_SUBMITTED;
-          }
-          if (u.role === Role.DEPT_APPROVING_AUTH) {
-            return (
-              invDeptId === u.departmentId &&
-              (inv.status === PaymentLedgerStatus.MATCHED ||
-                inv.status === PaymentLedgerStatus.APPROVED_FOR_PAYMENT)
-            );
-          }
-          if (u.role === Role.MAHAIT_REVIEWER) {
-            return inv.status === PaymentLedgerStatus.DELIVERY_CONFIRMED;
-          }
-          if (u.role === Role.MAHAIT_FINANCE) {
-            return inv.status === PaymentLedgerStatus.DEPT_PAID_TO_MAHAIT;
-          }
-          return false;
-        });
+        const pendingRequisitionActions = requisitions.filter((r) =>
+          (!isDeptScoped(u.role) || r.departmentId === u.departmentId) && stages.requisitions.includes(r.status)
+        );
+        const pendingInvoiceActions = invoices.filter((inv) =>
+          (!isDeptScoped(u.role) || inv.workOrder.requisition.departmentId === u.departmentId) && stages.invoices.includes(inv.status)
+        );
 
         const issuedWorkOrders = requisitions.filter(
           (r) =>
@@ -404,8 +403,6 @@ const officeSchema = z.object({
 
 router.get(
   '/offices',
-  requireAuth,
-  requireRole(ALLOWED_ROLES),
   async (req, res) => {
     try {
       const user = req.user!;
@@ -429,8 +426,7 @@ router.get(
 
 router.post(
   '/offices',
-  requireAuth,
-  requireRole([Role.MAHAIT_ADMIN, Role.DEPT_APPROVING_AUTH]),
+  requirePermission('office:manage'),
   async (req, res) => {
     try {
       const parsed = officeSchema.safeParse(req.body);
@@ -444,6 +440,9 @@ router.post(
         ? user.departmentId
         : data.departmentId || null;
 
+      if (!await validOfficeLinks(user, data.parentOfficeId, data.headOfficerId)) {
+        return apiError(res, 'Invalid parent office or head officer', 403);
+      }
       const created = await prisma.office.create({
         data: {
           code: data.code.toUpperCase(),
@@ -479,8 +478,7 @@ router.post(
 
 router.patch(
   '/offices/:id',
-  requireAuth,
-  requireRole([Role.MAHAIT_ADMIN, Role.DEPT_APPROVING_AUTH]),
+  requirePermission('office:manage'),
   async (req, res) => {
     try {
       const parsed = officeSchema.partial().safeParse(req.body);
@@ -497,6 +495,9 @@ router.patch(
       if (isDeptScoped(user.role) && existing.departmentId !== user.departmentId) {
         apiError(res, 'Forbidden: outside your department', 403);
         return;
+      }
+      if (!await validOfficeLinks(user, parsed.data.parentOfficeId, parsed.data.headOfficerId)) {
+        return apiError(res, 'Invalid parent office or head officer', 403);
       }
       const updated = await prisma.office.update({
         where: { id: existing.id },
@@ -533,8 +534,6 @@ router.patch(
 
 router.get(
   '/officers/:id/postings',
-  requireAuth,
-  requireRole(ALLOWED_ROLES),
   async (req, res) => {
     try {
       const user = req.user!;
@@ -551,7 +550,7 @@ router.get(
         return;
       }
       const postings = await prisma.officerPosting.findMany({
-        where: { userId: target.id },
+        where: { userId: target.id, ...(isDeptScoped(user.role) ? { departmentId: user.departmentId! } : {}) },
         include: {
           office: { select: { id: true, code: true, name: true, teamName: true } },
           department: { select: { id: true, code: true, name: true } },
@@ -577,8 +576,7 @@ const transferSchema = z.object({
 
 router.post(
   '/officers/:id/transfer',
-  requireAuth,
-  requireRole([Role.MAHAIT_ADMIN, Role.DEPT_APPROVING_AUTH]),
+  requirePermission('office:manage'),
   async (req, res) => {
     try {
       const parsed = transferSchema.safeParse(req.body);
@@ -600,6 +598,9 @@ router.post(
       if (Number.isNaN(effectiveDate.getTime())) {
         apiError(res, 'Invalid effective date', 400);
         return;
+      }
+      if (!await validOfficeLinks(actor, parsed.data.officeId, parsed.data.supervisorId)) {
+        return apiError(res, 'Invalid office or supervisor', 403);
       }
       const nextDeptId = isDeptScoped(actor.role)
         ? actor.departmentId
@@ -723,15 +724,13 @@ const assignmentSchema = z.object({
 
 router.get(
   '/assignments',
-  requireAuth,
-  requireRole(ALLOWED_ROLES),
   async (req, res) => {
     try {
       const user = req.user!;
       const deptScoped = isDeptScoped(user.role);
       const { projectId, userId, status } = req.query;
       const where: Prisma.ProjectAssignmentWhereInput = {
-        ...(deptScoped ? { project: { departmentId: user.departmentId! } } : {}),
+        ...(deptScoped ? { project: { departmentId: user.departmentId! }, user: { departmentId: user.departmentId! } } : {}),
         ...(typeof projectId === 'string' && projectId ? { projectId } : {}),
         ...(typeof userId === 'string' && userId ? { userId } : {}),
         ...(typeof status === 'string' &&
@@ -781,8 +780,7 @@ router.get(
 
 router.post(
   '/assignments',
-  requireAuth,
-  requireRole(SUPERVISOR_ROLES),
+  requirePermission('office:reassign'),
   async (req, res) => {
     try {
       const parsed = assignmentSchema.safeParse(req.body);
@@ -800,6 +798,9 @@ router.post(
         apiError(res, 'Forbidden: project outside your department', 403);
         return;
       }
+      if (!await validOfficeLinks(actor, null, parsed.data.userId)) {
+        return apiError(res, 'Invalid assignment officer', 403);
+      }
       const created = await prisma.projectAssignment.create({
         data: {
           projectId: parsed.data.projectId,
@@ -815,7 +816,11 @@ router.post(
       });
       const now = new Date();
       const activeList = await prisma.projectAssignment.findMany({
-        where: { userId: created.userId, status: AssignmentStatus.ACTIVE },
+        where: {
+          userId: created.userId,
+          status: AssignmentStatus.ACTIVE,
+          ...(isDeptScoped(actor.role) ? { project: { departmentId: actor.departmentId! } } : {}),
+        },
       });
       const totalAlloc = activeList
         .filter((a) => isAssignmentActiveNow(a.status, a.startDate, a.endDate, now))
@@ -854,8 +859,7 @@ router.post(
 
 router.patch(
   '/assignments/:id',
-  requireAuth,
-  requireRole(SUPERVISOR_ROLES),
+  requirePermission('office:reassign'),
   async (req, res) => {
     try {
       const parsed = assignmentSchema.partial().safeParse(req.body);
@@ -864,8 +868,8 @@ router.patch(
         return;
       }
       const actor = req.user!;
-      const existing = await prisma.projectAssignment.findUnique({
-        where: { id: String(req.params.id) },
+      const existing = await prisma.projectAssignment.findFirst({
+        where: { id: String(req.params.id), ...(isDeptScoped(actor.role) ? { user: { departmentId: actor.departmentId! } } : {}) },
         include: { project: { select: { departmentId: true } } },
       });
       if (!existing) {
@@ -924,17 +928,17 @@ router.patch(
 // =========================================================================
 router.get(
   '/my-queue',
-  requireAuth,
-  requireRole(ALLOWED_ROLES),
   async (req, res) => {
     try {
       const user = req.user!;
       const deptScoped = isDeptScoped(user.role);
       const now = new Date();
 
+      const stages = queueStages(user);
       const [tasks, reqs, invoices] = await Promise.all([
         prisma.workTask.findMany({
           where: {
+            ...taskScope(user),
             assignedToId: user.sub,
             status: { not: TaskStatus.COMPLETED },
           },
@@ -946,7 +950,7 @@ router.get(
         prisma.requisition.findMany({
           where: {
             ...(deptScoped ? { departmentId: user.departmentId! } : {}),
-            status: { notIn: [RequisitionStatus.REJECTED, RequisitionStatus.WORK_ORDER_ISSUED] },
+            status: { in: stages.requisitions },
           },
           include: { project: { select: { name: true, code: true } } },
           orderBy: { updatedAt: 'asc' },
@@ -954,7 +958,7 @@ router.get(
         }),
         prisma.invoice.findMany({
           where: {
-            status: { not: PaymentLedgerStatus.MAHAIT_DISBURSED_TO_CSP },
+            status: { in: stages.invoices },
             ...(deptScoped
               ? { workOrder: { requisition: { departmentId: user.departmentId! } } }
               : {}),
@@ -1017,17 +1021,16 @@ router.get(
       for (const r of reqs) {
         let kind: string | null = null;
         let nextAction = '';
-        if (user.role === Role.DEPT_NODAL_OFFICER && r.status === RequisitionStatus.MAHAIT_SCRUTINY) {
+        if (r.status === RequisitionStatus.MAHAIT_SCRUTINY) {
           kind = 'CLARIFICATION';
           nextAction = 'Reply to MahaIT scrutiny query & resubmit';
-        } else if (user.role === Role.DEPT_NODAL_OFFICER && r.status === RequisitionStatus.DRAFT) {
+        } else if (r.status === RequisitionStatus.DRAFT) {
           kind = 'APPROVAL';
           nextAction = 'Complete BoQ & submit for Dept Review';
         } else if (
-          user.role === Role.DEPT_APPROVING_AUTH &&
-          (r.status === RequisitionStatus.SUBMITTED_TO_APPROVING_AUTH ||
-            r.status === RequisitionStatus.QUOTATION_SUBMITTED ||
-            r.status === RequisitionStatus.QUOTATION_ACCEPTED)
+          r.status === RequisitionStatus.SUBMITTED_TO_APPROVING_AUTH ||
+          r.status === RequisitionStatus.QUOTATION_SUBMITTED ||
+          r.status === RequisitionStatus.QUOTATION_ACCEPTED
         ) {
           kind = 'APPROVAL';
           nextAction =
@@ -1035,9 +1038,10 @@ router.get(
               ? 'Issue Work Order PDF & lock budget'
               : r.status === RequisitionStatus.QUOTATION_SUBMITTED
                 ? 'Evaluate CSP quotation & accept'
-                : 'Approve requisition for MahaIT scrutiny';
+                : hasPermission(user, 'requisitions:dept_approve')
+                  ? 'Approve requisition for MahaIT scrutiny'
+                  : 'Review submitted requisition';
         } else if (
-          (user.role === Role.MAHAIT_REVIEWER || user.role === Role.MAHAIT_ADMIN) &&
           r.status === RequisitionStatus.DEPT_APPROVED
         ) {
           kind = 'APPROVAL';
@@ -1065,21 +1069,20 @@ router.get(
       for (const inv of invoices) {
         let kind: string | null = null;
         let nextAction = '';
-        if (inv.status === PaymentLedgerStatus.DISPUTED && (user.role === Role.AUDITOR || user.role === Role.MAHAIT_ADMIN)) {
+        if (inv.status === PaymentLedgerStatus.DISPUTED) {
           kind = 'DISPUTE';
           nextAction = 'Inspect dispute reason & resolution trail';
-        } else if (user.role === Role.DEPT_NODAL_OFFICER && inv.status === PaymentLedgerStatus.INVOICE_SUBMITTED) {
+        } else if (inv.status === PaymentLedgerStatus.INVOICE_SUBMITTED) {
           kind = 'INVOICE_CHECK';
           nextAction = 'Confirm monthly service receipt';
         } else if (
-          (user.role === Role.MAHAIT_REVIEWER || user.role === Role.MAHAIT_ADMIN) &&
           inv.status === PaymentLedgerStatus.DELIVERY_CONFIRMED
         ) {
           kind = 'INVOICE_CHECK';
           nextAction = 'Verify invoice rates vs usage CSV';
         } else if (
-          user.role === Role.DEPT_APPROVING_AUTH &&
-          (inv.status === PaymentLedgerStatus.MATCHED || inv.status === PaymentLedgerStatus.APPROVED_FOR_PAYMENT)
+          inv.status === PaymentLedgerStatus.MATCHED ||
+          inv.status === PaymentLedgerStatus.APPROVED_FOR_PAYMENT
         ) {
           kind = 'APPROVAL';
           nextAction =
@@ -1087,7 +1090,6 @@ router.get(
               ? 'Approve invoice for payment'
               : 'Record Leg 1 remittance (Dept → MahaIT)';
         } else if (
-          (user.role === Role.MAHAIT_FINANCE || user.role === Role.MAHAIT_ADMIN) &&
           inv.status === PaymentLedgerStatus.DEPT_PAID_TO_MAHAIT
         ) {
           kind = 'APPROVAL';
@@ -1147,21 +1149,12 @@ const createTaskSchema = z.object({
 
 router.get(
   '/tasks',
-  requireAuth,
-  requireRole(ALLOWED_ROLES),
   async (req, res) => {
     try {
       const user = req.user!;
       const deptScoped = isDeptScoped(user.role);
       const tasks = await prisma.workTask.findMany({
-        where: deptScoped
-          ? {
-              OR: [
-                { project: { departmentId: user.departmentId! } },
-                { assignedTo: { departmentId: user.departmentId! } },
-              ],
-            }
-          : {},
+        where: taskScope(user),
         include: {
           project: { select: { id: true, code: true, name: true } },
           office: { select: { id: true, code: true, name: true } },
@@ -1180,8 +1173,7 @@ router.get(
 
 router.post(
   '/tasks',
-  requireAuth,
-  requireRole(SUPERVISOR_ROLES),
+  requirePermission('office:reassign'),
   async (req, res) => {
     try {
       const parsed = createTaskSchema.safeParse(req.body);
@@ -1190,6 +1182,9 @@ router.post(
         return;
       }
       const actor = req.user!;
+      if (!await validOfficeLinks(actor, parsed.data.officeId, parsed.data.assignedToId, parsed.data.projectId)) {
+        return apiError(res, 'Invalid task assignment', 403);
+      }
       const count = await prisma.workTask.count();
       const taskNo = `TSK-${new Date().getFullYear()}-${String(count + 101).padStart(3, '0')}`;
       const task = await prisma.workTask.create({
@@ -1226,8 +1221,7 @@ router.post(
 
 router.patch(
   '/tasks/:id',
-  requireAuth,
-  requireRole(ALLOWED_ROLES.filter((r) => r !== Role.AUDITOR)),
+  requireAnyPermission('office:update', 'office:reassign'),
   async (req, res) => {
     try {
       const schema = z.object({
@@ -1241,16 +1235,14 @@ router.patch(
         return;
       }
       const actor = req.user!;
-      const existing = await prisma.workTask.findUnique({ where: { id: String(req.params.id) } });
+      const existing = await prisma.workTask.findFirst({ where: { id: String(req.params.id), ...taskScope(actor) } });
       if (!existing) {
         apiError(res, 'Task not found', 404);
         return;
       }
       if (
         existing.assignedToId !== actor.sub &&
-        actor.role !== Role.MAHAIT_ADMIN &&
-        actor.role !== Role.MAHAIT_REVIEWER &&
-        actor.role !== Role.DEPT_APPROVING_AUTH
+        !hasPermission(actor, 'office:reassign')
       ) {
         apiError(res, 'Forbidden: you can only update your own assigned tasks', 403);
         return;
@@ -1296,11 +1288,12 @@ const reassignSchema = z.object({
 
 router.get(
   '/reassignments',
-  requireAuth,
-  requireRole(ALLOWED_ROLES),
-  async (_req, res) => {
+  async (req, res) => {
     try {
+      const user = req.user!;
+      const departmentId = user.departmentId!;
       const reassignments = await prisma.workReassignment.findMany({
+        where: isDeptScoped(user.role) ? { fromOfficer: { departmentId }, toOfficer: { departmentId } } : {},
         include: {
           fromOfficer: { select: { id: true, name: true, email: true, designation: true } },
           toOfficer: { select: { id: true, name: true, email: true, designation: true } },
@@ -1318,8 +1311,7 @@ router.get(
 
 router.post(
   '/reassign',
-  requireAuth,
-  requireRole(SUPERVISOR_ROLES),
+  requirePermission('office:reassign'),
   async (req, res) => {
     try {
       const parsed = reassignSchema.safeParse(req.body);
@@ -1335,7 +1327,8 @@ router.post(
         return;
       }
       const targetUser = await prisma.user.findUnique({ where: { id: toOfficerId } });
-      if (!targetUser || !targetUser.isActive || targetUser.role === Role.CSP_PROVIDER) {
+      if (!targetUser || !targetUser.isActive || targetUser.role === Role.CSP_PROVIDER ||
+          (isDeptScoped(actor.role) && targetUser.departmentId !== actor.departmentId)) {
         apiError(res, 'Target officer is invalid or inactive', 400);
         return;
       }
@@ -1345,7 +1338,7 @@ router.post(
         let title = '';
 
         if (entityType === 'TASK') {
-          const task = await tx.workTask.findUnique({ where: { id: entityId } });
+          const task = await tx.workTask.findFirst({ where: { id: entityId, ...taskScope(actor) } });
           if (!task) throw new Error('NOT_FOUND');
           if (task.assignedToId === toOfficerId) throw new Error('SAME_OWNER');
           if (task.previousOwnerId === actor.sub && toOfficerId === actor.sub) {
@@ -1358,8 +1351,8 @@ router.post(
             data: { previousOwnerId: fromOfficerId, assignedToId: toOfficerId },
           });
         } else {
-          const assignment = await tx.projectAssignment.findUnique({
-            where: { id: entityId },
+          const assignment = await tx.projectAssignment.findFirst({
+            where: { id: entityId, ...(isDeptScoped(actor.role) ? { user: { departmentId: actor.departmentId! } } : {}) },
             include: { project: { select: { code: true, name: true, departmentId: true } } },
           });
           if (!assignment) throw new Error('NOT_FOUND');
@@ -1437,8 +1430,7 @@ router.post(
 // =========================================================================
 router.get(
   '/reports/export',
-  requireAuth,
-  requireRole(ALLOWED_ROLES),
+  requirePermission('reports:read'),
   async (req, res) => {
     try {
       const user = req.user!;
@@ -1531,8 +1523,8 @@ router.get(
           include: {
             department: { select: { code: true } },
             office: { select: { code: true, name: true } },
-            projectAssignments: true,
-            assignedTasks: true,
+            projectAssignments: deptScoped ? { where: { project: { departmentId: user.departmentId! } } } : true,
+            assignedTasks: { where: taskScope(user) },
           },
           orderBy: { name: 'asc' },
         });
@@ -1584,31 +1576,20 @@ router.get(
 
 router.get(
   '/audit',
-  requireAuth,
-  requireRole(ALLOWED_ROLES),
+  requirePermission('audit:read'),
   async (req, res) => {
     try {
       const user = req.user!;
-      const deptScoped = isDeptScoped(user.role);
       const logs = await prisma.auditLog.findMany({
-        where: deptScoped
-          ? { actor: { departmentId: user.departmentId! } }
-          : {
-              entityType: {
-                in: [
-                  'Office',
-                  'OfficerPosting',
-                  'ProjectAssignment',
-                  'WorkTask',
-                  'TASK',
-                  'ASSIGNMENT',
-                  'HandoverItem',
-                  'Requisition',
-                  'Invoice',
-                  'WorkOrder',
-                ],
-              },
-            },
+        where: {
+          ...auditScope(user),
+          entityType: {
+            in: [
+              'Office', 'OfficerPosting', 'ProjectAssignment', 'WorkTask', 'TASK',
+              'ASSIGNMENT', 'HandoverItem', 'Requisition', 'Invoice', 'WorkOrder',
+            ],
+          },
+        },
         orderBy: { createdAt: 'desc' },
         take: 100,
       });
@@ -1624,8 +1605,7 @@ router.get(
 // =========================================================================
 router.get(
   '/handover',
-  requireAuth,
-  requireRole(ALLOWED_ROLES),
+  requirePermission('office:configure'),
   async (_req, res) => {
     try {
       const items = await prisma.handoverItem.findMany({
@@ -1650,8 +1630,7 @@ const handoverPatchSchema = z.object({
 
 router.post(
   '/handover',
-  requireAuth,
-  requireRole([Role.MAHAIT_ADMIN, Role.MAHAIT_REVIEWER]),
+  requirePermission('office:configure'),
   async (req, res) => {
     try {
       const schema = z.object({
@@ -1695,8 +1674,7 @@ router.post(
 
 router.patch(
   '/handover/:id',
-  requireAuth,
-  requireRole([Role.MAHAIT_ADMIN, Role.MAHAIT_REVIEWER]),
+  requirePermission('office:configure'),
   async (req, res) => {
     try {
       const parsed = handoverPatchSchema.safeParse(req.body);

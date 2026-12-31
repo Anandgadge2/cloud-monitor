@@ -1,5 +1,7 @@
 "use client";
 
+import type { AuthUser } from "@/types/portal";
+import { can, canVisit } from "@/lib/access";
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -16,7 +18,6 @@ import { RowsPlaceholder, Retry, useResource } from "@/components/dashboard/quer
 import { apiFetch } from "@/lib/api";
 import { formatDate } from "@/lib/utils";
 import type {
-  Role,
   TaskPriority,
   TaskStatus,
   WorkQueueItem,
@@ -39,22 +40,19 @@ const PRIORITY_CLS: Record<TaskPriority, string> = {
 };
 
 export function OfficeMyQueueTab({
-  userRole,
+  user,
   officers,
   mr,
   onMutated,
 }: {
-  userRole: Role;
+  user: AuthUser;
   officers: OfficerRecord[];
   mr: boolean;
   onMutated: () => void;
 }) {
   const queueQuery = useResource<{ items: WorkQueueItem[] }>("/api/office/my-queue");
-  const canCreateTask =
-    userRole === "MAHAIT_ADMIN" ||
-    userRole === "MAHAIT_REVIEWER" ||
-    userRole === "DEPT_APPROVING_AUTH";
-  const canUpdate = userRole !== "AUDITOR";
+  const canCreateTask = can(user, "office:reassign");
+  const canUpdate = can(user, "office:update", "office:reassign");
 
   const [search, setSearch] = useState("");
   const [kindFilter, setKindFilter] = useState<"ALL" | WorkQueueItem["kind"]>("ALL");
@@ -318,13 +316,13 @@ export function OfficeMyQueueTab({
                             {mr ? "अद्ययावत" : "Update"}
                           </button>
                         )}
-                        <Link
+                        {canVisit(user, item.href) && <Link
                           href={item.href}
                           className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[2px] bg-[#140b07] hover:bg-[#b94700] text-white font-semibold"
                         >
                           {mr ? "उघडा" : "Open"}
                           <ArrowUpRight className="w-3 h-3" />
-                        </Link>
+                        </Link>}
                       </div>
                     </td>
                   </tr>
@@ -337,7 +335,7 @@ export function OfficeMyQueueTab({
 
       {/* Update Task Progress Modal */}
       <Modal
-        open={Boolean(activeTask)}
+        open={canUpdate && Boolean(activeTask)}
         onClose={() => !saving && setActiveTask(null)}
         title={activeTask ? `Update ${activeTask.code}` : "Update Task"}
         subtitle={activeTask?.title}
@@ -390,7 +388,7 @@ export function OfficeMyQueueTab({
 
       {/* Assign New Task Modal */}
       <Modal
-        open={createOpen}
+        open={canCreateTask && createOpen}
         onClose={() => !saving && setCreateOpen(false)}
         title="Assign Delivery Task"
         subtitle="Create a tracked work item inside the officer's personal work queue."

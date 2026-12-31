@@ -1,18 +1,96 @@
 import { Router } from 'express';
-import { Role, RoleScope } from '@prisma/client';
+import { Prisma, Role, RoleScope } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
-import { apiError, apiSuccess } from '../lib/rbac';
+import { apiSuccess } from '../lib/rbac';
 import {
   PERMISSION_CATALOG,
+  DEFAULT_ROLE_TEMPLATES,
+  RETIRED_ROLE_CODES,
+  systemTemplate,
   ensureRbacSeeded,
-  invalidateAccessCache,
+  effectiveAccess,
+  legacyRoleToScope,
   validatePermissionsForScope,
 } from '../lib/permissions';
 import { audit, check, endpoint, serial } from '../lib/workflow';
-import { requireAuth, requirePermission } from '../middleware/auth';
+import { requireAuth, requireAnyPermission, requirePermission } from '../middleware/auth';
 
 const router = Router();
+
+type Tenant = { departmentId: string | null; cloudProviderId: string | null };
+type Actor = Tenant & { role: Role; permissions?: string[] };
+
+export function tenantFilter(actor: Actor) {
+  if (actor.role.startsWith('DEPT_')) {
+    check(actor.departmentId, 'Missing department.', 403);
+    return { departmentId: actor.departmentId, cloudProviderId: null };
+  }
+  if (actor.role === Role.CSP_PROVIDER) {
+    check(actor.cloudProviderId, 'Missing provider.', 403);
+    return { cloudProviderId: actor.cloudProviderId, departmentId: null };
+  }
+  return {};
+}
+
+export function checkTenant(actor: Actor, target: Tenant, scope: RoleScope) {
+  check(scope !== RoleScope.PLATFORM && scope !== RoleScope.GLOBAL_AUDIT, 'This scope cannot be delegated.', 403);
+  check((scope === RoleScope.DEPARTMENT) === !!target.departmentId &&
+    (scope === RoleScope.CSP) === !!target.cloudProviderId, 'Invalid organisation for this scope.', 400);
+  if (actor.role === Role.MAHAIT_ADMIN) return;
+  const tenant = tenantFilter(actor);
+  check(legacyRoleToScope(actor.role) === scope &&
+    tenant.departmentId === target.departmentId && tenant.cloudProviderId === target.cloudProviderId,
+    'You can only manage users in your own organisation.', 403);
+}
+
+export function checkGrant(actor: Actor, keys: string[]) {
+  check(actor.role === Role.MAHAIT_ADMIN || keys.every(key => actor.permissions?.includes(key)),
+    'You cannot manage permissions you do not hold.', 403);
+}
+
+export const roleAccess = {
+  permissions: { select: { permission: { select: { key: true } } } },
+} as const;
+export const assignmentAccess = {
+  select: { isActive: true, role: { include: roleAccess } },
+} as const;
+
+type AccountAccess = Prisma.UserGetPayload<{ select: {
+  role: true; departmentId: true; cloudProviderId: true; dynamicRoles: typeof assignmentAccess;
+} }>;
+export function accountKeys(account: AccountAccess) {
+  return effectiveAccess(account.role, account, account.dynamicRoles).permissions;
+}
+
+export async function grantableRoles(tx: Prisma.TransactionClient, actor: Actor,
+  target: Tenant, scope: RoleScope, ids: string[]) {
+  checkTenant(actor, target, scope);
+  const roles = await tx.dynamicRole.findMany({
+    where: { id: { in: ids }, isActive: true, scope }, include: roleAccess,
+  });
+  check(roles.length === ids.length, 'Missing, inactive or incompatible role.', 400);
+  for (const role of roles) {
+    if (role.isSystem) {
+      const template = systemTemplate(role.code, scope);
+      check(template && !role.departmentId && !role.cloudProviderId, 'Invalid built-in role.', 400);
+      check(role.permissions.every(p => template.permissions.includes(p.permission.key)),
+        'Built-in role permissions need synchronisation.', 400);
+    }
+    check(role.isSystem || (scope !== RoleScope.DEPARTMENT || !!role.departmentId) &&
+      (scope !== RoleScope.CSP || !!role.cloudProviderId), 'Missing role organisation.', 400);
+    check((!role.departmentId || role.departmentId === target.departmentId) &&
+      (!role.cloudProviderId || role.cloudProviderId === target.cloudProviderId),
+      'Role belongs to another organisation.', 403);
+    const keys = role.permissions.map(p => p.permission.key);
+    check(validatePermissionsForScope(scope, keys).ok, 'Invalid permissions for this scope.', 400);
+    checkGrant(actor, keys);
+  }
+  return roles.map(({ id, code, name, scope, isSystem }) => ({
+    id, code, scope, name: isSystem ? systemTemplate(code, scope)!.name : name,
+  }));
+}
+
 
 const createRoleSchema = z.object({
   code: z
@@ -28,6 +106,7 @@ const createRoleSchema = z.object({
   description: z.string().trim().max(400).optional(),
   scope: z.nativeEnum(RoleScope),
   departmentId: z.string().trim().min(1).nullable().optional(),
+  cloudProviderId: z.string().trim().min(1).nullable().optional(),
   permissionKeys: z.array(z.string().trim().min(1)).min(1),
 });
 
@@ -39,24 +118,18 @@ const updateRoleSchema = z.object({
 });
 
 const assignUserRolesSchema = z.object({
-  roleIds: z.array(z.string().trim().min(1)).min(1),
+  roleIds: z.array(z.string().trim().min(1)).max(100),
 });
 
 router.get(
   '/permissions',
   requireAuth,
-  requirePermission('rbac:read'),
+  requireAnyPermission('rbac:read', 'rbac:manage', 'rbac:assign', 'users:invite'),
   endpoint(async (req, res) => {
     const scopeParam = req.query.scope as RoleScope | undefined;
-    const isPlatformAdmin = req.user!.role === Role.MAHAIT_ADMIN;
-    const isCspUser = req.user!.role === Role.CSP_PROVIDER;
-    const effectiveScope = isPlatformAdmin
-      ? scopeParam && Object.values(RoleScope).includes(scopeParam)
-        ? scopeParam
-        : undefined
-      : isCspUser
-        ? RoleScope.CSP
-        : RoleScope.DEPARTMENT;
+    const tenant = tenantFilter(req.user!);
+    const effectiveScope = tenant.departmentId || tenant.cloudProviderId
+      ? legacyRoleToScope(req.user!.role) : scopeParam;
 
     const permissions = PERMISSION_CATALOG.filter((p) =>
       effectiveScope ? p.allowedScopes.includes(effectiveScope) : true
@@ -69,9 +142,10 @@ router.get(
 router.get(
   '/roles',
   requireAuth,
-  requirePermission('rbac:read'),
+  requireAnyPermission('rbac:read', 'rbac:manage', 'rbac:assign', 'users:invite'),
   endpoint(async (req, res) => {
     const user = req.user!;
+    const tenant = tenantFilter(user);
     const isDeptScoped =
       user.role === Role.DEPT_NODAL_OFFICER ||
       user.role === Role.DEPT_APPROVING_AUTH;
@@ -85,14 +159,16 @@ router.get(
     const where = isDeptScoped
       ? {
           scope: RoleScope.DEPARTMENT,
-          OR: [{ departmentId: user.departmentId! }, { departmentId: null }],
+          cloudProviderId: null,
+          OR: [{ departmentId: tenant.departmentId! }, { departmentId: null, isSystem: true }],
         }
       : isCspScoped
         ? {
             scope: RoleScope.CSP,
+            departmentId: null,
             OR: [
-              { cloudProviderId: user.cloudProviderId! },
-              { cloudProviderId: null },
+              { cloudProviderId: tenant.cloudProviderId! },
+              { cloudProviderId: null, isSystem: true },
             ],
           }
         : {
@@ -107,9 +183,15 @@ router.get(
         };
 
     const roles = await prisma.dynamicRole.findMany({
-      where,
+      where: { AND: [where, { OR: [
+        { isSystem: false, scope: { in: [RoleScope.MAHAIT, RoleScope.DEPARTMENT, RoleScope.CSP] } },
+        ...DEFAULT_ROLE_TEMPLATES.map(({ code, scope }) => ({
+          isSystem: true, code, scope, departmentId: null, cloudProviderId: null,
+        })),
+      ] }] },
       include: {
         department: { select: { id: true, code: true, name: true } },
+        cloudProvider: { select: { id: true, name: true } },
         permissions: {
           select: {
             permission: {
@@ -119,7 +201,7 @@ router.get(
         },
         _count: {
           select: {
-            assignments: { where: { isActive: true } },
+            assignments: { where: { isActive: true, user: tenant } },
           },
         },
       },
@@ -130,10 +212,12 @@ router.get(
       roles: roles.map((r) => ({
         id: r.id,
         code: r.code,
-        name: r.name,
+        name: r.isSystem ? systemTemplate(r.code, r.scope)!.name : r.name,
         description: r.description,
         scope: r.scope,
         departmentId: r.departmentId,
+        cloudProviderId: r.cloudProviderId,
+        cloudProvider: r.cloudProvider,
         department: r.department,
         isSystem: r.isSystem,
         isActive: r.isActive,
@@ -157,7 +241,6 @@ router.post(
       403
     );
     const result = await ensureRbacSeeded();
-    invalidateAccessCache();
     apiSuccess(res, result);
   })
 );
@@ -169,35 +252,15 @@ router.post(
   endpoint(async (req, res) => {
     const user = req.user!;
     const data = createRoleSchema.parse(req.body);
+    check(!DEFAULT_ROLE_TEMPLATES.some(t => t.code === data.code) && !RETIRED_ROLE_CODES.includes(data.code),
+      'This role code is reserved.', 400);
     const isPlatformAdmin = user.role === Role.MAHAIT_ADMIN;
-    const isCspAdmin = user.role === Role.CSP_PROVIDER;
-
-    const targetDeptId = isPlatformAdmin
-      ? data.scope === RoleScope.DEPARTMENT
-        ? (data.departmentId ?? null)
-        : null
-      : isCspAdmin
-        ? null
-        : user.departmentId;
-
-    const targetCspId =
-      isCspAdmin && data.scope === RoleScope.CSP
-        ? user.cloudProviderId
-        : null;
-
-    if (isCspAdmin) {
-      check(
-        data.scope === RoleScope.CSP && !!targetCspId,
-        'CSP administrators can only create CSP-scoped roles.',
-        403
-      );
-    } else if (!isPlatformAdmin) {
-      check(
-        data.scope === RoleScope.DEPARTMENT && !!targetDeptId,
-        'Department administrators can only create roles inside their own department.',
-        403
-      );
-    }
+    const targetDeptId = data.departmentId ?? (isPlatformAdmin ? null : user.departmentId);
+    const targetCspId = data.cloudProviderId ?? (isPlatformAdmin ? null : user.cloudProviderId);
+    check(!targetDeptId || data.scope === RoleScope.DEPARTMENT, 'Invalid department.', 400);
+    check(!targetCspId || data.scope === RoleScope.CSP, 'Invalid provider.', 400);
+    checkTenant(user, { departmentId: targetDeptId, cloudProviderId: targetCspId }, data.scope);
+    checkGrant(user, data.permissionKeys);
 
     const permCheck = validatePermissionsForScope(
       data.scope,
@@ -214,6 +277,10 @@ router.post(
         check(dept, 'Department not found', 404);
       }
 
+      if (targetCspId) {
+        check(await tx.cloudProvider.findUnique({ where: { id: targetCspId }, select: { id: true } }),
+          'Provider not found', 404);
+      }
       const duplicate = await tx.dynamicRole.findFirst({
         where: {
           code: data.code,
@@ -274,6 +341,7 @@ router.post(
         name: role.name,
         scope: role.scope,
         departmentId: role.departmentId,
+        cloudProviderId: role.cloudProviderId,
         permissions: permCheck.validKeys,
       });
 
@@ -290,6 +358,7 @@ router.post(
           description: created.description,
           scope: created.scope,
           departmentId: created.departmentId,
+          cloudProviderId: created.cloudProviderId,
           department: created.department,
           isSystem: created.isSystem,
           isActive: created.isActive,
@@ -312,47 +381,34 @@ router.patch(
     const data = updateRoleSchema.parse(req.body);
     const isPlatformAdmin = user.role === Role.MAHAIT_ADMIN;
 
-    const existing = await prisma.dynamicRole.findUnique({
-      where: { id: roleId },
-      include: {
-        permissions: { select: { permission: { select: { key: true } } } },
-        assignments: { select: { userId: true } },
-      },
-    });
-    if (!existing) {
-      apiError(res, 'Role not found', 404);
-      return;
-    }
-
-    if (user.role === Role.CSP_PROVIDER) {
-      check(
-        !existing.isSystem &&
-          existing.scope === RoleScope.CSP &&
-          existing.cloudProviderId === user.cloudProviderId,
-        'You can only modify custom roles inside your own cloud provider.',
-        403
-      );
-    } else if (!isPlatformAdmin) {
-      check(
-        !existing.isSystem &&
-          existing.scope === RoleScope.DEPARTMENT &&
-          existing.departmentId === user.departmentId,
-        'You can only modify custom roles inside your own department.',
-        403
-      );
-    }
-
-    let validPermKeys: string[] | undefined;
-    if (data.permissionKeys) {
-      const permCheck = validatePermissionsForScope(
-        existing.scope,
-        data.permissionKeys
-      );
-      check(permCheck.ok, permCheck.ok ? '' : permCheck.error, 400);
-      validPermKeys = permCheck.validKeys;
-    }
-
     const updated = await serial(async (tx) => {
+      const existing = await tx.dynamicRole.findUnique({
+        where: { id: roleId },
+        include: {
+          ...roleAccess,
+          assignments: { where: { isActive: true }, select: { userId: true } },
+        },
+      });
+      check(existing, 'Role not found', 404);
+      check(!existing.isSystem, 'Built-in role templates cannot be modified.', 403);
+      checkTenant(user, existing, existing.scope);
+      check(!existing.assignments.some(a => a.userId === user.sub),
+        'Another administrator must modify your assigned roles.', 403);
+      if (!isPlatformAdmin) {
+        checkGrant(user, existing.permissions.map(p => p.permission.key));
+        checkGrant(user, data.permissionKeys ?? []);
+      }
+
+      let validPermKeys: string[] | undefined;
+      if (data.permissionKeys) {
+        const permCheck = validatePermissionsForScope(
+          existing.scope,
+          data.permissionKeys
+        );
+        check(permCheck.ok, permCheck.ok ? '' : permCheck.error, 400);
+        validPermKeys = permCheck.validKeys;
+      }
+
       if (validPermKeys) {
         for (const key of validPermKeys) {
           const def = PERMISSION_CATALOG.find((p) => p.key === key)!;
@@ -423,8 +479,6 @@ router.patch(
       return role;
     });
 
-    invalidateAccessCache();
-
     apiSuccess(res, {
       role: {
         id: updated.id,
@@ -433,6 +487,7 @@ router.patch(
         description: updated.description,
         scope: updated.scope,
         departmentId: updated.departmentId,
+        cloudProviderId: updated.cloudProviderId,
         department: updated.department,
         isSystem: updated.isSystem,
         isActive: updated.isActive,
@@ -458,81 +513,26 @@ router.post(
       403
     );
 
-    const isPlatformAdmin = actor.role === Role.MAHAIT_ADMIN;
-
-    const targetUser = await prisma.user.findUnique({
-      where: { id: targetUserId },
-      select: {
-        id: true,
-        email: true,
-        role: true,
-        departmentId: true,
-        cloudProviderId: true,
-        dynamicRoles: {
-          where: { isActive: true },
-          select: { role: { select: { id: true, code: true, name: true } } },
-        },
-      },
-    });
-    if (!targetUser) {
-      apiError(res, 'User not found', 404);
-      return;
-    }
-
-    if (!isPlatformAdmin) {
-      check(
-        targetUser.departmentId === actor.departmentId && !!actor.departmentId,
-        'You can only assign roles to users within your own department.',
-        403
-      );
-    }
-
-    const roles = await prisma.dynamicRole.findMany({
-      where: { id: { in: uniqueRoleIds }, isActive: true },
-      select: { id: true, code: true, name: true, scope: true, departmentId: true },
-    });
-    check(
-      roles.length === uniqueRoleIds.length,
-      'One or more selected roles are missing or inactive.',
-      400
-    );
-
-    for (const r of roles) {
-      if (targetUser.departmentId) {
-        check(
-          r.scope === RoleScope.DEPARTMENT &&
-            (r.departmentId === null || r.departmentId === targetUser.departmentId),
-          `Role "${r.name}" does not belong to the user's department.`,
-          400
-        );
-      } else if (targetUser.cloudProviderId) {
-        check(
-          r.scope === RoleScope.CSP,
-          `Role "${r.name}" is not valid for a CSP user.`,
-          400
-        );
-      } else {
-        check(isPlatformAdmin, 'Insufficient scope for this role assignment.', 403);
-        check(
-          r.scope === RoleScope.PLATFORM ||
-            r.scope === RoleScope.MAHAIT ||
-            r.scope === RoleScope.GLOBAL_AUDIT,
-          `Role "${r.name}" (${r.scope}) cannot be assigned to a platform/internal user.`,
-          400
-        );
-      }
-    }
-
     const updatedRoles = await serial(async (tx) => {
-      await tx.userDynamicRole.deleteMany({ where: { userId: targetUserId } });
-      await tx.userDynamicRole.createMany({
-        data: uniqueRoleIds.map((roleId) => ({
-          userId: targetUserId,
-          roleId,
-          assignedById: actor.sub,
-          isActive: true,
-        })),
+      const targetUser = await tx.user.findUnique({
+        where: { id: targetUserId },
+        select: { role: true, departmentId: true, cloudProviderId: true, dynamicRoles: assignmentAccess },
       });
+      check(targetUser, 'User not found', 404);
+      const roles = await grantableRoles(tx, actor, targetUser, legacyRoleToScope(targetUser.role), uniqueRoleIds);
+      checkGrant(actor, accountKeys(targetUser));
+      check(roles.length || targetUser.dynamicRoles.length, 'No dynamic assignments to revoke.', 400);
+      // Retain inactive history so revocation cannot restore legacy defaults.
+      await tx.userDynamicRole.updateMany({
+        where: { userId: targetUserId, isActive: true }, data: { isActive: false },
+      });
+      for (const roleId of uniqueRoleIds) {
+        await tx.userDynamicRole.upsert({
+          where: { userId_roleId: { userId: targetUserId, roleId } },
+          update: { isActive: true, assignedById: actor.sub, assignedAt: new Date() },
+          create: { userId: targetUserId, roleId, assignedById: actor.sub },
+        });
+      }
       await tx.user.update({
         where: { id: targetUserId },
         data: { sessionVersion: { increment: 1 } },
@@ -548,14 +548,12 @@ router.post(
           roles: roles.map((r) => ({ id: r.id, code: r.code, name: r.name })),
         },
         {
-          roles: targetUser.dynamicRoles.map((d) => d.role),
+          roles: targetUser.dynamicRoles.filter(d => d.isActive).map(d => d.role.code),
         }
       );
 
       return roles;
     });
-
-    invalidateAccessCache(targetUserId);
 
     apiSuccess(res, {
       userId: targetUserId,

@@ -1,10 +1,9 @@
 import { Router } from 'express';
-import { Role } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { apiError, apiSuccess } from '../lib/rbac';
 import { toSafeCsv } from '../lib/csv';
-import { getRequestMetadata, recordAuditLog } from '../lib/audit';
-import { requireAuth, requireRoleOrPermission } from '../middleware/auth';
+import { auditScope, getRequestMetadata, recordAuditLog } from '../lib/audit';
+import { requireAuth, requirePermission } from '../middleware/auth';
 
 const router = Router();
 const MAX_EXPORT_ROWS = 10000;
@@ -12,16 +11,7 @@ const MAX_EXPORT_ROWS = 10000;
 router.get(
   '/export',
   requireAuth,
-  requireRoleOrPermission(
-    [
-      Role.MAHAIT_ADMIN,
-      Role.AUDITOR,
-      Role.MAHAIT_FINANCE,
-      Role.MAHAIT_REVIEWER,
-      Role.DEPT_APPROVING_AUTH,
-    ],
-    'audit:read'
-  ),
+  requirePermission('audit:read'),
   async (req, res) => {
     try {
       const action =
@@ -46,6 +36,7 @@ router.get(
       }
 
       const where = {
+        ...auditScope(req.user!),
         ...(search
           ? { entityType: { contains: search, mode: 'insensitive' as const } }
           : {}),
@@ -132,16 +123,7 @@ router.get(
 router.get(
   '/',
   requireAuth,
-  requireRoleOrPermission(
-    [
-      Role.MAHAIT_ADMIN,
-      Role.AUDITOR,
-      Role.MAHAIT_FINANCE,
-      Role.MAHAIT_REVIEWER,
-      Role.DEPT_APPROVING_AUTH,
-    ],
-    'audit:read'
-  ),
+  requirePermission('audit:read'),
   async (req, res) => {
     try {
       const entityType =
@@ -172,6 +154,7 @@ router.get(
           ? req.query.entitySearch.slice(0, 128)
           : '';
       const where = {
+        ...auditScope(req.user!),
         ...(search
           ? { entityType: { contains: search, mode: 'insensitive' as const } }
           : {}),

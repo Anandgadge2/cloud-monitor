@@ -3,10 +3,10 @@ import { Router } from 'express';
 import Decimal from 'decimal.js';
 import { Prisma, PaymentLedgerStatus, Role } from '@prisma/client';
 import { prisma } from '../lib/prisma';
-import { ALL_ROLES, apiError, apiSuccess } from '../lib/rbac';
+import { apiError, apiSuccess } from '../lib/rbac';
 import { toSafeCsv } from '../lib/csv';
 import { round2 } from '../lib/finance';
-import { requireAuth, requireRole } from '../middleware/auth';
+import { requireAuth, requirePermission } from '../middleware/auth';
 
 const router = Router();
 const MAX_EXPORT_ROWS = 10000;
@@ -14,7 +14,7 @@ const MAX_EXPORT_ROWS = 10000;
 router.get(
   '/pending-payments/export',
   requireAuth,
-  requireRole(ALL_ROLES),
+  requirePermission('reports:read'),
   async (req, res) => {
     try {
       const user = req.user!;
@@ -124,7 +124,7 @@ router.get(
 router.get(
   '/pending-payments',
   requireAuth,
-  requireRole(ALL_ROLES),
+  requirePermission('reports:read'),
   async (req, res) => {
     try {
       const user = req.user!;

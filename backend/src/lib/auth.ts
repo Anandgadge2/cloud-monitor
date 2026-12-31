@@ -3,8 +3,30 @@ import { prisma } from './prisma';
 import jwt, { JwtPayload } from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { Request, Response } from 'express';
-import { Role } from '@prisma/client';
+import { Prisma, Role } from '@prisma/client';
 import { DynamicRoleSummary, resolveUserAccess } from './permissions';
+
+// Apply at login, password recovery and every live session check.
+export const approvedAccount: Prisma.UserWhereInput = {
+  isActive: true,
+  OR: [
+    {
+      role: { in: ['DEPT_NODAL_OFFICER', 'DEPT_APPROVING_AUTH'] },
+      department: {
+        status: 'APPROVED'
+      }
+    },
+    {
+      role: 'CSP_PROVIDER',
+      cloudProvider: {
+        status: 'APPROVED'
+      }
+    },
+    {
+      role: { in: ['MAHAIT_ADMIN', 'MAHAIT_REVIEWER', 'MAHAIT_FINANCE', 'AUDITOR'] }
+    },
+  ],
+};
 
 export const SESSION_COOKIE_NAME = 'mahait_session';
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24; // 24 hours
@@ -76,6 +98,40 @@ export async function verifyPassword(
   passwordHash: string
 ): Promise<boolean> {
   return bcrypt.compare(password, passwordHash);
+}
+
+// This grant cannot be presented as a session, even before the database check.
+function firstPasswordKey() {
+  return createHmac('sha256', getJwtSecret()).update('first-password:v1').digest();
+}
+
+export function signFirstPasswordToken(id: string, version: number, factor?: string): string {
+  return jwt.sign({ version, factor }, firstPasswordKey(), {
+    algorithm: 'HS256', subject: id, audience: 'first-password', expiresIn: '10m',
+  });
+}
+
+export function verifyFirstPasswordToken(token: string) {
+  try {
+    const grant = jwt.verify(token, firstPasswordKey(), {
+      algorithms: ['HS256'], audience: 'first-password',
+    });
+    if (typeof grant === 'string' || typeof grant.sub !== 'string' ||
+        !Number.isSafeInteger(grant.version)) return null;
+    const { factor } = enrolment(grant.sub);
+    if (factor !== grant.factor || (!factor && process.env.PORTAL_REQUIRE_MFA === 'true')) return null;
+    return { id: grant.sub, sessionVersion: grant.version as number };
+  } catch {
+    return null;
+  }
+}
+
+export function resetCodeDigest(
+  user: { id: string; email: string; sessionVersion: number }, expiresAt: Date, code: string
+): string {
+  return createHmac('sha256', getJwtSecret())
+    .update(JSON.stringify(['reset:v1', user.id, user.email, user.sessionVersion, expiresAt.getTime(), code]))
+    .digest('hex');
 }
 
 export async function signSessionToken(
@@ -161,6 +217,8 @@ export async function getSessionUser(
   const live = await prisma.user.findUnique({
     where: {
       id: session.sub,
+      temporaryPasswordExpiresAt: null,
+      AND: [approvedAccount],
       auditLogs: {
         none: {
           entityType: 'Session',
@@ -187,8 +245,8 @@ export async function getSessionUser(
     return null;
   const access = await resolveUserAccess(
     session.sub,
-    live.sessionVersion,
-    live.role
+    live.role,
+    live
   );
   return {
     ...session,

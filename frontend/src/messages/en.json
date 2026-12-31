@@ -45,12 +45,12 @@
     "verifyingSession": "Verifying official session..."
   },
   "roles": {
-    "DEPT_NODAL_OFFICER": "Department Nodal Officer",
-    "DEPT_APPROVING_AUTH": "Department Approving Authority",
-    "CSP_PROVIDER": "Cloud Service Provider (CSP)",
-    "MAHAIT_REVIEWER": "MahaIT Technical Reviewer",
+    "DEPT_NODAL_OFFICER": "Department Officer",
+    "DEPT_APPROVING_AUTH": "Department Admin",
+    "CSP_PROVIDER": "CSP Admin",
+    "MAHAIT_REVIEWER": "MahaIT Technical Officer",
     "MAHAIT_FINANCE": "MahaIT Finance Officer",
-    "MAHAIT_ADMIN": "MahaIT System Administrator",
+    "MAHAIT_ADMIN": "MahaIT Super Admin",
     "AUDITOR": "Statutory / CAG Auditor"
   },
   "statuses": {

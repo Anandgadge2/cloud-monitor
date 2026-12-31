@@ -4,22 +4,19 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { apiError, apiSuccess } from '../lib/rbac';
 import { audit, check, endpoint, serial } from '../lib/workflow';
-import { requireAuth, requireRole } from '../middleware/auth';
+import { requireAuth, requirePermission, requireAnyPermission, hasPermission } from '../middleware/auth';
 
 const router = Router();
 
-const ALLOWED_READ: Role[] = [
-  Role.MAHAIT_ADMIN,
-  Role.DEPT_APPROVING_AUTH,
-  Role.DEPT_NODAL_OFFICER,
-  Role.MAHAIT_REVIEWER,
-  Role.AUDITOR,
-];
+// Project assignments are internal. CSP users never have a department-wide view.
+router.use(requireAuth, (req, res, next) => {
+  if (req.user!.role === Role.CSP_PROVIDER) return apiError(res, 'Forbidden', 403);
+  next();
+});
 
-const ALLOWED_WRITE: Role[] = [
-  Role.MAHAIT_ADMIN,
-  Role.DEPT_APPROVING_AUTH,
-];
+function isDepartment(role: Role) {
+  return role === Role.DEPT_APPROVING_AUTH || role === Role.DEPT_NODAL_OFFICER;
+}
 
 const createMappingSchema = z.object({
   projectId: z.string().trim().min(1),
@@ -53,18 +50,17 @@ function buildAllocationTotals(
 
 router.get(
   '/',
-  requireAuth,
-  requireRole(ALLOWED_READ),
+  requireAnyPermission('mappings:read', 'mappings:manage'),
   endpoint(async (req, res) => {
     const actor = req.user!;
-    const isDeptScoped =
-      actor.role === Role.DEPT_APPROVING_AUTH ||
-      actor.role === Role.DEPT_NODAL_OFFICER;
+    const isDeptScoped = isDepartment(actor.role);
+    const canManage = hasPermission(actor, 'mappings:manage');
 
     const where = isDeptScoped
       ? {
           project: { departmentId: actor.departmentId! },
-          ...(actor.role === Role.DEPT_NODAL_OFFICER
+          user: { departmentId: actor.departmentId! },
+          ...(!canManage && actor.role === Role.DEPT_NODAL_OFFICER
             ? { userId: actor.sub }
             : {}),
         }
@@ -97,9 +93,20 @@ router.get(
       orderBy: [{ status: 'asc' }, { createdAt: 'desc' }],
     });
 
+    // Managers need a scoped picker, not permission to browse the user administration API.
+    const officers = canManage ? await prisma.user.findMany({
+      where: {
+        isActive: true,
+        role: { in: [Role.DEPT_APPROVING_AUTH, Role.DEPT_NODAL_OFFICER] },
+        ...(isDeptScoped ? { departmentId: actor.departmentId! } : {}),
+      },
+      select: { id: true, name: true, role: true, departmentId: true },
+      orderBy: { name: 'asc' },
+    }) : [];
     const userAllocationTotals = buildAllocationTotals(mappings);
 
     apiSuccess(res, {
+      officers,
       mappings: mappings.map((m) => ({
         ...m,
         allocationPercent: Number(m.allocationPercent),
@@ -112,12 +119,11 @@ router.get(
 
 router.post(
   '/',
-  requireAuth,
-  requireRole(ALLOWED_WRITE),
+  requirePermission('mappings:manage'),
   endpoint(async (req, res) => {
     const actor = req.user!;
     const d = createMappingSchema.parse(req.body);
-    const isDeptAdmin = actor.role === Role.DEPT_APPROVING_AUTH;
+    const isDeptAdmin = isDepartment(actor.role);
 
     const result = await serial(async (tx) => {
       const [project, targetUser] = await Promise.all([
@@ -139,7 +145,7 @@ router.post(
       ]);
 
       check(project, 'Project not found.', 404);
-      check(targetUser && targetUser.isActive, 'Active user not found.', 404);
+      check(targetUser && targetUser.isActive && isDepartment(targetUser.role), 'Active user not found.', 404);
 
       if (isDeptAdmin) {
         check(
@@ -193,7 +199,11 @@ router.post(
       });
 
       const activeForUser = await tx.projectAssignment.aggregate({
-        where: { userId: d.userId, status: AssignmentStatus.ACTIVE },
+        where: {
+          userId: d.userId,
+          status: AssignmentStatus.ACTIVE,
+          ...(isDeptAdmin ? { project: { departmentId: actor.departmentId! } } : {}),
+        },
         _sum: { allocationPercent: true },
       });
       const totalAllocation = Number(activeForUser._sum.allocationPercent ?? 0);
@@ -222,17 +232,16 @@ router.post(
 
 router.patch(
   '/:id',
-  requireAuth,
-  requireRole(ALLOWED_WRITE),
+  requirePermission('mappings:manage'),
   endpoint(async (req, res) => {
     const actor = req.user!;
     const id = String(req.params.id);
     const d = updateMappingSchema.parse(req.body);
-    const isDeptAdmin = actor.role === Role.DEPT_APPROVING_AUTH;
+    const isDeptAdmin = isDepartment(actor.role);
 
     const existing = await prisma.projectAssignment.findUnique({
       where: { id },
-      include: { project: { select: { departmentId: true } } },
+      include: { project: { select: { departmentId: true } }, user: { select: { departmentId: true } } },
     });
     if (!existing) {
       apiError(res, 'Mapping not found.', 404);
@@ -240,7 +249,7 @@ router.patch(
     }
     if (isDeptAdmin) {
       check(
-        existing.project.departmentId === actor.departmentId,
+        existing.project.departmentId === actor.departmentId && existing.user.departmentId === actor.departmentId,
         'Cannot modify mappings outside your department.',
         403,
       );
@@ -269,7 +278,11 @@ router.patch(
       });
 
       const activeForUser = await tx.projectAssignment.aggregate({
-        where: { userId: updated.userId, status: AssignmentStatus.ACTIVE },
+        where: {
+          userId: updated.userId,
+          status: AssignmentStatus.ACTIVE,
+          ...(isDeptAdmin ? { project: { departmentId: actor.departmentId! } } : {}),
+        },
         _sum: { allocationPercent: true },
       });
       const totalAllocation = Number(activeForUser._sum.allocationPercent ?? 0);
@@ -297,16 +310,15 @@ router.patch(
 
 router.delete(
   '/:id',
-  requireAuth,
-  requireRole(ALLOWED_WRITE),
+  requirePermission('mappings:manage'),
   endpoint(async (req, res) => {
     const actor = req.user!;
     const id = String(req.params.id);
-    const isDeptAdmin = actor.role === Role.DEPT_APPROVING_AUTH;
+    const isDeptAdmin = isDepartment(actor.role);
 
     const existing = await prisma.projectAssignment.findUnique({
       where: { id },
-      include: { project: { select: { departmentId: true } } },
+      include: { project: { select: { departmentId: true } }, user: { select: { departmentId: true } } },
     });
     if (!existing) {
       apiError(res, 'Mapping not found.', 404);
@@ -314,7 +326,7 @@ router.delete(
     }
     if (isDeptAdmin) {
       check(
-        existing.project.departmentId === actor.departmentId,
+        existing.project.departmentId === actor.departmentId && existing.user.departmentId === actor.departmentId,
         'Cannot remove mappings outside your department.',
         403,
       );

@@ -1,5 +1,6 @@
 "use client";
 
+import { can } from "@/lib/access";
 import React, { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
@@ -70,14 +71,7 @@ interface ProjectOption {
   status: string;
 }
 
-interface UserOption {
-  id: string;
-  name: string;
-  email: string;
-  role: Role;
-  isActive: boolean;
-  departmentId?: string | null;
-}
+type UserOption = Pick<MappingRecord["user"], "id" | "name" | "role" | "departmentId">;
 
 const STATUS_STYLE: Record<AssignmentStatus, string> = {
   ACTIVE: "bg-emerald-50 text-emerald-700 border-emerald-200",
@@ -89,19 +83,17 @@ const STATUS_STYLE: Record<AssignmentStatus, string> = {
 export default function ProjectMappingPage() {
   const t = useTranslations("roles");
   const { user } = useDashboardUser();
-  const canEdit =
-    user.role === "MAHAIT_ADMIN" || user.role === "DEPT_APPROVING_AUTH";
+  const canEdit = can(user, "mappings:manage");
 
   const mappingsQuery = useResource<{
     mappings: MappingRecord[];
+    officers: UserOption[];
     userAllocationTotals: Record<string, number>;
-  }>("/api/mappings");
+  }>(can(user, "mappings:read", "mappings:manage") ? "/api/mappings" : null);
   const projectsQuery = useResource<{ projects: ProjectOption[] }>(
     canEdit ? "/api/projects?view=options" : null,
   );
-  const usersQuery = useResource<{ users: UserOption[] }>(
-    canEdit ? "/api/users?limit=100&page=1" : null,
-  );
+
 
   const mappings = useMemo(
     () => mappingsQuery.data?.mappings ?? [],
@@ -116,8 +108,8 @@ export default function ProjectMappingPage() {
     [projectsQuery.data],
   );
   const userOptions = useMemo(
-    () => (usersQuery.data?.users ?? []).filter((u) => u.isActive && u.role.startsWith("DEPT_")),
-    [usersQuery.data],
+    () => mappingsQuery.data?.officers ?? [],
+    [mappingsQuery.data],
   );
 
   const [search, setSearch] = useState("");
@@ -141,6 +133,7 @@ export default function ProjectMappingPage() {
     endDate: "",
   });
 
+  const selectedDepartment = projectOptions.find(p => p.id === form.projectId)?.departmentId;
   const [deleteTarget, setDeleteTarget] = useState<MappingRecord | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -149,7 +142,7 @@ export default function ProjectMappingPage() {
     setModalError(null);
     setForm({
       projectId: projectOptions[0]?.id ?? "",
-      userId: userOptions[0]?.id ?? "",
+      userId: userOptions.find(u => u.departmentId === projectOptions[0]?.departmentId)?.id ?? "",
       allocationPercent: "50",
       responsibilities: "",
       isLead: false,
@@ -595,7 +588,7 @@ export default function ProjectMappingPage() {
       </div>
 
       {/* Add / Edit Mapping Modal */}
-      {modalOpen &&
+      {canEdit && modalOpen &&
         typeof document !== "undefined" &&
         createPortal(
           <div
@@ -643,7 +636,7 @@ export default function ProjectMappingPage() {
                         required
                         value={form.projectId}
                         onChange={(e) =>
-                          setForm({ ...form, projectId: e.target.value })
+                          setForm({ ...form, projectId: e.target.value, userId: "" })
                         }
                         className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm"
                       >
@@ -668,7 +661,7 @@ export default function ProjectMappingPage() {
                         className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm"
                       >
                         <option value="">Select Officer</option>
-                        {userOptions.map((u) => (
+                        {userOptions.filter(u => u.departmentId === selectedDepartment).map((u) => (
                           <option key={u.id} value={u.id}>
                             {u.name} ({t(u.role)})
                           </option>
@@ -796,7 +789,7 @@ export default function ProjectMappingPage() {
         )}
 
       {/* Delete Confirmation */}
-      {deleteTarget &&
+      {canEdit && deleteTarget &&
         typeof document !== "undefined" &&
         createPortal(
           <div

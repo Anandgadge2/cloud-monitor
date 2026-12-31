@@ -1,5 +1,6 @@
 "use client";
 
+import { can } from "@/lib/access";
 import React, { useMemo, useState } from "react";
 import Decimal from "decimal.js";
 import {
@@ -146,7 +147,10 @@ export default function Operations() {
   const mr = locale === "mr";
   const tr = (en: string, mrText: string) => (mr ? mrText : en);
 
-  const [tab, setTab] = useState<TabKey>("usage");
+  const canUsage = can(user, "usage:read", "usage:submit");
+  const canSupport = can(user, "support:read", "support:create", "support:manage");
+  const [chosenTab, setTab] = useState<TabKey>("usage");
+  const tab = canUsage && canSupport ? chosenTab : canUsage ? "usage" : "issues";
   const support = tab === "issues";
 
   const [formOpen, setFormOpen] = useState(true);
@@ -177,14 +181,7 @@ export default function Operations() {
   );
   const [feedback, setFeedback] = useToastFeedback();
 
-  const canReport =
-    user.role === "CSP_PROVIDER" ||
-    (user.id.startsWith("demo-") && user.role === "MAHAIT_ADMIN");
-  const canCreate = support
-    ? canReport ||
-      user.role === "DEPT_NODAL_OFFICER" ||
-      user.role === "MAHAIT_REVIEWER"
-    : canReport;
+  const canCreate = can(user, support ? "support:create" : "usage:submit");
 
   const orders = useOptions<Order>(
     canCreate ? "/api/work-orders?view=options" : null,
@@ -205,7 +202,7 @@ export default function Operations() {
     searchQuery,
   );
   const ticketList = usePagedList<Ticket>(
-    support ? "/api/tickets" : null,
+    support && canSupport ? "/api/tickets" : null,
     "tickets",
   );
   const activeView = support ? ticketList : usageList;
@@ -502,7 +499,7 @@ export default function Operations() {
             }}
             tabs={[
               {
-                key: "usage",
+                key: "usage" as const,
                 label: (
                   <span className="inline-flex items-center gap-2">
                     <span>{tr("Usage Reports", "वापर अहवाल")}</span>
@@ -523,7 +520,7 @@ export default function Operations() {
                 icon: FileSpreadsheet,
               },
               {
-                key: "issues",
+                key: "issues" as const,
                 label: (
                   <span className="inline-flex items-center gap-2">
                     <span>{tr("Service Issues", "सेवा तक्रारी")}</span>
@@ -543,7 +540,7 @@ export default function Operations() {
                 ),
                 icon: LifeBuoy,
               },
-            ]}
+            ].filter(({ key }) => key === "usage" ? canUsage : canSupport)}
           />
         </div>
       </header>
@@ -1704,7 +1701,7 @@ export default function Operations() {
                         </strong>{" "}
                         {ticket.resolution}
                       </div>
-                    ) : user.role === "MAHAIT_REVIEWER" ? (
+                    ) : can(user, "support:manage") ? (
                       <div className="flex flex-col sm:flex-row gap-2 pt-2.5 border-t border-slate-100">
                         <input
                           value={resolutionMap[ticket.id] ?? ""}

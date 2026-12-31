@@ -1,12 +1,13 @@
 "use client";
 
+import { can, canVisit } from "@/lib/access";
+
 import React, { Suspense, useEffect } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowRight,
   Building2,
-  CheckCircle2,
   Cloud,
   FileSpreadsheet,
   FolderKanban,
@@ -29,33 +30,29 @@ function OnboardingHubContent() {
   const { locale } = useAppLocale();
   const mr = locale === "mr";
 
-  const isAdmin =
-    user.role === "MAHAIT_ADMIN" || user.role === "MAHAIT_REVIEWER";
-  const canApproveProjects =
-    isAdmin || user.role === "DEPT_APPROVING_AUTH";
-  const isCsp = user.role === "CSP_PROVIDER";
+  const showDepartments = canVisit(user, "/dashboard/onboarding/departments");
+  const showProjects = canVisit(user, "/dashboard/onboarding/projects");
+  const showProviders = canVisit(user, "/dashboard/onboarding/csps");
+  const showRates = canVisit(user, "/dashboard/onboarding/rate-cards");
+  const showQueue = canVisit(user, "/dashboard/onboarding/verification");
 
-  // Backward-compatible redirect for legacy ?tab=... links.
+  // Preserve legacy links without redirecting users to a denied module.
   useEffect(() => {
     const tab = searchParams.get("tab");
-    if (tab === "departments") router.replace("/dashboard/onboarding/departments");
-    else if (tab === "projects") router.replace("/dashboard/onboarding/projects");
-    else if (tab === "csps" || tab === "providers")
-      router.replace("/dashboard/onboarding/csps");
-    else if (tab === "ratecards")
-      router.replace("/dashboard/onboarding/rate-cards");
-    else if (tab === "verification" && canApproveProjects)
-      router.replace("/dashboard/onboarding/verification");
-  }, [searchParams, router, canApproveProjects]);
+    const page = tab === "providers" ? "csps" : tab === "ratecards" ? "rate-cards" : tab;
+    if (!page || !["departments", "projects", "csps", "rate-cards", "verification"].includes(page)) return;
+    const href = `/dashboard/onboarding/${page}`;
+    if (canVisit(user, href)) router.replace(href);
+  }, [searchParams, router, user]);
 
   const deptQuery = useResource<{ departments: DepartmentRecord[] }>(
-    isCsp ? null : "/api/departments",
+    showDepartments ? "/api/departments" : null,
   );
   const projQuery = useResource<{ projects: ProjectRecord[] }>(
-    isCsp ? null : "/api/projects",
+    showProjects ? "/api/projects" : null,
   );
   const cspQuery = useResource<{ providers: CloudProviderRecord[] }>(
-    "/api/providers",
+    showProviders ? "/api/providers" : null,
   );
 
   const depts = deptQuery.data?.departments ?? [];
@@ -66,15 +63,15 @@ function OnboardingHubContent() {
     projects: projs.length,
     csps: csps.length,
     pendingApprovals:
-      (isAdmin
+      (can(user, "departments:approve")
         ? depts.filter(
             (x) => x.status === "PENDING" || x.status === "UNDER_REVIEW",
           ).length
         : 0) +
-      projs.filter(
+      (can(user, "projects:approve") ? projs.filter(
         (x) => x.status === "PENDING" || x.status === "UNDER_REVIEW",
-      ).length +
-      (isAdmin
+      ).length : 0) +
+      (can(user, "providers:approve")
         ? csps.filter(
             (x) => x.status === "PENDING" || x.status === "UNDER_REVIEW",
           ).length
@@ -92,7 +89,7 @@ function OnboardingHubContent() {
       cta: mr ? "उघडा" : "Manage",
       icon: Building2,
       iconColor: "text-blue-600",
-      visible: user.role === "MAHAIT_ADMIN" || user.role === "MAHAIT_REVIEWER",
+      visible: showDepartments,
     },
     {
       href: "/dashboard/onboarding/projects",
@@ -104,7 +101,7 @@ function OnboardingHubContent() {
       cta: mr ? "उघडा" : "Manage",
       icon: FolderKanban,
       iconColor: "text-emerald-600",
-      visible: !isCsp,
+      visible: showProjects,
     },
     {
       href: "/dashboard/onboarding/csps",
@@ -116,10 +113,7 @@ function OnboardingHubContent() {
       cta: mr ? "उघडा" : "Manage",
       icon: Cloud,
       iconColor: "text-amber-600",
-      visible:
-        user.role === "MAHAIT_ADMIN" ||
-        user.role === "MAHAIT_REVIEWER" ||
-        isCsp,
+      visible: showProviders,
     },
     {
       href: "/dashboard/onboarding/rate-cards",
@@ -131,7 +125,7 @@ function OnboardingHubContent() {
       cta: mr ? "उघडा" : "Manage",
       icon: FileSpreadsheet,
       iconColor: "text-purple-600",
-      visible: true,
+      visible: showRates,
     },
     {
       href: "/dashboard/onboarding/verification",
@@ -144,48 +138,9 @@ function OnboardingHubContent() {
       icon: ShieldCheck,
       iconColor: "text-rose-600",
       highlight: counts.pendingApprovals > 0,
-      visible: canApproveProjects,
+      visible: showQueue,
     },
   ].filter((c) => c.visible);
-
-  const orderedSteps = [
-    {
-      step: "01",
-      title: mr ? "विभाग नोंदवा" : "Register Departments",
-      desc: mr ? "एक फॉर्म किंवा CSV आयात" : "Single form or bulk CSV upload",
-      href: "/dashboard/onboarding/departments",
-      done: counts.departments > 0,
-      visible: !isCsp,
-    },
-    {
-      step: "02",
-      title: mr ? "प्रकल्प जोडा" : "Add Projects",
-      desc: mr ? "बजेट शीर्ष व DDO कोड जोडा" : "Link budget heads & DDO codes",
-      href: "/dashboard/onboarding/projects",
-      done: counts.projects > 0,
-      visible: !isCsp,
-    },
-    {
-      step: "03",
-      title: mr ? "CSP नोंदणी करा" : "Onboard CSPs",
-      desc: mr ? "६ दस्तऐवज व KYC विझार्ड" : "3-step MeitY & KYC wizard",
-      href: "/dashboard/onboarding/csps",
-      done: counts.csps > 0,
-      visible: true,
-    },
-    {
-      step: "04",
-      title: mr ? "दरपत्रक व मंजुरी" : "Approve & Publish Rates",
-      desc: mr ? "नोंदी पडताळा व SKU सक्रिय करा" : "Verify records & activate SKUs",
-      href: canApproveProjects
-        ? "/dashboard/onboarding/verification"
-        : "/dashboard/onboarding/rate-cards",
-      done: counts.csps > 0 && counts.pendingApprovals === 0 && !isCsp,
-      visible: true,
-    },
-  ].filter((s) => s.visible);
-
-  const firstPendingStepIdx = orderedSteps.findIndex((s) => !s.done);
 
   return (
     <div className="w-full space-y-8">

@@ -27,7 +27,7 @@ test('department sub-role cannot be granted MAHAIT/PLATFORM-only permissions', (
     'invoices:leg2_disburse',
     'providers:approve',
     'departments:approve',
-    'workorders:issue',
+    'rates:approve',
     'requisitions:tech_review',
   ];
   for (const key of blocked) {
@@ -41,8 +41,8 @@ test('CSP role cannot hold departmental or platform approval permissions', () =>
     'departments:approve',
     'requisitions:dept_approve',
     'invoices:leg2_disburse',
-    'rbac:manage',
-    'users:invite',
+    'projects:approve',
+    'office:manage',
   ]) {
     const res = validatePermissionsForScope(RoleScope.CSP, [key]);
     assert.equal(res.ok, false, `CSP should reject ${key}`);

@@ -1,5 +1,7 @@
 "use client";
 
+import type { AuthUser } from "@/types/portal";
+import { can } from "@/lib/access";
 import React, { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
@@ -35,14 +37,14 @@ import {
 } from "./types";
 
 export function OfficeHierarchyTab({
-  userRole,
+  user,
   departments,
   offices,
   officers,
   mr,
   onMutated,
 }: {
-  userRole: Role;
+  user: AuthUser;
   departments: DeptOption[];
   offices: OfficeRecord[];
   officers: OfficerRecord[];
@@ -50,7 +52,7 @@ export function OfficeHierarchyTab({
   onMutated: () => void;
 }) {
   const t = useTranslations();
-  const canManage = userRole === "MAHAIT_ADMIN" || userRole === "DEPT_APPROVING_AUTH";
+  const canManage = can(user, "office:manage");
 
   const [search, setSearch] = useState("");
   const [deptFilter, setDeptFilter] = useState("ALL");
@@ -639,7 +641,7 @@ export function OfficeHierarchyTab({
 
       {/* Add Office Modal */}
       <Modal
-        open={addOfficeOpen}
+        open={canManage && addOfficeOpen}
         onClose={() => !saving && setAddOfficeOpen(false)}
         title="Register Office / Team Unit"
         subtitle="Map a new office, cell, or team into the reporting hierarchy."
@@ -731,7 +733,7 @@ export function OfficeHierarchyTab({
 
       {/* Transfer Officer Modal */}
       <Modal
-        open={Boolean(transferTarget)}
+        open={canManage && Boolean(transferTarget)}
         onClose={() => !saving && setTransferTarget(null)}
         title={transferTarget ? `Transfer ${transferTarget.name}` : "Transfer Officer"}
         subtitle="Closes current posting and preserves full posting history in the audit log."

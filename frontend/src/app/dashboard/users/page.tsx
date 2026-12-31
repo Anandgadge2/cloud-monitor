@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { can } from "@/lib/access";
 import React, { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
@@ -31,7 +33,12 @@ import { apiFetch } from "@/lib/api";
 import { validateEmail, validateText } from "@/lib/validation";
 import type { AuthUser, Role } from "@/types/portal";
 
-type Account = AuthUser & { isActive: boolean };
+type Account = Omit<AuthUser, "dynamicRoles"> & {
+  isActive: boolean;
+  manageable: boolean;
+  hasRoleHistory: boolean;
+  dynamicRoles: { role: { name: string } }[];
+};
 type SortKey = "name" | "email" | "role" | "org" | "status";
 type SortDir = "asc" | "desc";
 
@@ -58,15 +65,12 @@ export default function UsersPage() {
   const t = useTranslations("roles");
   const { user } = useDashboardUser();
 
-  const isDeptAdmin = user.role === "DEPT_APPROVING_AUTH";
+  const canManage = can(user, "users:invite");
+  const canAssign = can(user, "rbac:assign");
+  const isDeptAdmin = user.role.startsWith("DEPT_");
   const isCspAdmin = user.role === "CSP_PROVIDER";
-  const allowedRoles: Role[] = isDeptAdmin
-    ? ["DEPT_NODAL_OFFICER", "DEPT_APPROVING_AUTH"]
-    : isCspAdmin
-      ? ["CSP_PROVIDER"]
-      : ALL_ROLES;
-
-  const usersQuery = useResource<{ users: Account[] }>("/api/users?limit=100&page=1");
+  const usersQuery = useResource<{ users: Account[]; grantableDefaults: Role[] }>("/api/users");
+  const allowedRoles = usersQuery.data?.grantableDefaults ?? [];
   const users = useMemo(() => usersQuery.data?.users ?? [], [usersQuery.data]);
 
   const [search, setSearch] = useState("");
@@ -84,7 +88,7 @@ export default function UsersPage() {
   const [form, setForm] = useState({
     name: "",
     email: "",
-    role: allowedRoles[0],
+    role: allowedRoles[0] ?? "DEPT_NODAL_OFFICER" as Role,
     org: "",
     password: "",
     isActive: true,
@@ -112,7 +116,7 @@ export default function UsersPage() {
     setForm({
       name: "",
       email: "",
-      role: allowedRoles[0],
+      role: allowedRoles[0] ?? "DEPT_NODAL_OFFICER" as Role,
       org: "",
       password: "",
       isActive: true,
@@ -171,6 +175,7 @@ export default function UsersPage() {
         u.name.toLowerCase().includes(q) ||
         u.email.toLowerCase().includes(q) ||
         t(u.role).toLowerCase().includes(q) ||
+        u.dynamicRoles.some(d => d.role.name.toLowerCase().includes(q)) ||
         org.includes(q)
       );
     });
@@ -228,8 +233,8 @@ export default function UsersPage() {
     const emailErr = validateEmail(form.email, true);
     const pwdErr =
       (!editingUser || form.password.length > 0) &&
-      (form.password.length < 6 || form.password.length > 64)
-        ? "Password must be between 6 and 64 characters."
+      (form.password.length < 14 || form.password.length > 64)
+        ? "Password must be between 14 and 64 characters."
         : null;
     const orgErr =
       !isDeptAdmin && !isCspAdmin && (formIsDept || formIsCsp) && !form.org
@@ -328,10 +333,10 @@ export default function UsersPage() {
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-[#190e09] flex items-center gap-2.5">
             <UsersIcon className="w-6 h-6 text-[#b94700]" />
-            Manage Users
+            {canManage ? "Manage Users" : "User Directory"}
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            {isDeptAdmin
+            {!canManage ? "View accounts and assigned roles in your organisation." : isDeptAdmin
               ? `Add and manage officers inside ${user.department?.name ?? "your department"}.`
               : isCspAdmin
                 ? `Add and manage team members inside ${user.cloudProvider?.name ?? "your cloud provider"}.`
@@ -339,14 +344,21 @@ export default function UsersPage() {
           </p>
         </div>
 
-        <button
+        <div className="flex gap-2">
+        {(canAssign || canManage) && (
+          <Link className="inline-flex items-center h-10 rounded-lg border border-slate-300 bg-white px-4 text-xs font-semibold" href="/dashboard/rbac">
+            {canAssign ? "Assign Roles" : "Invite Users"}
+          </Link>
+        )}
+        {canManage && allowedRoles.length > 0 && <button
           type="button"
           onClick={openAdd}
           className="inline-flex items-center gap-2 h-10 rounded-lg bg-[#140b07] hover:bg-[#3a2013] px-4 text-xs font-semibold text-white shadow-xs transition-colors cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           Add User
-        </button>
+        </button>}
+        </div>
       </div>
 
       {/* KPI Strip (shared KpiGrid/KpiCard component) */}
@@ -410,7 +422,7 @@ export default function UsersPage() {
           className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-700 shadow-xs"
         >
           <option value="ALL">All Roles</option>
-          {allowedRoles.map((r) => (
+          {ALL_ROLES.filter(role => users.some(account => account.role === role)).map((r) => (
             <option key={r} value={r}>
               {t(r)}
             </option>
@@ -543,6 +555,11 @@ export default function UsersPage() {
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <RoleBadge role={a.role} light />
+                        {a.hasRoleHistory && (
+                          <div className="text-xs text-slate-600 mt-1">
+                            {a.dynamicRoles.map(d => d.role.name).join(", ") || "No active permissions"}
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <span className="inline-flex items-center gap-1.5 text-slate-700">
@@ -562,7 +579,7 @@ export default function UsersPage() {
                         </span>
                       </td>
                       <td className="px-4 py-3 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1.5">
+                        {canManage && a.manageable ? <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
                             disabled={isSelf}
@@ -583,7 +600,7 @@ export default function UsersPage() {
                             <Trash2 className="w-3 h-3" />
                             Delete
                           </button>
-                        </div>
+                        </div> : <span className="text-xs text-slate-500">Read only</span>}
                       </td>
                     </tr>
                   );
@@ -686,12 +703,16 @@ export default function UsersPage() {
                       Role <span className="text-rose-600">*</span>
                     </label>
                     <select
+                      disabled={!!editingUser && !canAssign}
                       value={form.role}
                       onChange={(e) =>
                         setForm({ ...form, role: e.target.value as Role, org: "" })
                       }
                       className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#b94700]"
                     >
+                      {editingUser && !allowedRoles.includes(editingUser.role) && (
+                        <option value={editingUser.role}>{t(editingUser.role)}</option>
+                      )}
                       {allowedRoles.map((r) => (
                         <option key={r} value={r}>
                           {t(r)}
@@ -700,6 +721,10 @@ export default function UsersPage() {
                     </select>
                   </div>
 
+                  {editingUser?.hasRoleHistory && (editingUser.role !== form.role ||
+                    (editingUser.departmentId ?? editingUser.cloudProviderId ?? "") !== form.org) && (
+                    <p className="text-xs text-amber-800">Changing role or organisation will clear all assignments and apply the selected base role’s default permissions.</p>
+                  )}
                   {(formIsDept || formIsCsp) && (
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -741,13 +766,13 @@ export default function UsersPage() {
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
                       {editingUser
                         ? "New Password (optional)"
-                        : "Password (6–64 characters) *"}
+                        : "Password (14–64 characters) *"}
                     </label>
                     <input
                       type="password"
                       autoComplete="new-password"
                       required={!editingUser}
-                      minLength={6}
+                      minLength={14}
                       maxLength={64}
                       value={form.password}
                       onChange={(e) =>
@@ -756,7 +781,7 @@ export default function UsersPage() {
                       placeholder={
                         editingUser
                           ? "Leave blank to keep current password"
-                          : "Set 6–64 character password"
+                          : "Set 14–64 character password"
                       }
                       className="w-full h-10 rounded-lg border border-slate-300 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#b94700]"
                     />

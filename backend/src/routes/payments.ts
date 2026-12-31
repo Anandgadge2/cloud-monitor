@@ -4,14 +4,18 @@ import rateLimit from 'express-rate-limit';
 import { PaymentLedgerStatus, Role } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
-import { ALL_ROLES, apiError, apiSuccess } from '../lib/rbac';
+import { apiError, apiSuccess } from '../lib/rbac';
 import { formatZodError } from '../lib/validations';
 import { round2 } from '../lib/finance';
 import { getRequestMetadata, recordAuditLog } from '../lib/audit';
 import { serial } from '../lib/workflow';
-import { requireAuth, requireRole } from '../middleware/auth';
+import { requireAuth, requireAnyPermission } from '../middleware/auth';
 
 const router = Router();
+const readInvoices = requireAnyPermission(
+  'invoices:read', 'invoices:submit', 'invoices:verify',
+  'invoices:leg1_remit', 'invoices:leg2_disburse'
+);
 
 const webhookLimiter = rateLimit({
   windowMs: 60 * 1000,
@@ -110,11 +114,7 @@ function getRawBody(req: Request): Buffer | undefined {
 router.post(
   '/gateway/leg1/initiate',
   requireAuth,
-  requireRole([
-    Role.DEPT_APPROVING_AUTH,
-    Role.MAHAIT_FINANCE,
-    Role.MAHAIT_ADMIN,
-  ]),
+  requireAnyPermission('invoices:leg1_remit'),
   async (req, res) => {
     try {
       if (!isSandboxGatewayEnabled()) {
@@ -157,7 +157,7 @@ router.post(
       }
 
       if (
-        user.role === Role.DEPT_APPROVING_AUTH &&
+        user.role.startsWith('DEPT_') &&
         user.departmentId &&
         invoice.workOrder.requisition.departmentId !== user.departmentId
       ) {
@@ -383,7 +383,7 @@ router.post('/gateway/leg1/webhook', webhookLimiter, async (req, res) => {
 router.post(
   '/gateway/leg2/initiate',
   requireAuth,
-  requireRole([Role.MAHAIT_FINANCE, Role.MAHAIT_ADMIN]),
+  requireAnyPermission('invoices:leg2_disburse'),
   async (req, res) => {
     try {
       if (!isSandboxGatewayEnabled()) {
@@ -633,7 +633,7 @@ router.post('/gateway/leg2/webhook', webhookLimiter, async (req, res) => {
 router.get(
   '/gateway/reconcile/:invoiceId',
   requireAuth,
-  requireRole(ALL_ROLES),
+  readInvoices,
   async (req, res) => {
     try {
       const user = req.user!;

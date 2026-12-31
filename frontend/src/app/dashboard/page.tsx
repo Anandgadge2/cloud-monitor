@@ -1,5 +1,6 @@
 "use client";
 
+import { can, canVisit } from "@/lib/access";
 import React from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
@@ -78,35 +79,18 @@ export default function DashboardOverviewPage() {
       ? Math.min(100, Math.round((totalUtilizedNum / totalSanctionedNum) * 100))
       : 0;
 
-  const queue = {
-    DEPT_NODAL_OFFICER: [
-      "DRAFT",
-      "MAHAIT_SCRUTINY",
-      "QUOTATION_SUBMITTED",
-      "INVOICE_SUBMITTED",
-    ],
-    DEPT_APPROVING_AUTH: [
-      "SUBMITTED_TO_APPROVING_AUTH",
-      "QUOTATION_SUBMITTED",
-      "QUOTATION_ACCEPTED",
-      "APPROVED_FOR_PAYMENT",
-    ],
-    MAHAIT_REVIEWER: [
-      "SUBMITTED_TO_APPROVING_AUTH",
-      "DEPT_APPROVED",
-      "DELIVERY_CONFIRMED",
-    ],
-    MAHAIT_FINANCE: ["DEPT_PAID_TO_MAHAIT"],
-    MAHAIT_ADMIN: [
-      "SUBMITTED_TO_APPROVING_AUTH",
-      "DEPT_APPROVED",
-      "RECOMMENDED_TO_CSP",
-      "QUOTATION_SUBMITTED",
-      "QUOTATION_ACCEPTED",
-    ],
-    AUDITOR: ["DISPUTED", "APPROVED_FOR_PAYMENT", "DEPT_PAID_TO_MAHAIT"],
-    CSP_PROVIDER: ["RECOMMENDED_TO_CSP", "DISPUTED"],
-  }[user.role];
+  const queue = [
+    ...(can(user, "requisitions:create") ? ["DRAFT"] : []),
+    ...(can(user, "requisitions:dept_review", "requisitions:dept_approve") ? ["SUBMITTED_TO_APPROVING_AUTH"] : []),
+    ...(can(user, "requisitions:tech_review") ? ["DEPT_APPROVED"] : []),
+    ...(can(user, "quotations:submit") ? ["RECOMMENDED_TO_CSP"] : []),
+    ...(can(user, "quotations:approve") ? ["QUOTATION_SUBMITTED"] : []),
+    ...(can(user, "workorders:issue") ? ["QUOTATION_ACCEPTED"] : []),
+    ...(can(user, "invoices:verify") && (user.departmentId || user.role === "MAHAIT_ADMIN") ? ["INVOICE_SUBMITTED", "MATCHED"] : []),
+    ...(can(user, "invoices:verify") && !user.departmentId ? ["DELIVERY_CONFIRMED"] : []),
+    ...(can(user, "invoices:leg1_remit") ? ["APPROVED_FOR_PAYMENT"] : []),
+    ...(can(user, "invoices:leg2_disburse") ? ["DEPT_PAID_TO_MAHAIT"] : []),
+  ];
 
   const pendingActionTotal = queue.reduce((acc, status) => {
     const invoice = [
@@ -121,7 +105,7 @@ export default function DashboardOverviewPage() {
     return acc + (totals?.[status] ?? 0);
   }, 0);
 
-  const alerts = [
+  const alerts = ([
     [
       summary.budgetAlerts,
       mr ? "प्रकल्प बजेटचा ८०% वापर" : "projects at ≥80% committed budget",
@@ -142,7 +126,7 @@ export default function DashboardOverviewPage() {
       mr ? "विवादित चलने" : "disputed invoices",
       "/dashboard/payments?status=DISPUTED",
     ],
-  ] as const;
+  ] as const).filter(([, , href]) => canVisit(user, href));
 
   const todayLabel = new Intl.DateTimeFormat(mr ? "mr-IN" : "en-IN", {
     weekday: "short",
@@ -155,8 +139,8 @@ export default function DashboardOverviewPage() {
     {
       href:
         user.role === "CSP_PROVIDER"
-          ? "/dashboard/operations"
-          : "/dashboard/onboarding/departments",
+          ? "/dashboard/payments"
+          : "/dashboard/onboarding/projects",
       label:
         user.role === "CSP_PROVIDER"
           ? t("dashboard.totalDisbursed")
@@ -169,8 +153,8 @@ export default function DashboardOverviewPage() {
       sub:
         user.role === "CSP_PROVIDER"
           ? mr
-            ? "वापर नोंदवा"
-            : "Report usage"
+            ? "देयक इतिहास"
+            : "Payment history"
           : `${overallUtilPct}% ${mr ? "वापर" : "utilized"} · ${formatINR(summary.utilizedBudget)}`,
       icon: IndianRupee,
       dot: "bg-[#190e09]",
@@ -203,7 +187,7 @@ export default function DashboardOverviewPage() {
       dot: "bg-[#b94700]",
       accentText: "text-[#b94700]",
     },
-  ];
+  ].filter(card => can(user, card.href.includes("projects") ? "projects:read" : card.href.includes("payments") ? "invoices:read" : "requisitions:read"));
 
   // Stacked budget bar percentages
   const pctUtilized =
@@ -259,26 +243,28 @@ export default function DashboardOverviewPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          {canVisit(user, "/dashboard/requisitions") && (
           <Link
             href="/dashboard/requisitions"
             className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#190e09] hover:bg-[#b94700] text-white text-sm font-medium transition-colors"
           >
             <FileCheck2 className="w-4 h-4" aria-hidden="true" />
             {t("dashboard.goToRequisitions")}
-          </Link>
+          </Link>)}
+          {canVisit(user, "/dashboard/payments") && (
           <Link
             href="/dashboard/payments"
             className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-[#190e09] bg-white border border-slate-300/80 hover:border-[#b94700]/50 hover:bg-orange-50/40 text-sm font-medium transition-colors"
           >
             <CreditCard className="w-4 h-4 text-slate-500" aria-hidden="true" />
             {t("dashboard.goToPayments")}
-          </Link>
+          </Link>)}
         </div>
       </header>
 
       {/* Role-Specific Step-by-Step Quick Start (dismissible) */}
       <GettingStartedCard
-        role={user.role}
+        user={user}
         progress={{
           hasDepartments: projects.length > 0,
           hasProjects: projects.length > 0,
@@ -312,6 +298,7 @@ export default function DashboardOverviewPage() {
       </div>
 
       {/* Action Queue Strip — clean tonal emphasis */}
+      {(queue.length > 0 || can(user, "usage:submit")) && (
       <section className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 py-3 px-4 rounded-xl bg-[#faf9f7] border border-slate-200/70">
         <div className="flex items-center gap-2.5 min-w-0">
           <h2 className="text-sm font-semibold text-[#190e09]">
@@ -376,16 +363,16 @@ export default function DashboardOverviewPage() {
               </Link>
             );
           })}
-          {user.role === "CSP_PROVIDER" && (
+          {can(user, "usage:submit") && (
             <Link
               href="/dashboard/operations"
               className="text-xs font-semibold text-[#b94700] underline underline-offset-4 px-2"
             >
-              {mr ? "वापर नोंदवा" : "Report usage"}
+              {mr ? "वापर नोंदवा" : "Payment history"}
             </Link>
           )}
         </div>
-      </section>
+      </section>)}
 
       {/* Inline Alert Strip (only when alerts exist) */}
       {alerts.some(([n]) => n) && (
@@ -411,6 +398,7 @@ export default function DashboardOverviewPage() {
       <div className="grid lg:grid-cols-12 gap-8 lg:gap-12 pt-1">
         {/* Left Column: Budget Allocation Visualizer + Project Breakdown + Two-Leg Payment Flow */}
         <div className="lg:col-span-6 space-y-8">
+          {can(user, "projects:read") && (
           <section className="space-y-4">
             <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200/80">
               <h2 className="text-sm font-semibold text-[#190e09]">
@@ -571,10 +559,10 @@ export default function DashboardOverviewPage() {
                 </div>
               )}
             </div>
-          </section>
+          </section>)}
 
           {/* Compact Two-Leg Payment Pipeline — core portal story without boxes */}
-          {user.role !== "CSP_PROVIDER" && (
+          {can(user, "invoices:read") && (
             <section className="space-y-4">
               <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200/80">
                 <div>
@@ -660,6 +648,7 @@ export default function DashboardOverviewPage() {
         </div>
 
         {/* Right Column: Recent Governance Activity */}
+        {can(user, "requisitions:read") && (
         <section className="lg:col-span-6 space-y-4">
           <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200/80">
             <h2 className="text-sm font-semibold text-[#190e09]">
@@ -719,7 +708,7 @@ export default function DashboardOverviewPage() {
               ))}
             </div>
           )}
-        </section>
+        </section>)}
       </div>
     </div>
   );

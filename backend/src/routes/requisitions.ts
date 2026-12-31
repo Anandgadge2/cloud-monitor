@@ -5,7 +5,7 @@ import { Router } from 'express';
 import { Prisma, RequisitionStatus, Role } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
-import { ALL_ROLES, apiError, apiSuccess } from '../lib/rbac';
+import { apiError, apiSuccess } from '../lib/rbac';
 import {
   createRequisitionSchema,
   formatZodError,
@@ -22,16 +22,21 @@ import {
   toDecimal,
 } from '../lib/finance';
 import { getRequestMetadata, recordAuditLog } from '../lib/audit';
-import { requireAuth, requireRole } from '../middleware/auth';
+import { hasPermission, requireAuth, requireAnyPermission } from '../middleware/auth';
 
 const router = Router();
+const readRequisitions = requireAnyPermission(
+  'requisitions:read', 'requisitions:create', 'requisitions:dept_review',
+  'requisitions:dept_approve', 'requisitions:tech_review', 'workorders:issue',
+  'quotations:submit', 'quotations:approve'
+);
 
 const transitionDeptSchema = z.object({
   action: z.enum(['SUBMIT', 'DEPT_APPROVE', 'REJECT']),
   remarks: z.string().trim().max(1000).optional(),
 });
 
-router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
+router.get('/', requireAuth, readRequisitions, async (req, res) => {
   try {
     const user = req.user!;
     const statusParam = req.query.status as RequisitionStatus | undefined;
@@ -192,7 +197,7 @@ router.get('/', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
 router.post(
   '/',
   requireAuth,
-  requireRole([Role.DEPT_NODAL_OFFICER, Role.MAHAIT_ADMIN]),
+  requireAnyPermission('requisitions:create'),
   async (req, res) => {
     try {
       const user = req.user!;
@@ -228,7 +233,7 @@ router.post(
       }
 
       if (
-        user.role === Role.DEPT_NODAL_OFFICER &&
+        user.role.startsWith('DEPT_') &&
         user.departmentId &&
         user.departmentId !== project.departmentId
       ) {
@@ -349,7 +354,7 @@ router.post(
   }
 );
 
-router.get('/:id', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
+router.get('/:id', requireAuth, readRequisitions, async (req, res) => {
   try {
     const user = req.user!;
     const id = String(req.params.id);
@@ -433,11 +438,7 @@ router.get('/:id', requireAuth, requireRole(ALL_ROLES), async (req, res) => {
 router.patch(
   '/:id',
   requireAuth,
-  requireRole([
-    Role.DEPT_NODAL_OFFICER,
-    Role.DEPT_APPROVING_AUTH,
-    Role.MAHAIT_ADMIN,
-  ]),
+  requireAnyPermission('requisitions:create', 'requisitions:dept_review', 'requisitions:dept_approve'),
   async (req, res) => {
     try {
       const user = req.user!;
@@ -474,6 +475,12 @@ router.patch(
       }
 
       const { action, remarks } = parsed.data;
+      const required = action === 'SUBMIT' ? 'requisitions:create' : 'requisitions:dept_approve';
+      const canReject = action === 'REJECT' && hasPermission(user, 'requisitions:dept_review');
+      if (!hasPermission(user, required) && !canReject) {
+        apiError(res, 'Forbidden: missing requisition action permission', 403);
+        return;
+      }
       if (action === 'DEPT_APPROVE' && existing.requestedById === user.sub) {
         apiError(res, 'Independent approval required', 403);
         return;
@@ -496,17 +503,6 @@ router.patch(
 
       if (action === 'SUBMIT') {
         if (
-          user.role !== Role.DEPT_NODAL_OFFICER &&
-          user.role !== Role.MAHAIT_ADMIN
-        ) {
-          apiError(
-            res,
-            'Only Department Nodal Officer can submit requisitions',
-            403
-          );
-          return;
-        }
-        if (
           existing.status !== RequisitionStatus.DRAFT &&
           existing.status !== RequisitionStatus.MAHAIT_SCRUTINY
         ) {
@@ -519,17 +515,6 @@ router.patch(
         }
         nextStatus = RequisitionStatus.SUBMITTED_TO_APPROVING_AUTH;
       } else if (action === 'DEPT_APPROVE') {
-        if (
-          user.role !== Role.DEPT_APPROVING_AUTH &&
-          user.role !== Role.MAHAIT_ADMIN
-        ) {
-          apiError(
-            res,
-            'Only Department Approving Authority can approve requisitions',
-            403
-          );
-          return;
-        }
         if (existing.status !== RequisitionStatus.SUBMITTED_TO_APPROVING_AUTH) {
           apiError(
             res,
@@ -540,13 +525,6 @@ router.patch(
         }
         nextStatus = RequisitionStatus.DEPT_APPROVED;
       } else {
-        if (
-          user.role !== Role.DEPT_APPROVING_AUTH &&
-          user.role !== Role.MAHAIT_ADMIN
-        ) {
-          apiError(res, 'Only Approving Authority or Admin can reject', 403);
-          return;
-        }
         nextStatus = RequisitionStatus.REJECTED;
       }
 
@@ -600,7 +578,7 @@ router.patch(
 router.patch(
   '/:id/mahait-review',
   requireAuth,
-  requireRole([Role.MAHAIT_REVIEWER, Role.MAHAIT_ADMIN]),
+  requireAnyPermission('requisitions:tech_review'),
   async (req, res) => {
     try {
       const user = req.user!;
@@ -701,7 +679,7 @@ router.patch(
 router.post(
   '/:id/recommend-csp',
   requireAuth,
-  requireRole([Role.MAHAIT_REVIEWER, Role.MAHAIT_ADMIN]),
+  requireAnyPermission('requisitions:tech_review'),
   async (req, res) => {
     try {
       const user = req.user!;
@@ -840,12 +818,16 @@ router.post(
 router.post(
   '/:id/quotations',
   requireAuth,
-  requireRole([Role.CSP_PROVIDER]),
+  requireAnyPermission('quotations:submit'),
   async (req, res) => {
     try {
       const user = req.user!;
       const id = String(req.params.id);
-      if (!user.cloudProviderId) {
+      // Non-admins can only respond for their own invited provider.
+      const providerId = user.role === Role.MAHAIT_ADMIN
+        ? z.string().trim().min(1).safeParse(req.body?.cloudProviderId).data
+        : user.cloudProviderId;
+      if (!providerId) {
         apiError(res, 'CSP affiliation required', 403);
         return;
       }
@@ -864,7 +846,7 @@ router.post(
       const existing = await prisma.requisition.findUnique({
         where: { id },
         include: {
-          quotations: { where: { cloudProviderId: user.cloudProviderId } },
+          quotations: { where: { cloudProviderId: providerId } },
         },
       });
       if (!existing) {
@@ -972,11 +954,7 @@ router.post(
 router.patch(
   '/:id/quotations/:quotationId/decision',
   requireAuth,
-  requireRole([
-    Role.DEPT_APPROVING_AUTH,
-    Role.DEPT_NODAL_OFFICER,
-    Role.MAHAIT_ADMIN,
-  ]),
+  requireAnyPermission('quotations:approve'),
   async (req, res) => {
     try {
       const user = req.user!;
@@ -1032,16 +1010,6 @@ router.patch(
         const now = new Date();
 
         if (decision === 'ACCEPT') {
-          if (
-            user.role !== Role.DEPT_APPROVING_AUTH &&
-            user.role !== Role.MAHAIT_ADMIN
-          ) {
-            return {
-              error:
-                'Only Department Approving Authority can accept a quotation',
-              status: 403 as const,
-            };
-          }
           if (requisition.requestedById === user.sub) {
             return {
               error:
@@ -1179,7 +1147,7 @@ router.patch(
 router.patch(
   '/:id/sanction',
   requireAuth,
-  requireRole([Role.DEPT_APPROVING_AUTH, Role.MAHAIT_ADMIN]),
+  requireAnyPermission('workorders:issue'),
   async (req, res) => {
     try {
       const user = req.user!;
@@ -1213,7 +1181,7 @@ router.patch(
         }
 
         if (
-          user.role === Role.DEPT_APPROVING_AUTH &&
+          user.role.startsWith('DEPT_') &&
           user.departmentId &&
           requisition.departmentId !== user.departmentId
         ) {

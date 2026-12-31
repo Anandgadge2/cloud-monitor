@@ -1,5 +1,7 @@
 "use client";
 
+import { can, canVisit } from "@/lib/access";
+
 import React, { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -111,19 +113,18 @@ const isPendingStatus = (s: OnboardingStatus) =>
 
 export default function VerificationQueuePage() {
   const { user } = useDashboardUser();
-  const isAdmin =
-    user.role === "MAHAIT_ADMIN" || user.role === "MAHAIT_REVIEWER";
-  const canApproveProjects =
-    isAdmin || user.role === "DEPT_APPROVING_AUTH";
+  const canApproveDepartments = can(user, "departments:approve");
+  const canApproveProjects = can(user, "projects:approve");
+  const canApproveProviders = can(user, "providers:approve");
 
   const deptQuery = useResource<{ departments: DepartmentRecord[] }>(
-    isAdmin ? "/api/departments" : null,
+    canApproveDepartments ? "/api/departments" : null,
   );
   const projQuery = useResource<{ projects: ProjectRecord[] }>(
     canApproveProjects ? "/api/projects" : null,
   );
   const cspQuery = useResource<{ providers: CloudProviderRecord[] }>(
-    isAdmin ? "/api/providers?page=1&limit=100" : null,
+    canApproveProviders ? "/api/providers?page=1&limit=100" : null,
   );
 
   const departments = useMemo(
@@ -131,8 +132,8 @@ export default function VerificationQueuePage() {
     [deptQuery.data],
   );
   const projects = useMemo(
-    () => (projQuery.data?.projects ?? []).filter((p) => isPendingStatus(p.status)),
-    [projQuery.data],
+    () => (canApproveProjects ? projQuery.data?.projects ?? [] : []).filter((p) => isPendingStatus(p.status)),
+    [projQuery.data, canApproveProjects],
   );
   const providers = useMemo(
     () => (cspQuery.data?.providers ?? []).filter((p) => isPendingStatus(p.status)),
@@ -150,13 +151,13 @@ export default function VerificationQueuePage() {
   const [selected, setSelected] = useState<UnifiedRow | null>(null);
 
   const loading =
-    (isAdmin && deptQuery.isPending) ||
+    (canApproveDepartments && deptQuery.isPending) ||
     (canApproveProjects && projQuery.isPending) ||
-    (isAdmin && cspQuery.isPending);
+    (canApproveProviders && cspQuery.isPending);
 
   const allRows = useMemo<UnifiedRow[]>(() => {
     const rows: UnifiedRow[] = [];
-    if (isAdmin) {
+    if (canApproveDepartments) {
       for (const d of departments) {
         rows.push({
           rowKey: `departments:${d.id}`,
@@ -188,7 +189,7 @@ export default function VerificationQueuePage() {
         project: p,
       });
     }
-    if (isAdmin) {
+    if (canApproveProviders) {
       for (const p of providers) {
         const docsAttached = CSP_DOCS.filter((doc) => Boolean(p[doc.key])).length;
         rows.push({
@@ -207,7 +208,7 @@ export default function VerificationQueuePage() {
       }
     }
     return rows;
-  }, [isAdmin, departments, projects, providers]);
+  }, [canApproveDepartments, canApproveProviders, departments, projects, providers]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -265,9 +266,9 @@ export default function VerificationQueuePage() {
     setRefreshing(true);
     try {
       await Promise.all([
-        isAdmin ? deptQuery.refetch() : Promise.resolve(),
-        projQuery.refetch(),
-        isAdmin ? cspQuery.refetch() : Promise.resolve(),
+        canApproveDepartments ? deptQuery.refetch() : Promise.resolve(),
+        canApproveProjects ? projQuery.refetch() : Promise.resolve(),
+        canApproveProviders ? cspQuery.refetch() : Promise.resolve(),
       ]);
     } finally {
       setRefreshing(false);
@@ -278,6 +279,7 @@ export default function VerificationQueuePage() {
     row: UnifiedRow,
     status: "APPROVED" | "REJECTED",
   ) => {
+    if (!can(user, `${row.kind}:approve`)) return;
     if (!row.updatedAt) {
       toast({
         type: "error",
@@ -327,12 +329,12 @@ export default function VerificationQueuePage() {
     }
   };
 
-  if (!canApproveProjects) {
+  if (!canVisit(user, "/dashboard/onboarding/verification")) {
     return (
       <div className="space-y-6">
         <OnboardingHeader
           title="Approvals Queue"
-          subtitle="Restricted to MahaIT Administrators, Technical Reviewers, and Department Approving Authorities."
+          subtitle="You do not have approval permissions."
         />
       </div>
     );
@@ -370,7 +372,7 @@ export default function VerificationQueuePage() {
           active={typeFilter === "ALL"}
           onClick={() => setTypeFilter("ALL")}
         />
-        {isAdmin && (
+        {canApproveDepartments && (
           <KpiCard
             label="Departments"
             value={departments.length}
@@ -382,17 +384,19 @@ export default function VerificationQueuePage() {
             onClick={() => setTypeFilter("departments")}
           />
         )}
-        <KpiCard
-          label="Projects"
-          value={projects.length}
-          sub="Pending budget reviews"
-          dot="bg-emerald-600"
-          icon={FolderKanban}
-          loading={loading}
-          active={typeFilter === "projects"}
-          onClick={() => setTypeFilter("projects")}
-        />
-        {isAdmin && (
+        {canApproveProjects && (
+          <KpiCard
+            label="Projects"
+            value={projects.length}
+            sub="Pending budget reviews"
+            dot="bg-emerald-600"
+            icon={FolderKanban}
+            loading={loading}
+            active={typeFilter === "projects"}
+            onClick={() => setTypeFilter("projects")}
+          />
+        )}
+        {canApproveProviders && (
           <KpiCard
             label="Cloud Providers"
             value={providers.length}
@@ -425,9 +429,9 @@ export default function VerificationQueuePage() {
           className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-700 shadow-xs"
         >
           <option value="ALL">All Types</option>
-          {isAdmin && <option value="departments">Departments</option>}
-          <option value="projects">Projects</option>
-          {isAdmin && <option value="providers">Cloud Providers</option>}
+          {canApproveDepartments && <option value="departments">Departments</option>}
+          {canApproveProjects && <option value="projects">Projects</option>}
+          {canApproveProviders && <option value="providers">Cloud Providers</option>}
         </select>
 
         <select
@@ -451,9 +455,9 @@ export default function VerificationQueuePage() {
           <div className="p-5">
             <RowsPlaceholder rows={4} />
           </div>
-        ) : (deptQuery.isError && isAdmin) ||
-          projQuery.isError ||
-          (cspQuery.isError && isAdmin) ? (
+        ) : (deptQuery.isError && canApproveDepartments) ||
+          (projQuery.isError && canApproveProjects) ||
+          (cspQuery.isError && canApproveProviders) ? (
           <div className="p-6 text-center">
             <Retry retry={() => void loadAll()} />
           </div>
@@ -604,7 +608,7 @@ export default function VerificationQueuePage() {
       </div>
 
       {/* Inspection & Decision Modal */}
-      {selected &&
+      {selected && can(user, `${selected.kind}:approve`) &&
         typeof document !== "undefined" &&
         createPortal(
           <div

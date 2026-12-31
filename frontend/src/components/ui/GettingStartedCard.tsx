@@ -17,7 +17,8 @@ import {
   ROLE_GUIDANCE,
   type RoleActionStep,
 } from "@/lib/portalGuidance";
-import type { Role } from "@/types/portal";
+import { canVisit } from "@/lib/access";
+import type { AuthUser } from "@/types/portal";
 
 export interface GettingStartedProgress {
   hasDepartments?: boolean;
@@ -30,16 +31,17 @@ export interface GettingStartedProgress {
 }
 
 export function GettingStartedCard({
-  role,
+  user,
   progress,
 }: {
-  role: Role;
+  user: AuthUser;
   progress: GettingStartedProgress;
 }) {
+  const { role } = user;
   const t = useTranslations();
   const { locale } = useAppLocale();
   const mr = locale === "mr";
-  const guidance = ROLE_GUIDANCE[role];
+  const guidance = { ...ROLE_GUIDANCE[role], steps: ROLE_GUIDANCE[role].steps.filter(step => canVisit(user, step.href)) };
 
   const [dismissed, setDismissed] = useState(true);
 
@@ -75,6 +77,7 @@ export function GettingStartedCard({
     }
   };
 
+  if (!guidance.steps.length) return null;
   if (dismissed) {
     return (
       <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-[#faf9f7] px-4 py-2.5 text-xs">

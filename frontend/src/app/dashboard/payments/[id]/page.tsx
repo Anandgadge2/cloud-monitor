@@ -1,5 +1,6 @@
 "use client";
 
+import { can } from "@/lib/access";
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -98,8 +99,7 @@ export default function InvoiceDetailPage() {
     };
   }, [id, mr]);
 
-  const canEditRole =
-    user.role === "CSP_PROVIDER" || user.role === "MAHAIT_ADMIN";
+  const canEditRole = can(user, "invoices:submit");
   const canEditStatus =
     invoice?.status === "INVOICE_SUBMITTED" || invoice?.status === "DISPUTED";
   const canEdit = Boolean(invoice && canEditRole && canEditStatus);

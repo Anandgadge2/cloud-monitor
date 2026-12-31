@@ -21,19 +21,21 @@ import {
   ROLE_GUIDANCE,
   resetAllHelpTips,
 } from "@/lib/portalGuidance";
-import type { Role } from "@/types/portal";
+import { canVisit } from "@/lib/access";
+import type { AuthUser } from "@/types/portal";
 
 type HelpTab = "steps" | "terms" | "role";
 
 export function PortalHelpDrawer({
   open,
   onClose,
-  role,
+  user,
 }: {
   open: boolean;
   onClose: () => void;
-  role: Role;
+  user: AuthUser;
 }) {
+  const { role } = user;
   const t = useTranslations();
   const { locale } = useAppLocale();
   const pathname = usePathname();
@@ -139,11 +141,11 @@ export function PortalHelpDrawer({
                       : "Every cloud request follows these 6 steps from setup to final bank payout. Steps where your role acts are highlighted."}
                   </p>
                   <ol className="space-y-2.5">
-                    {PORTAL_JOURNEY.map((step) => {
+                    {PORTAL_JOURNEY.filter(step => canVisit(user, step.href)).map((step) => {
                       const isHere = step.matchPrefixes.some((p) =>
                         pathname.startsWith(p),
                       );
-                      const isMine = step.roles.includes(role);
+                      const isMine = canVisit(user, step.href);
                       return (
                         <li key={step.num}>
                           <Link
@@ -206,7 +208,7 @@ export function PortalHelpDrawer({
                     <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
                       {mr ? "तुमची मुख्य कामे" : "Your key steps"}
                     </h3>
-                    {roleInfo.steps.map((step, i) => (
+                    {roleInfo.steps.filter(step => canVisit(user, step.href)).map((step, i) => (
                       <Link
                         key={step.labelEn}
                         href={step.href}

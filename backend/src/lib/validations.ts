@@ -14,18 +14,42 @@ const positiveDecimalStringSchema = decimalStringSchema.refine(
   { message: 'Amount must be greater than zero' }
 );
 
+export function normalizeIndianMobile(input: string): string | null {
+  const compact = input.replace(/[\s-]/g, '');
+  return /^(?:\+?91|0)?([6-9]\d{9})$/.exec(compact)?.[1] ?? null;
+}
+
+const identifierSchema = z.string().trim().max(254).transform((input, ctx) => {
+  if (z.email().safeParse(input).success) return input.toLowerCase();
+  const mobile = normalizeIndianMobile(input);
+  if (mobile) return mobile;
+  ctx.addIssue({ code: 'custom', message: 'Enter a valid email or Indian mobile number' });
+  return z.NEVER;
+});
+
+const newPasswordSchema = z.string()
+  .min(6, 'New password must be at least 6 characters')
+  .max(64, 'New password must be at most 64 characters');
+
 export const loginSchema = z.object({
-  email: z.string().trim().email('Valid email is required'),
-  password: z.string().min(6, 'Password must be at least 6 characters'),
+  email: identifierSchema,
+  password: z.string().min(6, 'Password must be at least 6 characters').max(64),
+});
+
+export const forgotPasswordSchema = z.object({ email: identifierSchema });
+export const resetPasswordSchema = forgotPasswordSchema.extend({
+  code: z.string().trim().regex(/^\d{6}$/),
+  newPassword: newPasswordSchema,
+});
+export const firstPasswordSchema = z.object({
+  changeToken: z.string().min(1).max(2048),
+  newPassword: newPasswordSchema,
 });
 
 export const changePasswordSchema = z
   .object({
     currentPassword: z.string().min(1, 'Current password is required'),
-    newPassword: z
-      .string()
-      .min(6, 'New password must be at least 6 characters')
-      .max(64, 'New password must be at most 64 characters'),
+    newPassword: newPasswordSchema,
   })
   .refine((d) => d.newPassword !== d.currentPassword, {
     message: 'New password must differ from current password',

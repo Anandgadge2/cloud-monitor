@@ -5,9 +5,8 @@ import { randomUUID } from 'node:crypto';
 import multer from 'multer';
 import { prisma } from '../lib/prisma';
 import { apiSuccess } from '../lib/rbac';
-import { requireAuth, requireRole } from '../middleware/auth';
+import { requireAuth, hasPermission, requireAnyPermission } from '../middleware/auth';
 import {
-  ownsFiles,
   uploadContext,
   audit,
   scope,
@@ -36,7 +35,7 @@ router.post(
   '/',
   uploadLimiter,
   requireAuth,
-  requireRole(['MAHAIT_ADMIN', 'CSP_PROVIDER', 'DEPT_NODAL_OFFICER']),
+  requireAnyPermission('departments:create', 'providers:create', 'providers:manage', 'quotations:submit', 'invoices:submit', 'requisitions:create'),
   upload.single('file'),
   endpoint(async (req, res) => {
     const file = req.file;
@@ -76,17 +75,8 @@ router.get(
       id = String(req.params.id),
       url = '/api/upload/' + id;
     check(UUID_REGEX.test(id), 'File unavailable', 404);
-    if (
-      !['MAHAIT_REVIEWER', 'MAHAIT_ADMIN', 'AUDITOR'].includes(user.role) &&
-      !(await ownsFiles(user, [url]))
-    ) {
-      check(
-        (!user.role.startsWith('DEPT_') || user.departmentId) &&
-          (user.role !== 'CSP_PROVIDER' || user.cloudProviderId),
-        'Missing assignment',
-        403
-      );
-      const invoiceMatch = await prisma.invoice.findFirst({
+    if (user.role !== 'MAHAIT_ADMIN') {
+      const invoiceMatch = hasPermission(user, 'invoices:read', 'invoices:submit', 'invoices:verify', 'invoices:leg1_remit', 'invoices:leg2_disburse') && await prisma.invoice.findFirst({
         where: { invoiceDocUrl: url, workOrder: scope(user) },
         select: { id: true },
       });
@@ -96,18 +86,18 @@ router.get(
           : user.role.startsWith('DEPT_')
             ? { requisition: { departmentId: user.departmentId! } }
             : {};
-      const quotationMatch = invoiceMatch
+      const quotationMatch = invoiceMatch || !hasPermission(user, 'requisitions:read', 'quotations:submit', 'quotations:approve', 'workorders:issue', 'requisitions:tech_review')
         ? null
         : await prisma.cspQuotation.findFirst({
             where: { quotationDocUrl: url, ...quotationScope },
             select: { id: true },
           });
       const providerDocMatch =
-        invoiceMatch || quotationMatch || user.role !== 'CSP_PROVIDER'
+        invoiceMatch || quotationMatch || !(hasPermission(user, 'providers:manage', 'providers:create', 'providers:approve') || (user.role === 'CSP_PROVIDER' && hasPermission(user, 'providers:read')))
           ? null
           : await prisma.cloudProvider.findFirst({
               where: {
-                id: user.cloudProviderId!,
+                ...(user.role === 'CSP_PROVIDER' ? { id: user.cloudProviderId! } : {}),
                 OR: [
                   { meityCertUrl: url },
                   { kycDocUrl: url },
@@ -123,10 +113,10 @@ router.get(
         invoiceMatch ||
         quotationMatch ||
         providerDocMatch ||
-        !user.role.startsWith('DEPT_')
+        !(hasPermission(user, 'departments:approve', 'departments:create') || (user.role.startsWith('DEPT_') && hasPermission(user, 'departments:read')))
           ? null
           : await prisma.department.findFirst({
-              where: { id: user.departmentId!, kycDocUrl: url },
+              where: { ...(user.role.startsWith('DEPT_') ? { id: user.departmentId! } : {}), kycDocUrl: url },
               select: { id: true },
             });
       check(

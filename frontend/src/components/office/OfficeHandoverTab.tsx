@@ -1,5 +1,7 @@
 "use client";
 
+import type { AuthUser } from "@/types/portal";
+import { can } from "@/lib/access";
 import React, { useMemo, useState } from "react";
 import * as XLSX from "xlsx";
 import {
@@ -14,7 +16,6 @@ import type {
   HandoverCategory,
   HandoverItemRecord,
   HandoverStatus,
-  Role,
 } from "@/types/portal";
 
 const CAT_LABELS: Record<HandoverCategory, string> = {
@@ -36,24 +37,22 @@ const STATUS_STYLE: Record<HandoverStatus, string> = {
   CLOSED: "bg-blue-50 text-blue-800 border-blue-200",
 };
 
-const ROLE_MATRIX: Array<{ role: string; office: string; assign: string; queue: string; reassign: string; signoff: string }> = [
-  { role: "MAHAIT_ADMIN", office: "Full (All)", assign: "Create / Edit", queue: "Global", reassign: "Yes (No Self)", signoff: "Yes" },
-  { role: "MAHAIT_REVIEWER", office: "Read (All)", assign: "Create / Edit", queue: "Scrutiny / QA", reassign: "Yes (No Self)", signoff: "No" },
-  { role: "DEPT_APPROVING_AUTH", office: "Own Dept", assign: "Own Dept", queue: "Approvals", reassign: "Own Dept", signoff: "No" },
-  { role: "DEPT_NODAL_OFFICER", office: "Own Dept", assign: "Read", queue: "Own Tasks", reassign: "No", signoff: "No" },
-  { role: "MAHAIT_FINANCE", office: "Read (All)", assign: "Read", queue: "Leg 2 / TDS", reassign: "No", signoff: "No" },
-  { role: "AUDITOR", office: "Read-Only", assign: "Read-Only", queue: "Audit Watch", reassign: "No", signoff: "No" },
-  { role: "CSP_PROVIDER", office: "Blocked (403)", assign: "Blocked", queue: "N/A", reassign: "No", signoff: "No" },
-];
-
 export function OfficeHandoverTab({
-  userRole,
+  user,
 }: {
-  userRole: Role;
+  user: AuthUser;
 }) {
   const query = useResource<{ items: HandoverItemRecord[] }>("/api/office/handover");
-  const canEdit = userRole === "MAHAIT_ADMIN" || userRole === "MAHAIT_REVIEWER";
-  const canSignOff = userRole === "MAHAIT_ADMIN";
+  const canEdit = can(user, "office:configure");
+  const canSignOff = user.role === "MAHAIT_ADMIN";
+  const accessRows = [{
+    role: user.dynamicRoles?.map(role => role.name).join(", ") || user.role,
+    office: can(user, "office:manage") ? "Manage" : "Read",
+    assign: can(user, "office:reassign") ? "Create / Edit" : "Read",
+    queue: can(user, "office:update", "office:reassign") ? "Update" : "Read",
+    reassign: can(user, "office:reassign") ? "Yes" : "No",
+    signoff: canSignOff ? "Yes" : "No",
+  }];
 
   const [catFilter, setCatFilter] = useState<"ALL" | HandoverCategory>("ALL");
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
@@ -148,7 +147,7 @@ export function OfficeHandoverTab({
         <div className="px-4 py-3 bg-[#faf9f7] border-b border-slate-300 flex items-center gap-2">
           <ShieldCheck className="w-4 h-4 text-[#b94700]" />
           <h3 className="text-xs font-bold uppercase tracking-wider text-[#140b07]">
-            Deliverables 07–12 Access Control Role Matrix
+            Deliverables 07–12 Your Effective Access
           </h3>
         </div>
         <table className="w-full text-left text-xs">
@@ -163,7 +162,7 @@ export function OfficeHandoverTab({
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200">
-            {ROLE_MATRIX.map((row) => (
+            {accessRows.map((row) => (
               <tr key={row.role}>
                 <td className="py-2.5 px-4 font-mono font-bold text-[#140b07]">{row.role}</td>
                 <td className="py-2.5 px-3">{row.office}</td>

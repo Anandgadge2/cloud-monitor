@@ -1,5 +1,7 @@
 "use client";
 
+import type { AuthUser } from "@/types/portal";
+import { can } from "@/lib/access";
 import React, { useMemo, useState } from "react";
 import {
   AlertTriangle,
@@ -12,29 +14,25 @@ import { apiFetch } from "@/lib/api";
 import { formatDate } from "@/lib/utils";
 import type {
   OfficeRecord,
-  Role,
   WorkReassignmentRecord,
   WorkTaskRecord,
 } from "@/types/portal";
 import { WORKLOAD_STYLES, type OfficerRecord } from "./types";
 
 export function OfficeWorkloadTab({
-  userRole,
+  user,
   offices,
   officers,
   mr,
   onMutated,
 }: {
-  userRole: Role;
+  user: AuthUser;
   offices: OfficeRecord[];
   officers: OfficerRecord[];
   mr: boolean;
   onMutated: () => void;
 }) {
-  const canReassign =
-    userRole === "MAHAIT_ADMIN" ||
-    userRole === "MAHAIT_REVIEWER" ||
-    userRole === "DEPT_APPROVING_AUTH";
+  const canReassign = can(user, "office:reassign");
 
   const tasksQuery = useResource<{ tasks: WorkTaskRecord[] }>("/api/office/tasks");
   const historyQuery = useResource<{ reassignments: WorkReassignmentRecord[] }>("/api/office/reassignments");
@@ -357,7 +355,7 @@ export function OfficeWorkloadTab({
 
       {/* Reassign Modal */}
       <Modal
-        open={reassignOpen}
+        open={canReassign && reassignOpen}
         onClose={() => !saving && setReassignOpen(false)}
         title={selectedTask ? `Reassign ${selectedTask.taskNo}` : "Reassign Work"}
         subtitle="Retains the previous owner and enforces maker-checker self-approval protection."

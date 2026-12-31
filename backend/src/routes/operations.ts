@@ -1,8 +1,8 @@
 import { Router } from 'express';
-import { Role, Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { z } from 'zod';
-import { requireAuth, requireRole } from '../middleware/auth';
-import { ALL_ROLES, apiSuccess } from '../lib/rbac';
+import { requireAuth, requireAnyPermission } from '../middleware/auth';
+import { apiSuccess } from '../lib/rbac';
 import { prisma } from '../lib/prisma';
 import { listWindow } from '../lib/pagination';
 import {
@@ -24,7 +24,7 @@ const orderFields = {
 router.get(
   '/usage',
   requireAuth,
-  requireRole(ALL_ROLES),
+  requireAnyPermission('usage:read', 'usage:submit'),
   endpoint(async (req, res) => {
     const { window, result, match } = listWindow(req);
     const rows = await prisma.usage.findMany({
@@ -47,7 +47,7 @@ router.get(
 router.post(
   '/usage',
   requireAuth,
-  requireRole([Role.CSP_PROVIDER]),
+  requireAnyPermission('usage:submit'),
   endpoint(async (req, res) => {
     const d = z
       .object({
@@ -193,7 +193,7 @@ router.post(
 router.get(
   '/tickets',
   requireAuth,
-  requireRole(ALL_ROLES),
+  requireAnyPermission('support:read', 'support:create', 'support:manage'),
   endpoint(async (req, res) => {
     const { window, result } = listWindow(req);
     const rows = await prisma.ticket.findMany({
@@ -208,11 +208,7 @@ router.get(
 router.post(
   '/tickets',
   requireAuth,
-  requireRole([
-    Role.DEPT_NODAL_OFFICER,
-    Role.CSP_PROVIDER,
-    Role.MAHAIT_REVIEWER,
-  ]),
+  requireAnyPermission('support:create'),
   endpoint(async (req, res) => {
     const data = z
       .object({
@@ -242,7 +238,7 @@ router.post(
 router.patch(
   '/tickets/:id',
   requireAuth,
-  requireRole([Role.MAHAIT_REVIEWER]),
+  requireAnyPermission('support:manage'),
   endpoint(async (req, res) => {
     const resolution = z
       .string()
@@ -252,7 +248,7 @@ router.patch(
       .parse(req.body.resolution);
     const ticket = await serial(async (tx) => {
       const row = await tx.ticket.update({
-        where: { id: String(req.params.id), resolvedAt: null },
+        where: { id: String(req.params.id), resolvedAt: null, workOrder: scope(req.user!) },
         data: { resolution, resolvedAt: new Date() },
       });
       await audit(tx, req, 'TICKET_RESOLVED', 'Ticket', row.id, { resolution });
@@ -264,7 +260,7 @@ router.patch(
 router.get(
   '/analytics',
   requireAuth,
-  requireRole(ALL_ROLES),
+  requireAnyPermission('reports:read'),
   endpoint(async (req, res) => {
     const u = req.user!;
     const filter =

@@ -86,6 +86,12 @@ export async function apiFetch(
       ...init,
       credentials: "include",
       cache: "no-store",
+    }).then(response => {
+      if (!session && response.status === 403 && typeof window !== "undefined") {
+        clearReads();
+        window.dispatchEvent(new Event("portal-access-changed"));
+      }
+      return response;
     });
   if (!get) {
     clearReads();

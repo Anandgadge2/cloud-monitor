@@ -23,7 +23,7 @@ import { useAppLocale } from "@/i18n/LocaleProvider";
 import { apiFetch } from "@/lib/api";
 import { computeInvoicePreview, formatINR } from "@/lib/utils";
 import { sanitizeDecimal } from "@/lib/validation";
-import type { Role } from "@/types/portal";
+import { canVisit } from "@/lib/access";
 
 interface LiveCounts {
   departments: number | null;
@@ -46,7 +46,6 @@ interface GuideStep {
   descMr: string;
   highlightsEn: string[];
   highlightsMr: string[];
-  actionRoles: Role[];
   href: string;
   ctaEn: string;
   ctaMr: string;
@@ -76,7 +75,6 @@ const STEPS: GuideStep[] = [
       "दुसऱ्या अधिकाऱ्याने (Checker) प्रत्येक नोंद मंजूर करणे बंधनकारक",
       "प्रकल्प तयार करण्यापूर्वी विभाग मंजूर असणे आवश्यक",
     ],
-    actionRoles: ["MAHAIT_ADMIN", "DEPT_NODAL_OFFICER", "DEPT_APPROVING_AUTH"],
     href: "/dashboard/onboarding/departments",
     ctaEn: "Open Departments",
     ctaMr: "विभाग उघडा",
@@ -109,7 +107,6 @@ const STEPS: GuideStep[] = [
       "स्वतंत्र परीक्षक मंजुरीपूर्वी सर्व दस्तऐवज तपासतो",
       "अपूर्ण किंवा कालबाह्य करार मंजूर होत नाहीत",
     ],
-    actionRoles: ["CSP_PROVIDER", "MAHAIT_REVIEWER", "MAHAIT_ADMIN"],
     href: "/dashboard/onboarding/csps",
     ctaEn: "Open CSP Onboarding",
     ctaMr: "CSP नोंदणी उघडा",
@@ -142,7 +139,6 @@ const STEPS: GuideStep[] = [
       "प्रत्येक SKU दरासाठी दुसऱ्या अधिकाऱ्याची मंजुरी",
       "मंजुरी व बजेट तपासणीशिवाय मागणी रोखली जाते",
     ],
-    actionRoles: ["CSP_PROVIDER", "MAHAIT_REVIEWER", "MAHAIT_ADMIN"],
     href: "/dashboard/onboarding/rate-cards",
     ctaEn: "Open Rate Cards",
     ctaMr: "दरपत्रक उघडा",
@@ -172,13 +168,6 @@ const STEPS: GuideStep[] = [
       "स्पष्टीकरण प्रश्न पुन्हा सादरीकरणासाठी विभागाकडे परत येतात",
       "कार्यादेश जारी झाल्यावर प्रकल्प बजेट आपोआप लॉक होते",
     ],
-    actionRoles: [
-      "DEPT_NODAL_OFFICER",
-      "DEPT_APPROVING_AUTH",
-      "MAHAIT_REVIEWER",
-      "CSP_PROVIDER",
-      "MAHAIT_ADMIN",
-    ],
     href: "/dashboard/requisitions",
     ctaEn: "Open Requisitions",
     ctaMr: "मागणीपत्रे उघडा",
@@ -207,12 +196,6 @@ const STEPS: GuideStep[] = [
       "वापर CSV (शून्य वापरासह) → देयक PDF → नोडल सेवा प्राप्ती पुष्टी",
       "MahaIT दर व वापर तपासते → विभाग पेमेंट सूचना PDF जारी करते",
       "आक्षेप नोंदवलेली देयके दुरुस्तीसाठी CSP कडे परत जातात",
-    ],
-    actionRoles: [
-      "CSP_PROVIDER",
-      "DEPT_NODAL_OFFICER",
-      "MAHAIT_REVIEWER",
-      "DEPT_APPROVING_AUTH",
     ],
     href: "/dashboard/operations",
     ctaEn: "Open Usage & Support",
@@ -246,7 +229,6 @@ const STEPS: GuideStep[] = [
       "वैधानिक TDS: २% आयकर TDS + २% GST TDS (मूळ रकमेवर)",
       "टप्पा २ (MahaIT → CSP): वजावटानंतर निव्वळ देय, थेट देयकाशी संलग्न",
     ],
-    actionRoles: ["DEPT_APPROVING_AUTH", "MAHAIT_FINANCE", "MAHAIT_ADMIN", "AUDITOR"],
     href: "/dashboard/payments",
     ctaEn: "Open Payment Ledger",
     ctaMr: "पेमेंट खातेवही उघडा",
@@ -313,11 +295,11 @@ export default function GuidePage() {
 
       const [deptJson, projJson, provJson, reqJson, invJson] =
         await Promise.all([
-          safeFetch("/api/departments?limit=100"),
-          safeFetch("/api/projects?limit=100"),
-          safeFetch("/api/providers?limit=100"),
-          safeFetch("/api/requisitions?limit=100"),
-          safeFetch("/api/invoices?limit=100"),
+          canVisit(user, "/dashboard/onboarding/departments") ? safeFetch("/api/departments?limit=100") : null,
+          canVisit(user, "/dashboard/onboarding/projects") ? safeFetch("/api/projects?limit=100") : null,
+          canVisit(user, "/dashboard/onboarding/csps") ? safeFetch("/api/providers?limit=100") : null,
+          canVisit(user, "/dashboard/requisitions") ? safeFetch("/api/requisitions?limit=100") : null,
+          canVisit(user, "/dashboard/payments") ? safeFetch("/api/invoices?limit=100") : null,
         ]);
 
       if (!active) return;
@@ -355,10 +337,10 @@ export default function GuidePage() {
     return () => {
       active = false;
     };
-  }, [user.id, user.role]);
+  }, [user]);
 
   const myActionCount = STEPS.filter((s) =>
-    s.actionRoles.includes(user.role),
+    canVisit(user, s.href) || (!!s.secondaryHref && canVisit(user, s.secondaryHref)),
   ).length;
 
   return (
@@ -405,7 +387,7 @@ export default function GuidePage() {
       <div className="grid md:grid-cols-2 gap-4">
         {STEPS.map((step) => {
           const Icon = step.icon;
-          const isMyTurn = step.actionRoles.includes(user.role);
+          const isMyTurn = canVisit(user, step.href) || (!!step.secondaryHref && canVisit(user, step.secondaryHref));
           const badge = step.getBadge(counts, mr);
           return (
             <div
@@ -469,7 +451,7 @@ export default function GuidePage() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
-                <Link
+                {canVisit(user, step.href) && <Link
                   href={step.href}
                   className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-[2px] text-xs font-semibold transition-colors ${
                     isMyTurn
@@ -479,8 +461,8 @@ export default function GuidePage() {
                 >
                   {mr ? step.ctaMr : step.ctaEn}
                   <ArrowRight className="w-3.5 h-3.5" />
-                </Link>
-                {step.secondaryHref && (
+                </Link>}
+                {step.secondaryHref && canVisit(user, step.secondaryHref) && (
                   <Link
                     href={step.secondaryHref}
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[2px] border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 text-xs font-semibold transition-colors"

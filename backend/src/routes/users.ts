@@ -1,16 +1,104 @@
+import { randomInt } from 'node:crypto';
 import { hashPassword } from '../lib/auth';
 import { serial, endpoint, audit, check } from '../lib/workflow';
 import { listWindow } from '../lib/pagination';
+import { sendTemporaryPasswordEmail } from '../lib/mailer';
 import { Router } from 'express';
-import { Role } from '@prisma/client';
+import { Prisma, Role, RoleScope } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { apiError, apiSuccess } from '../lib/rbac';
-import { formatZodError, phoneSchema } from '../lib/validations';
+import { formatZodError, normalizeIndianMobile, phoneSchema } from '../lib/validations';
 import { getRequestMetadata, recordAuditLog } from '../lib/audit';
-import { requireAuth, requireRole } from '../middleware/auth';
+import { requireAuth, requireAnyPermission, requirePermission } from '../middleware/auth';
+import {
+  DEFAULT_ROLE_TEMPLATES,
+  effectiveAccess,
+  getLegacyDefaultPermissions,
+  legacyRoleToScope,
+} from '../lib/permissions';
+import {
+  accountKeys,
+  assignmentAccess,
+  checkTenant,
+  checkGrant,
+  grantableRoles,
+  tenantFilter,
+} from './rbac';
 
 const router = Router();
+
+const TEMP_PASSWORD_TTL_MS = 24 * 60 * 60 * 1000;
+const TEMP_UPPER = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+const TEMP_LOWER = 'abcdefghijkmnopqrstuvwxyz';
+const TEMP_DIGITS = '23456789';
+const TEMP_SYMBOLS = '@#$%!';
+const TEMP_ALL = TEMP_UPPER + TEMP_LOWER + TEMP_DIGITS + TEMP_SYMBOLS;
+
+function generateTemporaryPassword(): string {
+  const chars = [
+    TEMP_UPPER[randomInt(TEMP_UPPER.length)],
+    TEMP_LOWER[randomInt(TEMP_LOWER.length)],
+    TEMP_DIGITS[randomInt(TEMP_DIGITS.length)],
+    TEMP_SYMBOLS[randomInt(TEMP_SYMBOLS.length)],
+  ];
+  while (chars.length < 12) {
+    chars.push(TEMP_ALL[randomInt(TEMP_ALL.length)]);
+  }
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return chars.join('');
+}
+
+function getLoginUrl(origin?: string): string {
+  const configured = process.env.FRONTEND_URL?.trim().replace(/\/+$/, '');
+  const base = configured || origin?.trim().replace(/\/+$/, '') || 'http://localhost:3000';
+  try {
+    return `${new URL(base).origin}/login`;
+  } catch {
+    return 'http://localhost:3000/login';
+  }
+}
+
+async function assertUniquePhone(
+  tx: Prisma.TransactionClient,
+  normalizedPhone: string,
+  excludeUserId?: string
+) {
+  const matches = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM "User"
+    WHERE phone IS NOT NULL
+      AND regexp_replace(regexp_replace(phone, '[^0-9]', '', 'g'), '^(91|0)', '') = ${normalizedPhone}
+      ${excludeUserId ? Prisma.sql`AND id <> ${excludeUserId}` : Prisma.empty}
+    LIMIT 1
+  `;
+  check(
+    matches.length === 0,
+    'This mobile number is already registered to another user.',
+    409
+  );
+}
+
+function deriveLegacyRoleFromDynamicRoles(
+  scope: RoleScope,
+  roleCodes: string[]
+): Role {
+  if (scope === RoleScope.CSP) return Role.CSP_PROVIDER;
+  if (scope === RoleScope.MAHAIT) {
+    return roleCodes.includes('MAHAIT_FINANCE') && !roleCodes.includes('MAHAIT_REVIEWER')
+      ? Role.MAHAIT_FINANCE
+      : Role.MAHAIT_REVIEWER;
+  }
+  if (scope === RoleScope.DEPARTMENT) {
+    if (roleCodes.includes('DEPT_ADMIN') || roleCodes.includes('DEPT_FINANCE_DDO')) {
+      return Role.DEPT_APPROVING_AUTH;
+    }
+    return Role.DEPT_NODAL_OFFICER;
+  }
+  return Role.AUDITOR;
+}
 
 const updateMeSchema = z
   .object({
@@ -21,10 +109,7 @@ const updateMeSchema = z
       .max(120)
       .optional(),
     phone: z
-      .union([
-        z.literal('').transform(() => null),
-        phoneSchema,
-      ])
+      .union([z.literal('').transform(() => null), phoneSchema])
       .nullable()
       .optional(),
     designation: z.string().trim().max(150).nullable().optional(),
@@ -37,78 +122,69 @@ const updateMeSchema = z
     { message: 'At least one field (name, phone, or designation) is required' }
   );
 
-router.get('/', requireAuth, async (req, res) => {
-  try {
-    const actor = req.user!;
-    const isGlobal =
-      actor.role === Role.MAHAIT_ADMIN || actor.role === Role.AUDITOR;
-    const isDeptAdmin =
-      actor.role === Role.DEPT_APPROVING_AUTH && Boolean(actor.departmentId);
-    const isCspAdmin =
-      actor.role === Role.CSP_PROVIDER && Boolean(actor.cloudProviderId);
-    const perms = actor.permissions ?? [];
-    const canDeptRead =
-      (perms.includes('rbac:read') || perms.includes('rbac:assign')) &&
-      Boolean(actor.departmentId) &&
-      actor.role.startsWith('DEPT_');
-
-    if (!isGlobal && !isDeptAdmin && !isCspAdmin && !canDeptRead) {
-      apiError(
-        res,
-        `Forbidden: role ${actor.role} is not permitted for this operation`,
-        403
-      );
-      return;
-    }
-
-    const { match, window, result } = listWindow(req);
-    const where = {
-      ...(isGlobal
-        ? {}
-        : isCspAdmin
-          ? { cloudProviderId: actor.cloudProviderId! }
-          : { departmentId: actor.departmentId! }),
-      ...(match ? { OR: [{ name: match }, { email: match }] } : {}),
-    };
-    const users = await prisma.user.findMany({
-      ...window,
-      where,
-      select: {
-        id: true,
-        email: true,
-        name: true,
-        designation: true,
-        phone: true,
-        role: true,
-        isActive: true,
-        departmentId: true,
-        cloudProviderId: true,
-        department: { select: { id: true, code: true, name: true } },
-        cloudProvider: { select: { id: true, code: true, name: true } },
-        dynamicRoles: {
-          where: { isActive: true },
-          select: {
-            role: {
-              select: {
-                id: true,
-                code: true,
-                name: true,
-                scope: true,
-                departmentId: true,
-              },
-            },
-          },
+router.get(
+  '/',
+  requireAuth,
+  requireAnyPermission('users:read', 'users:invite', 'rbac:assign'),
+  async (req, res) => {
+    try {
+      const actor = req.user!;
+      const { match, window, result } = listWindow(req);
+      const where = {
+        ...tenantFilter(actor),
+        ...(match ? { OR: [{ name: match }, { email: match }, { phone: match }] } : {}),
+      };
+      const users = await prisma.user.findMany({
+        ...window,
+        where,
+        select: {
+          id: true,
+          email: true,
+          name: true,
+          designation: true,
+          phone: true,
+          role: true,
+          isActive: true,
+          departmentId: true,
+          cloudProviderId: true,
+          temporaryPasswordExpiresAt: true,
+          department: { select: { id: true, code: true, name: true } },
+          cloudProvider: { select: { id: true, code: true, name: true } },
+          dynamicRoles: assignmentAccess,
+          createdAt: true,
         },
-        createdAt: true,
-      },
-      orderBy: { createdAt: 'desc' },
-    });
+        orderBy: { createdAt: 'desc' },
+      });
 
-    apiSuccess(res, result('users', users));
-  } catch {
-    apiError(res, 'Failed to fetch users', 500);
+      const accounts = users.map(({ dynamicRoles, ...account }) => {
+        const access = effectiveAccess(account.role, account, dynamicRoles);
+        return {
+          ...account,
+          dynamicRoles: access.dynamicRoles.map((role) => ({ role })),
+          hasRoleHistory: dynamicRoles.length > 0,
+          manageable:
+            account.id !== actor.sub &&
+            account.role !== Role.MAHAIT_ADMIN &&
+            (actor.role === Role.MAHAIT_ADMIN ||
+              access.permissions.every((key) => actor.permissions?.includes(key))),
+        };
+      });
+      const grantableDefaults = Object.values(Role).filter(
+        (role) =>
+          role !== Role.MAHAIT_ADMIN &&
+          role !== Role.AUDITOR &&
+          (actor.role === Role.MAHAIT_ADMIN ||
+            (legacyRoleToScope(actor.role) === legacyRoleToScope(role) &&
+              getLegacyDefaultPermissions(role).every((key) =>
+                actor.permissions?.includes(key)
+              )))
+      );
+      apiSuccess(res, { ...result('users', accounts), grantableDefaults });
+    } catch {
+      apiError(res, 'Failed to fetch users', 500);
+    }
   }
-});
+);
 
 router.patch('/me', requireAuth, async (req, res) => {
   try {
@@ -143,13 +219,17 @@ router.patch('/me', requireAuth, async (req, res) => {
 
     const meta = getRequestMetadata(req);
     const { name, phone, designation } = parsed.data;
+    const normalizedPhone = phone ? normalizeIndianMobile(phone) : null;
 
     const updatedUser = await prisma.$transaction(async (tx) => {
+      if (normalizedPhone) {
+        await assertUniquePhone(tx, normalizedPhone, sessionUser.sub);
+      }
       const user = await tx.user.update({
         where: { id: sessionUser.sub },
         data: {
           ...(name !== undefined ? { name } : {}),
-          ...(phone !== undefined ? { phone } : {}),
+          ...(phone !== undefined ? { phone: normalizedPhone } : {}),
           ...(designation !== undefined ? { designation } : {}),
         },
         select: {
@@ -181,14 +261,13 @@ router.patch('/me', requireAuth, async (req, res) => {
             },
           },
           createdAt: true,
-          updatedAt: true,
         },
       });
 
       await recordAuditLog(tx, {
         actorId: sessionUser.sub,
-        actorEmail: sessionUser.email,
-        actorRole: sessionUser.role,
+        actorEmail: existing.email,
+        actorRole: user.role,
         action: 'PROFILE_UPDATED',
         entityType: 'User',
         entityId: sessionUser.sub,
@@ -209,241 +288,532 @@ router.patch('/me', requireAuth, async (req, res) => {
     });
 
     apiSuccess(res, { user: updatedUser });
-  } catch {
+  } catch (err) {
+    if (err instanceof Error && 'status' in err) {
+      apiError(res, err.message, Number((err as { status: number }).status) || 400);
+      return;
+    }
     apiError(res, 'Failed to update profile', 500);
   }
 });
 
-const account = z.object({
+const createUserSchema = z.object({
   name: z.string().trim().min(2).max(120),
-  email: z.string().email().toLowerCase(),
-  role: z.nativeEnum(Role),
-  departmentId: z.string().nullable(),
-  cloudProviderId: z.string().nullable(),
-  isActive: z.boolean(),
+  email: z.email().trim().toLowerCase(),
+  phone: z
+    .union([z.literal('').transform(() => null), z.string().trim()])
+    .nullable()
+    .optional(),
+  designation: z.string().trim().max(150).nullable().optional(),
+  roleIds: z.array(z.string().trim().min(1)).min(1).optional(),
+  role: z.nativeEnum(Role).optional(),
+  departmentId: z.string().trim().min(1).nullable().optional(),
+  cloudProviderId: z.string().trim().min(1).nullable().optional(),
+  isActive: z.boolean().default(true),
+  sendInvitation: z.boolean().default(false),
   password: z.string().min(6).max(64).optional(),
 });
-const manage = endpoint(async (req, res) => {
-  const actor = req.user!;
-  const isPlatformAdmin = actor.role === Role.MAHAIT_ADMIN;
-  const isDeptAdmin = actor.role === Role.DEPT_APPROVING_AUTH;
-  const isCspAdmin = actor.role === Role.CSP_PROVIDER;
-  const d = account.parse(req.body),
-    id = req.params.id ? String(req.params.id) : undefined;
-  check(id !== actor.sub, 'Another administrator must change your access.', 403);
 
-  // Enforce strict tenant isolation for Department & CSP admins (ignore forged org IDs).
-  let targetRole = d.role;
-  let targetDeptId = d.departmentId;
-  let targetCspId = d.cloudProviderId;
-  if (isDeptAdmin) {
-    check(Boolean(actor.departmentId), 'Missing department assignment.', 403);
-    check(
-      d.role === Role.DEPT_NODAL_OFFICER ||
-        d.role === Role.DEPT_APPROVING_AUTH,
-      'Department administrators can only assign department officer roles.',
-      403
-    );
-    targetDeptId = actor.departmentId!;
-    targetCspId = null;
-  } else if (isCspAdmin) {
-    check(Boolean(actor.cloudProviderId), 'Missing cloud provider assignment.', 403);
-    check(
-      d.role === Role.CSP_PROVIDER,
-      'CSP administrators can only manage users within their own cloud provider.',
-      403
-    );
-    targetCspId = actor.cloudProviderId!;
-    targetDeptId = null;
-  } else if (!isPlatformAdmin) {
-    check(false, 'Forbidden: insufficient privileges to manage users.', 403);
-  }
-
-  check(
-    targetRole.startsWith('DEPT_') === !!targetDeptId &&
-      (targetRole === 'CSP_PROVIDER') === !!targetCspId,
-    'Assign exactly the organisation required for this role.'
-  );
-  check(id || d.password, 'Password required.');
-  const { password, ...fields } = d;
-  const data = {
-    ...fields,
-    role: targetRole,
-    departmentId: targetDeptId,
-    cloudProviderId: targetCspId,
-    ...(password ? { passwordHash: await hashPassword(password) } : {}),
-  };
-  const user = await serial(async (tx) => {
-    if (targetDeptId) {
-      const dept = await tx.department.findUnique({
-        where: { id: targetDeptId },
-        select: { id: true },
-      });
-      check(dept, 'Department not found', 404);
-    }
-    if (targetCspId) {
-      const csp = await tx.cloudProvider.findUnique({
-        where: { id: targetCspId },
-        select: { id: true },
-      });
-      check(csp, 'Cloud provider not found', 404);
-    }
-    const select = {
-      id: true,
-      email: true,
-      name: true,
-      role: true,
-      isActive: true,
-      departmentId: true,
-      cloudProviderId: true,
-    };
-    const previous = id
-      ? await tx.user.findUnique({ where: { id }, select })
-      : undefined;
-    if (id) {
-      check(previous, 'User not found', 404);
-      if (isDeptAdmin) {
-        check(
-          previous.departmentId === actor.departmentId &&
-            previous.role.startsWith('DEPT_'),
-          'Cannot modify users outside your department.',
-          403
-        );
-      }
-      if (isCspAdmin) {
-        check(
-          previous.cloudProviderId === actor.cloudProviderId &&
-            previous.role === Role.CSP_PROVIDER,
-          'Cannot modify users outside your cloud provider.',
-          403
-        );
-      }
-      const removingAdmin =
-        previous.role === Role.MAHAIT_ADMIN &&
-        previous.isActive &&
-        (targetRole !== Role.MAHAIT_ADMIN || !d.isActive);
-      if (removingAdmin) {
-        const otherAdmins = await tx.user.count({
-          where: {
-            id: { not: id },
-            role: Role.MAHAIT_ADMIN,
-            isActive: true,
-          },
-        });
-        check(
-          otherAdmins >= 1,
-          'Cannot disable or demote the last active MahaIT administrator.',
-          409
-        );
-      }
-    }
-    const current = id
-      ? await tx.user.update({
-          where: { id },
-          select,
-          data: { ...data, sessionVersion: { increment: 1 } },
-        })
-      : await tx.user.create({
-          select,
-          data: { ...data, passwordHash: data.passwordHash! },
-        });
-    await audit(
-      tx,
-      req,
-      id ? 'ACCESS_UPDATED' : 'USER_CREATED',
-      'User',
-      current.id,
-      current,
-      previous ?? undefined
-    );
-    return current;
-  });
-  apiSuccess(res, { user });
+const updateUserSchema = z.object({
+  name: z.string().trim().min(2).max(120),
+  email: z.email().trim().toLowerCase(),
+  phone: z
+    .union([z.literal('').transform(() => null), z.string().trim()])
+    .nullable()
+    .optional(),
+  designation: z.string().trim().max(150).nullable().optional(),
+  isActive: z.boolean(),
+  password: z.string().min(6).max(64).optional(),
+  role: z.nativeEnum(Role).optional(),
+  departmentId: z.string().trim().min(1).nullable().optional(),
+  cloudProviderId: z.string().trim().min(1).nullable().optional(),
 });
+
 router.post(
   '/',
   requireAuth,
-  requireRole([Role.MAHAIT_ADMIN, Role.DEPT_APPROVING_AUTH, Role.CSP_PROVIDER]),
-  manage
+  requirePermission('users:invite'),
+  endpoint(async (req, res) => {
+    const actor = req.user!;
+    const d = createUserSchema.parse(req.body);
+
+    const normalizedPhone = d.phone ? normalizeIndianMobile(d.phone) : null;
+    check(!d.phone || normalizedPhone, 'Enter a valid 10-digit Indian mobile number.', 400);
+
+    const uniqueRoleIds = [...new Set(d.roleIds ?? [])];
+    check(
+      uniqueRoleIds.length > 0 || d.role !== undefined,
+      'Select at least one role for this user.',
+      400
+    );
+
+    const isPlatformAdmin = actor.role === Role.MAHAIT_ADMIN;
+    const targetDeptId =
+      d.departmentId !== undefined
+        ? d.departmentId
+        : isPlatformAdmin
+          ? null
+          : actor.departmentId;
+    const targetCspId =
+      d.cloudProviderId !== undefined
+        ? d.cloudProviderId
+        : isPlatformAdmin
+          ? null
+          : actor.cloudProviderId;
+    const tenant = { departmentId: targetDeptId, cloudProviderId: targetCspId };
+
+    check(
+      d.sendInvitation || (d.password && d.password.length >= 6),
+      'Password (6–64 characters) is required when not sending an invitation.',
+      400
+    );
+
+    const tempPassword = d.sendInvitation ? generateTemporaryPassword() : null;
+    const rawPassword = tempPassword ?? d.password!;
+    const passwordHash = await hashPassword(rawPassword);
+    const temporaryPasswordExpiresAt = d.sendInvitation
+      ? new Date(Date.now() + TEMP_PASSWORD_TTL_MS)
+      : null;
+
+    const created = await serial(async (tx) => {
+      const emailExists = await tx.user.findUnique({
+        where: { email: d.email },
+        select: { id: true },
+      });
+      check(!emailExists, 'A user account with this email already exists.', 409);
+
+      if (normalizedPhone) {
+        await assertUniquePhone(tx, normalizedPhone);
+      }
+
+      let orgName = 'MahaIT Platform';
+      if (targetDeptId) {
+        const dept = await tx.department.findUnique({
+          where: { id: targetDeptId },
+          select: { id: true, name: true },
+        });
+        check(dept, 'Department not found.', 404);
+        orgName = dept.name;
+      } else if (targetCspId) {
+        const csp = await tx.cloudProvider.findUnique({
+          where: { id: targetCspId },
+          select: { id: true, name: true },
+        });
+        check(csp, 'Cloud provider not found.', 404);
+        orgName = csp.name;
+      }
+
+      let targetRole: Role;
+      let assignedRoles: Array<{ id: string; code: string; name: string; scope: RoleScope }> = [];
+
+      if (uniqueRoleIds.length > 0) {
+        const firstRoles = await tx.dynamicRole.findMany({
+          where: { id: { in: uniqueRoleIds }, isActive: true },
+          select: { id: true, scope: true },
+        });
+        check(
+          firstRoles.length === uniqueRoleIds.length,
+          'One or more selected roles were not found or are inactive.',
+          400
+        );
+        const scopes = [...new Set(firstRoles.map((r) => r.scope))];
+        check(scopes.length === 1, 'All selected roles must share the same scope.', 400);
+        const scope = scopes[0];
+        assignedRoles = await grantableRoles(tx, actor, tenant, scope, uniqueRoleIds);
+        targetRole = deriveLegacyRoleFromDynamicRoles(
+          scope,
+          assignedRoles.map((r) => r.code)
+        );
+      } else {
+        targetRole = d.role!;
+        check(
+          targetRole !== Role.MAHAIT_ADMIN && targetRole !== Role.AUDITOR,
+          'This base role cannot be assigned.',
+          403
+        );
+        checkTenant(actor, tenant, legacyRoleToScope(targetRole));
+        checkGrant(actor, getLegacyDefaultPermissions(targetRole));
+      }
+
+      const user = await tx.user.create({
+        data: {
+          name: d.name,
+          email: d.email,
+          phone: normalizedPhone,
+          designation: d.designation ?? null,
+          role: targetRole,
+          departmentId: targetDeptId,
+          cloudProviderId: targetCspId,
+          isActive: d.isActive,
+          passwordHash,
+          temporaryPasswordExpiresAt,
+        },
+        select: {
+          id: true,
+          email: true,
+          name: true,
+          phone: true,
+          designation: true,
+          role: true,
+          isActive: true,
+          departmentId: true,
+          cloudProviderId: true,
+          temporaryPasswordExpiresAt: true,
+        },
+      });
+
+      if (assignedRoles.length > 0) {
+        await tx.userDynamicRole.createMany({
+          data: assignedRoles.map((r) => ({
+            userId: user.id,
+            roleId: r.id,
+            assignedById: actor.sub,
+            isActive: true,
+          })),
+        });
+      }
+
+      await audit(tx, req, d.sendInvitation ? 'USER_INVITED' : 'USER_CREATED', 'User', user.id, {
+        email: user.email,
+        role: user.role,
+        departmentId: user.departmentId,
+        cloudProviderId: user.cloudProviderId,
+        roles: assignedRoles.map((r) => r.code),
+        sendInvitation: d.sendInvitation,
+      });
+
+      return { user, orgName, assignedRoles };
+    });
+
+    if (d.sendInvitation && tempPassword && temporaryPasswordExpiresAt) {
+      try {
+        await sendTemporaryPasswordEmail({
+          to: created.user.email,
+          recipientName: created.user.name,
+          organizationName: created.orgName,
+          roleNames:
+            created.assignedRoles.length > 0
+              ? created.assignedRoles.map((r) => r.name)
+              : [
+                  DEFAULT_ROLE_TEMPLATES.find((t) => t.legacyRole === created.user.role)
+                    ?.name ?? created.user.role,
+                ],
+          loginUrl: getLoginUrl(req.get('origin')),
+          temporaryPassword: tempPassword,
+          expiresAt: temporaryPasswordExpiresAt,
+          phone: created.user.phone,
+        });
+      } catch {
+        console.error('[users/create] SMTP invitation delivery failed');
+        apiError(
+          res,
+          'Account was created, but sending the invitation email failed. Click Resend Invite to retry.',
+          502,
+          { accountCreated: true, userId: created.user.id }
+        );
+        return;
+      }
+    }
+
+    apiSuccess(
+      res,
+      {
+        user: created.user,
+        invitationSent: d.sendInvitation,
+      },
+      201
+    );
+  })
 );
+
 router.patch(
   '/:id',
   requireAuth,
-  requireRole([Role.MAHAIT_ADMIN, Role.DEPT_APPROVING_AUTH, Role.CSP_PROVIDER]),
-  manage
+  requirePermission('users:invite'),
+  endpoint(async (req, res) => {
+    const actor = req.user!;
+    const id = String(req.params.id);
+    check(id !== actor.sub, 'Another administrator must change your access.', 403);
+
+    const d = updateUserSchema.parse(req.body);
+    const normalizedPhone = d.phone ? normalizeIndianMobile(d.phone) : null;
+    check(!d.phone || normalizedPhone, 'Enter a valid 10-digit Indian mobile number.', 400);
+
+    const passwordHash = d.password ? await hashPassword(d.password) : undefined;
+
+    const updated = await serial(async (tx) => {
+      const previous = await tx.user.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          email: true,
+          name: true,
+          phone: true,
+          designation: true,
+          role: true,
+          isActive: true,
+          departmentId: true,
+          cloudProviderId: true,
+          temporaryPasswordExpiresAt: true,
+          dynamicRoles: assignmentAccess,
+        },
+      });
+      check(previous, 'User not found.', 404);
+      checkTenant(actor, previous, legacyRoleToScope(previous.role));
+      checkGrant(actor, accountKeys(previous));
+
+      if (d.password) {
+        check(
+          !previous.temporaryPasswordExpiresAt,
+          'Pending invitation users must change their own password on first sign-in or use Resend Invite.',
+          400
+        );
+      }
+
+      if (d.email !== previous.email) {
+        const dup = await tx.user.findUnique({
+          where: { email: d.email },
+          select: { id: true },
+        });
+        check(!dup || dup.id === id, 'Another account already uses this email.', 409);
+      }
+
+      if (normalizedPhone) {
+        await assertUniquePhone(tx, normalizedPhone, id);
+      }
+
+      const roleChanged =
+        (d.role !== undefined && d.role !== previous.role) ||
+        (d.departmentId !== undefined && d.departmentId !== previous.departmentId) ||
+        (d.cloudProviderId !== undefined && d.cloudProviderId !== previous.cloudProviderId);
+
+      const nextRole = d.role ?? previous.role;
+      const nextDeptId = d.departmentId !== undefined ? d.departmentId : previous.departmentId;
+      const nextCspId =
+        d.cloudProviderId !== undefined ? d.cloudProviderId : previous.cloudProviderId;
+
+      if (roleChanged) {
+        check(
+          actor.role === Role.MAHAIT_ADMIN || actor.permissions?.includes('rbac:assign'),
+          'Role assignment permission required.',
+          403
+        );
+        checkTenant(
+          actor,
+          { departmentId: nextDeptId, cloudProviderId: nextCspId },
+          legacyRoleToScope(nextRole)
+        );
+        checkGrant(actor, getLegacyDefaultPermissions(nextRole));
+      }
+
+      const credentialReset =
+        passwordHash !== undefined || d.email !== previous.email;
+
+      const user = await tx.user.update({
+        where: { id },
+        data: {
+          name: d.name,
+          email: d.email,
+          phone: normalizedPhone,
+          ...(d.designation !== undefined ? { designation: d.designation } : {}),
+          isActive: d.isActive,
+          role: nextRole,
+          departmentId: nextDeptId,
+          cloudProviderId: nextCspId,
+          ...(passwordHash ? { passwordHash, temporaryPasswordExpiresAt: null } : {}),
+          ...(credentialReset
+            ? {
+                resetCodeHash: null,
+                resetCodeExpiresAt: null,
+                resetAttempts: 0,
+              }
+            : {}),
+          sessionVersion: { increment: 1 },
+        },
+        select: {
+          id: true,
+          email: true,
+          name: true,
+          phone: true,
+          designation: true,
+          role: true,
+          isActive: true,
+          departmentId: true,
+          cloudProviderId: true,
+          temporaryPasswordExpiresAt: true,
+        },
+      });
+
+      if (roleChanged && previous.dynamicRoles.length > 0) {
+        await tx.userDynamicRole.deleteMany({ where: { userId: id } });
+      }
+
+      await audit(tx, req, 'ACCESS_UPDATED', 'User', id, user, {
+        id: previous.id,
+        email: previous.email,
+        name: previous.name,
+        phone: previous.phone,
+        role: previous.role,
+        isActive: previous.isActive,
+        departmentId: previous.departmentId,
+        cloudProviderId: previous.cloudProviderId,
+      });
+      return user;
+    });
+
+    apiSuccess(res, { user: updated });
+  })
+);
+
+router.post(
+  '/:id/resend-invitation',
+  requireAuth,
+  requirePermission('users:invite'),
+  endpoint(async (req, res) => {
+    const actor = req.user!;
+    const id = String(req.params.id);
+    check(id !== actor.sub, 'You cannot resend an invitation to yourself.', 403);
+
+    const tempPassword = generateTemporaryPassword();
+    const passwordHash = await hashPassword(tempPassword);
+    const temporaryPasswordExpiresAt = new Date(Date.now() + TEMP_PASSWORD_TTL_MS);
+
+    const payload = await serial(async (tx) => {
+      const target = await tx.user.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          email: true,
+          name: true,
+          phone: true,
+          role: true,
+          isActive: true,
+          departmentId: true,
+          cloudProviderId: true,
+          temporaryPasswordExpiresAt: true,
+          department: { select: { name: true } },
+          cloudProvider: { select: { name: true } },
+          dynamicRoles: assignmentAccess,
+        },
+      });
+      check(target, 'User not found.', 404);
+      check(target.isActive, 'Reactivate this user before resending an invitation.', 400);
+      check(
+        target.temporaryPasswordExpiresAt !== null,
+        'This user has already completed initial password setup.',
+        400
+      );
+      checkTenant(actor, target, legacyRoleToScope(target.role));
+      checkGrant(actor, accountKeys(target));
+
+      await tx.user.update({
+        where: { id },
+        data: {
+          passwordHash,
+          temporaryPasswordExpiresAt,
+          resetCodeHash: null,
+          resetCodeExpiresAt: null,
+          resetAttempts: 0,
+          sessionVersion: { increment: 1 },
+        },
+      });
+
+      await audit(tx, req, 'USER_INVITATION_RESENT', 'User', id, {
+        email: target.email,
+        expiresAt: temporaryPasswordExpiresAt.toISOString(),
+      });
+
+      const access = effectiveAccess(target.role, target, target.dynamicRoles);
+      return {
+        to: target.email,
+        recipientName: target.name,
+        phone: target.phone,
+        organizationName:
+          target.department?.name ?? target.cloudProvider?.name ?? 'MahaIT Platform',
+        roleNames:
+          access.dynamicRoles.length > 0
+            ? access.dynamicRoles.map((r) => r.name)
+            : [
+                DEFAULT_ROLE_TEMPLATES.find((t) => t.legacyRole === target.role)?.name ??
+                  target.role,
+              ],
+      };
+    });
+
+    try {
+      await sendTemporaryPasswordEmail({
+        ...payload,
+        loginUrl: getLoginUrl(req.get('origin')),
+        temporaryPassword: tempPassword,
+        expiresAt: temporaryPasswordExpiresAt,
+      });
+    } catch {
+      console.error('[users/resend-invitation] SMTP delivery failed');
+      apiError(res, 'Failed to send invitation email. Please retry.', 502);
+      return;
+    }
+
+    apiSuccess(res, {
+      resent: true,
+      expiresAt: temporaryPasswordExpiresAt.toISOString(),
+    });
+  })
 );
 
 router.delete(
   '/:id',
   requireAuth,
-  requireRole([Role.MAHAIT_ADMIN, Role.DEPT_APPROVING_AUTH, Role.CSP_PROVIDER]),
+  requirePermission('users:invite'),
   endpoint(async (req, res) => {
     const actor = req.user!;
     const id = String(req.params.id);
     check(id !== actor.sub, 'You cannot delete your own account.', 403);
 
-    const isDeptAdmin = actor.role === Role.DEPT_APPROVING_AUTH;
-    const isCspAdmin = actor.role === Role.CSP_PROVIDER;
-
-    const existing = await prisma.user.findUnique({
-      where: { id },
-      select: {
-        id: true,
-        email: true,
-        name: true,
-        role: true,
-        isActive: true,
-        departmentId: true,
-        cloudProviderId: true,
-      },
-    });
-    check(existing, 'User not found.', 404);
-
-    if (isDeptAdmin) {
-      check(
-        existing.departmentId === actor.departmentId &&
-          existing.role.startsWith('DEPT_'),
-        'Cannot delete users outside your department.',
-        403
-      );
-    } else if (isCspAdmin) {
-      check(
-        existing.cloudProviderId === actor.cloudProviderId &&
-          existing.role === Role.CSP_PROVIDER,
-        'Cannot delete users outside your cloud provider.',
-        403
-      );
-    }
-
-    if (existing.role === Role.MAHAIT_ADMIN && existing.isActive) {
-      const otherAdmins = await prisma.user.count({
-        where: {
-          id: { not: id },
-          role: Role.MAHAIT_ADMIN,
+    const getTarget = async (tx: Prisma.TransactionClient) => {
+      const existing = await tx.user.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          email: true,
+          name: true,
+          role: true,
           isActive: true,
+          departmentId: true,
+          cloudProviderId: true,
+          dynamicRoles: assignmentAccess,
         },
       });
-      check(
-        otherAdmins >= 1,
-        'Cannot delete the last active MahaIT administrator.',
-        409
-      );
-    }
+      check(existing, 'User not found.', 404);
+      checkTenant(actor, existing, legacyRoleToScope(existing.role));
+      checkGrant(actor, accountKeys(existing));
+      const { dynamicRoles, ...summary } = existing;
+      return summary;
+    };
 
     try {
       await serial(async (tx) => {
+        const existing = await getTarget(tx);
         await tx.user.delete({ where: { id } });
-        await audit(tx, req, 'USER_DELETED', 'User', id, {
-          email: existing.email,
-          role: existing.role,
-          deleted: true,
-        }, existing);
+        await audit(
+          tx,
+          req,
+          'USER_DELETED',
+          'User',
+          id,
+          {
+            email: existing.email,
+            role: existing.role,
+            deleted: true,
+          },
+          existing
+        );
       });
       apiSuccess(res, { deleted: true, deactivated: false });
     } catch (err) {
       const code = (err as { code?: string })?.code;
       if (code === 'P2003') {
         await serial(async (tx) => {
+          const existing = await getTarget(tx);
           const updated = await tx.user.update({
             where: { id },
             data: { isActive: false, sessionVersion: { increment: 1 } },
@@ -463,4 +833,5 @@ router.delete(
     }
   })
 );
+
 export default router;

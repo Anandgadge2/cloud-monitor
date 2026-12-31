@@ -72,6 +72,10 @@ model User {
   employeeCode        String?             @unique
   sessionVersion      Int                 @default(0)
   passwordHash        String
+  temporaryPasswordExpiresAt DateTime?
+  resetCodeHash       String?
+  resetCodeExpiresAt  DateTime?
+  resetAttempts       Int                 @default(0)
   name                String
   designation         String?
   phone               String?
